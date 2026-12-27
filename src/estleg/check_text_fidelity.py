@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+from datetime import date as civil_date
 import random
 import re
 import sys
@@ -214,6 +215,17 @@ def measure_coverage(krr: Path = KRR) -> dict[str, list[str]]:
                 # A § Riigi Teataja marks "Kehtetu -" or omits from the
                 # consolidated text ("–", kehtiv="0") has no body by design.
                 continue
+            # RT can publish just the heading and a future commencement
+            # date. Once that day is reached, a missing body fails as usual.
+            valid = node.get("dcterms:valid")
+            if isinstance(valid, dict) and valid.get("@type") == "xsd:date":
+                try:
+                    if civil_date.fromisoformat(_text_value(valid)) > civil_date.fromisoformat(
+                        _text_value(head.get("estleg:kehtiv"))
+                    ):
+                        continue
+                except ValueError:
+                    pass
             if not _text_value(node.get("estleg:legalText")):
                 offenders["missing_legal_text"].add(str(node.get("@id", "")))
     return {rule: sorted(ids) for rule, ids in offenders.items()}

@@ -506,6 +506,7 @@ PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 SELECT DISTINCT ?work ?celex ?title ?date ?ecli ?author WHERE {{
   {{
     {{ ?work a cdm:case-law }}
+    UNION {{ ?work a cdm:judgement }}
     UNION {{ ?work a cdm:opinion_advocate-general }}
     UNION {{ ?work a cdm:order_cjeu }}
     UNION {{ ?work a cdm:opinion_cjeu }}

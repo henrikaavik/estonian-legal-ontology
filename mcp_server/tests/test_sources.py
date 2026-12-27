@@ -1,0 +1,221 @@
+"""Contract tests for the dated source database, independent of the RDF corpus."""
+
+from contextlib import closing
+import json
+import sqlite3
+
+import pytest
+
+from estleg_mcp import data, server, sources
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "krr_dir", lambda: tmp_path)
+    path = sources.index_path()
+    path.parent.mkdir()
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+        PRAGMA user_version=1;
+        CREATE TABLE inventory(source,as_of,coverage,records,digest);
+        CREATE TABLE records(source,identifier,label,alias,lookup,details);
+        CREATE TABLE sections(gid,number,display,heading,body,status);
+        INSERT INTO inventory VALUES('laws','2026-10-10','redactions',2,'digest');
+        """)
+        for tid, gid in [("42", "123"), ("43", "124")]:
+            details = json.dumps(
+                {
+                    "global_id": gid,
+                    "rt_url": "https://www.riigiteataja.ee/akt/" + gid,
+                    "text_status": "indexed" if tid == "42" else "xml_missing",
+                }
+            )
+            db.execute(
+                "INSERT INTO records VALUES (?,?,?,?,?,?)",
+                ("laws", tid, "Üks seadus", "üs", "üks seadus", details),
+            )
+        db.execute(
+            "INSERT INTO sections VALUES (?,?,?,?,?,?)",
+            ("123", "22_12", "§ 22¹².", "Pealkiri", "a" * 2500, "text"),
+        )
+        db.commit()
+    return path
+
+
+def test_source_search(database):
+    status = server.source_status()
+    assert status["source_index"][0]["records"] == 2
+    assert status["rt_coverage"]["laws"]["acts"] == {"indexed": 1, "xml_missing": 1}
+    r = server.search_source_records("laws", "U\u0308S", 1)
+    assert r["truncated"] and r["results"][0]["identifier"] == "42"
+    assert len(server.search_source_records("laws", "Üks")["results"]) == 2
+    assert server.search_source_records("laws", "43")["results"][0]["identifier"] == "43"
+    assert not server.search_source_records("laws", "%")["results"]
+    assert "note" in server.search_source_records("laws", "ÜS", 500)
+    assert "note" in server.search_source_records("laws", "  ")
+
+
+def test_source_paragraph(database):
+    result = server.get_rt_provision("42", "§ 22¹².")
+    assert result["found"] and result["truncated"] and result["full_length"] == 2500
+    assert result["inventory"]["as_of"] == "2026-10-10"
+    assert result["rt_url"].startswith("https://www.riigiteataja.ee/akt/123#para22")
+    assert server.get_rt_provision("42", "22^12", True)["legal_text"] == "a" * 2500
+    assert not server.get_rt_provision("42", "2212")["found"]
+    assert "note" in server.get_rt_provision("42", "§ 2 lg 2")
+    assert "note" in server.get_rt_provision("123", "22")
+    missing = server.get_rt_provision("43", "22¹²")
+    assert not missing["found"] and "legal_text" not in missing
+    assert missing["act"]["text_status"] == "xml_missing"
+
+
+def test_graph_and_source_can_differ(database):
+    assert sources.compare_law({"estleg:globalId": "123"}) is None
+    act = {"estleg:terviktekstId": "42", "estleg:globalId": "999"}
+    comparison = sources.compare_law(act)
+    assert not comparison["same_redaction"] and comparison["source_global_id"] == "123"
+    act["estleg:globalId"] = "123"
+    assert sources.compare_law(act)["same_redaction"]
+
+
+def test_range_repeal_reports_the_whole_marker(database):
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+            INSERT INTO sections VALUES('123','20_to_24','§ 20–24.','','','repealed');
+            INSERT INTO sections VALUES('123','25_to_30','§ 25–30.','','Tekst','text');
+        """)
+    result = server.get_rt_provision("42", "22")
+    assert result["paragraph"] == "§ 20–24." and result["text_status"] == "repealed"
+    assert result["legal_text"] == "" and result["rt_url"] == result["act"]["rt_url"]
+    assert not server.get_rt_provision("42", "26")["found"]
+    assert server.get_rt_provision("42", "22¹²")["text_status"] == "text"
+
+
+def test_missing_or_unrecognized_index_does_not_create_new_db(database):
+    database.write_bytes(b"bad")
+    assert server.source_status()["available"] is False
+    database.unlink()
+    assert server.get_rt_provision("42", "22")["available"] is False
+    assert server.search_source_records("laws", "ÜS")["available"] is False
+    assert not database.exists()
+
+
+def test_historical_result_does_not_mix_editions(monkeypatch):
+    past = {
+        "text": "Vana tekst",
+        "redaction_id": "123",
+        "valid_from": "1995-01-01",
+        "valid_to": "2000-05-01",
+        "rt_url": "https://www.riigiteataja.ee/akt/123",
+    }
+    monkeypatch.setattr(data, "provision_version_timeline", lambda *_: [past])
+    rec = data.LawRecord("law", [], "Üks seadus", "ÜS")
+    current = {"summary": "Uus tekst", "label": "Uus nimi", "paragrahv": "§ 1"}
+    result = server._provision_as_of(rec, {}, current, "2000-01-01")
+    assert result["summary"] == result["legal_text"] == "Vana tekst"
+    assert result["label"] == "§ 1"
+    assert not result["currently_in_force"]
+
+
+def test_exact_celex_prioritizes_act_over_mentions(database):
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+        INSERT INTO inventory VALUES('eurlex','2026-10-10','titles',2,'digest');
+        INSERT INTO records VALUES('eurlex','32016R0679','Määrus','32016r0679','määrus','{}');
+        INSERT INTO records VALUES('eurlex','32017R0001','Viide 32016R0679','32017r0001','viide 32016r0679','{}');
+        """)
+    result = server.search_source_records("eurlex", "32016r0679")
+    assert [r["identifier"] for r in result["results"]] == ["32016R0679"]
+
+
+def test_open_ended_history_stops_at_snapshot():
+    rec = data.LawRecord("law", [], "Üks seadus", "ÜS")
+    assert "note" in server._law_as_of(rec, {"consolidated_as_of": "2026-11-15"}, "2026-12-01")
+    result = server._provision_as_of(rec, {}, {"corpus_as_of": "2026-11-15"}, "2026-12-01")
+    assert "note" in result and "legal_text" not in result
+
+
+@pytest.fixture
+def dated_law(database, monkeypatch):
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("""UPDATE records SET details=json_set(details,
+                '$.valid_from','2026-10-01', '$.valid_to','2026-10-31')""")
+        db.commit()
+    act = {
+        "estleg:terviktekstId": "42",
+        "estleg:globalId": "123",
+        "estleg:contentHash": "abc",
+        "estleg:kehtiv": "2026-10-02",
+    }
+    node = {
+        "@id": "estleg:ÜS_Par_22_12",
+        "estleg:paragrahv": "§ 22¹².",
+        "estleg:legalText": "Graafi tekst",
+    }
+    rec = data.LawRecord("law", [], "Üks seadus", "ÜS")
+    monkeypatch.setattr(data, "resolve_law", lambda _: rec)
+    monkeypatch.setattr(data, "load_law_graph", lambda _: [act, node])
+    monkeypatch.setattr(data, "act_node", lambda _: act)
+    monkeypatch.setattr(data, "find_provision", lambda *_: node)
+    monkeypatch.setattr(
+        data,
+        "provision_version_timeline",
+        lambda *_: [
+            {
+                "valid_from": "2020-01-01",
+                "valid_to": None,
+                "redaction_id": "111",
+                "text": "Vana tekst",
+            }
+        ],
+    )
+    return act
+
+
+def test_confirmed_edition_overrides_stale_history(dated_law):
+    read = server.get_provision
+    assert read("ÜS", "22¹²", "2026-09-30")["legal_text"] == "Vana tekst"
+    start = read("ÜS", "22¹²", "2026-10-01")
+    assert start["truncated"] and start["full_length"] == 2500
+    assert start["currently_in_force"] and start["valid_to"] == "2026-10-31"
+    end = read("ÜS", "22¹²", "2026-10-10", full_text=True)
+    assert end["legal_text"] == "a" * 2500 and end["redaction_id"] == "123"
+    assert end["source_as_of"] == "2026-10-10" and end["corpus_as_of"] == "2026-10-02"
+    assert "note" in read("ÜS", "22¹²", "2026-10-11")
+    dated_law["estleg:globalId"] = "999"
+    assert "note" in read("ÜS", "22¹²", "2026-10-10")
+
+
+@pytest.mark.parametrize("status", ["missing", "omitted", "repealed", "no_text"])
+def test_textless_section_does_not_resurrect_history(database, dated_law, status):
+    with closing(sqlite3.connect(database)) as db:
+        if status == "missing":
+            db.execute("DELETE FROM sections")
+        else:
+            db.execute("UPDATE sections SET status=?,body=''", (status,))
+        db.commit()
+    result = server.get_provision("ÜS", "22¹²", "2026-10-01")
+    assert result["text_status"] == status and "note" in result
+    assert not {"summary", "legal_text"} & result.keys()
+
+
+def test_no_database_requires_exact_manifest_identity(database, dated_law):
+    database.unlink()
+    path = data.krr_dir() / "fetch_content_hashes.json"
+    path.write_text(
+        json.dumps(
+            {
+                "law": {
+                    "globalId": "123",
+                    "terviktekstId": "42",
+                    "sha256": "abc",
+                    "kehtivuseAlgus": "2026-10-01",
+                    "kehtiv": "2026-10-10",
+                }
+            }
+        )
+    )
+    result = server.get_provision("ÜS", "22¹²", "2026-10-10")
+    assert result["legal_text"] == "Graafi tekst" and result["redaction_id"] == "123"
+    dated_law["estleg:contentHash"] = "other"
+    assert "note" in server.get_provision("ÜS", "22¹²", "2026-10-10")

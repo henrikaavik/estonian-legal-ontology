@@ -53,7 +53,7 @@ else:
     _MCP_V2 = True
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import audit, data, i18n, provenance, resolver_web, security
+from . import audit, data, i18n, provenance, resolver_web, security, sources
 
 mcp = MCPServer("estleg")
 
@@ -244,6 +244,50 @@ def tool(fn: Callable[..., Any]) -> Callable[..., Any]:
     return fn
 
 
+@tool
+def source_status() -> dict[str, Any]:
+    """Report the independent source inventories, coverage, age and digest, plus
+    the graph index dates. An index date does not establish legal validity.
+    Check this before comparing sources or answering a current-law question.
+    """
+    return sources.status()
+
+
+@tool
+def search_source_records(
+    source: Literal[
+        "laws", "riik", "kov", "riigikohus", "riigikogu", "eurlex", "curia",
+        "resolutions", "eis", "oiguskantsler",
+    ],
+    query: str,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Search the dated source index by title, abbreviation or identifier.
+    Use laws for statutes, riik/kov for regulations, riigikohus for case numbers,
+    riigikogu for parliamentary marks, eurlex for titles/CELEX and curia for CELEX.
+    resolutions covers RT decisions and decrees by redaction ID. eis covers the three
+    public EIS lists. oiguskantsler is a first-page sample. An empty sample search does
+    not establish absence. Returns inventory, results and truncated. Limit
+    1–50. Only laws, riik and kov return stable group IDs (tid) usable by
+    get_rt_provision. No live requests or inference.
+    """
+    return sources.search(source, query, limit)
+
+
+@tool
+def get_rt_provision(tid: str, paragraph: str, full_text: bool = False) -> dict[str, Any]:
+    """Read a section from the dated RT XML snapshot for a law or regulation.
+    Find tid using search_source_records. Example: tid="339043", paragraph="101".
+    Returns inventory, act, found, text_status, legal_text and rt_url when indexed.
+    full_text lifts the 2000-character cap. Missing text is never replaced with
+    a different redaction. Use get_provision(as_of=...) for older graph versions.
+    """
+    result = sources.provision(tid.strip(), paragraph)
+    if "legal_text" in result:
+        _put_text(result, result["legal_text"], full_text)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # 1. search_laws
 # ---------------------------------------------------------------------------
@@ -348,6 +392,8 @@ def _law_as_of(
     iso = data.normalize_iso_date(as_of)
     if iso is None:
         return {"note": i18n.msg("bad_date", field="as_of", value=as_of)}
+    if (day := result.get("consolidated_as_of")) and iso > day:
+        return {"note": i18n.msg("after_graph_date", date=day)}
     index = data.law_version_index(rec)
     if not index:
         return {"note": i18n.msg("no_law_history", law=rec.title)}
@@ -380,10 +426,12 @@ def get_provision(
 
     Give the law (title/abbreviation/slug) and a paragraph reference. The
     paragraph accepts "§ 13", "13", "§13.", or a superscripted "§ 22¹". Without
-    ``as_of`` you get the current consolidated text. Pass ``as_of`` as an ISO
+    ``as_of`` you get the graph text dated corpus_as_of. Check source_comparison
+    for a different redaction and use get_rt_provision for the RT snapshot.
+    Pass ``as_of`` as an ISO
     date (e.g. "2010-06-15") to read the § exactly as it stood on that date: the
-    tool selects the historical redaction whose validity window contains the
-    date and reports its redaction id and window. Legal text is cut at ~2000
+    tool first checks the matching RT edition through its observation date,
+    then the recorded history. Legal text is cut at ~2000
     characters unless ``full_text=True`` (on both the current and the ``as_of``
     path); ``truncated`` says whether it was cut and ``full_length`` gives the
     uncut length. The rt_url points to the full act on riigiteataja.ee (or is
@@ -396,9 +444,9 @@ def get_provision(
     valid_from, valid_to, currently_in_force, redaction_rt_url}, the last
     being that historical redaction's own riigiteataja.ee URL ("" when the
     corpus records none). The returned text is the redaction that was in force on
-    ``as_of``; ``currently_in_force`` is true only when that redaction is still
-    the live one today (``valid_to`` is null), so a historical hit is correctly
-    false without contradicting that it was in force on the requested date. A
+    ``as_of``. When ``source_as_of`` is present, ``currently_in_force`` refers
+    to that observation day. For historical rows it means open-ended in the
+    recorded history, which cannot certify validity today. A
     missing law/§, or an ``as_of`` outside the recorded version history, yields a
     {note}.
     """
@@ -414,12 +462,27 @@ def get_provision(
         "paragrahv": data.clean_display(data._text(node.get("estleg:paragrahv"))),
         "label": data.clean_display(data._text(node.get("rdfs:label"))),
         "summary": data.clean_display(data._text(node.get("estleg:summary"))),
+        "corpus_as_of": data.act_kehtiv_date(data.act_node(graph)),
         "rt_url": data.rt_url(data.act_node(graph)),
     }
     if as_of is None:
+        if comparison := sources.compare_law(data.act_node(graph)):
+            result["source_comparison"] = comparison
         raw = data.clean_display(data._text(node.get("estleg:legalText")))
         _put_text(result, raw, full_text)
         return result
+    if iso := data.normalize_iso_date(as_of):
+        source = sources.current_section(
+            data.act_node(graph) or {}, paragraph, iso, data._text(node.get("estleg:legalText"))
+        )
+        if source is not None:
+            if "note" in source:
+                return {**source, "corpus_as_of": result["corpus_as_of"]}
+            text = data.clean_display(source.pop("legal_text"))
+            result.update(source)
+            result["summary"] = _truncate(text, 500)
+            _put_text(result, text, full_text)
+            return result
     return _provision_as_of(rec, node, result, as_of, full_text)
 
 
@@ -447,6 +510,8 @@ def _provision_as_of(
     iso = data.normalize_iso_date(as_of)
     if iso is None:
         return {"note": i18n.msg("bad_date", field="as_of", value=as_of)}
+    if (day := result.get("corpus_as_of")) and iso > day:
+        return {"note": i18n.msg("after_graph_date", date=day)}
     timeline = data.provision_version_timeline(rec, node.get("@id", ""))
     chosen = data.version_in_force_on(timeline, iso)
     if chosen is None:
@@ -462,7 +527,11 @@ def _provision_as_of(
         else:
             note = i18n.msg("no_provision_history", law=rec.title)
         return {"note": note}
-    _put_text(result, data.clean_display(chosen["text"]), full_text)
+    # Do not leak a present-day summary or heading into an earlier redaction.
+    text = data.clean_display(chosen["text"])
+    result["summary"] = _truncate(text, 500)
+    result["label"] = result["paragrahv"]
+    _put_text(result, text, full_text)
     result["as_of"] = iso
     result["redaction_id"] = chosen["redaction_id"]
     result["valid_from"] = chosen["valid_from"]
@@ -1392,7 +1461,9 @@ def explain_provision(iri: str, full_text: bool = False) -> dict[str, Any]:
         return {"note": i18n.msg("provision_not_found", query=iri)}
     pid = node.get("@id", "")
     graph = data.load_law_graph(rec)
-    act_rt = data.rt_url(data.act_node(graph))
+    act = data.act_node(graph)
+    act_rt = data.rt_url(act)
+    comparison = sources.compare_law(act)
     paragrahv = data.clean_display(data._text(node.get("estleg:paragrahv")))
     display = data.provision_display(node, pid)
 
@@ -1451,7 +1522,11 @@ def explain_provision(iri: str, full_text: bool = False) -> dict[str, Any]:
         "kov_regulations": len(kov),
     }
 
-    if not timeline:
+    if comparison and not comparison["same_redaction"]:
+        history_text = i18n.msg(
+            "different_redaction", date=comparison["as_of"], tid=comparison["tid"]
+        )
+    elif not timeline:
         history_text = i18n.msg("explain_history_none")
     elif history["currently_in_force"]:
         history_text = i18n.msg(
@@ -1493,7 +1568,10 @@ def explain_provision(iri: str, full_text: bool = False) -> dict[str, Any]:
         "label": data.clean_display(data._text(node.get("rdfs:label"))),
         "summary": data.clean_display(data._text(node.get("estleg:summary"))),
         "rt_url": act_rt,
+        "corpus_as_of": data.act_kehtiv_date(act),
     }
+    if comparison:
+        result["source_comparison"] = comparison
     _put_text(result, data.clean_display(data._text(node.get("estleg:legalText"))), full_text)
     result["truncated"] = result["truncated"] or any(
         count > _EXPLAIN_LIST_CAP for count in counts.values()

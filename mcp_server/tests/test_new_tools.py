@@ -478,3 +478,13 @@ def test_transposition_monitor_uses_recorded_status(fake_directives, monkeypatch
     assert result["transposition_status"] == status
     assert bool(result["coverage_flag"]) == (status == "no_evidence_in_corpus")
     assert bool(data.transposition_gaps()) == (status == "no_evidence_in_corpus")
+
+
+def test_explain_warns_of_different_rt_edition(fake_law, monkeypatch):
+    comparison = {"same_redaction": False, "as_of": "2026-12-27", "tid": "123"}
+    monkeypatch.setattr(server.sources, "compare_law", lambda *_: comparison)
+    monkeypatch.setattr(data, "sanctions_for_provision", lambda *a: [])
+    monkeypatch.setattr(data, "kov_regulations_citing", lambda *a: [])
+    result = server.explain_provision("FAKE § 1")
+    assert result["source_comparison"] == comparison
+    assert "get_rt_provision" in result["explanation"]

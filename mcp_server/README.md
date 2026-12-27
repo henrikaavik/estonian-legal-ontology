@@ -22,8 +22,8 @@ and [Security model](#security-model-714).
 
 ## What it queries
 
-The corpus is a JSON-LD ontology of Estonian + EU law: ~1,122 enacted laws,
-22,832 draft-legislation entries, 12,000+ Supreme Court decisions, EU
+The corpus is a JSON-LD ontology of Estonian + EU law: 1,141 enacted law index entries,
+23,935 draft-legislation entries, 12,000+ Supreme Court decisions, EU
 legislation, sanctions, institutional competence, and EU-transposition
 mappings. This server surfaces the slices a lawmaker most often needs.
 
@@ -306,9 +306,61 @@ GET https://estleg.sixtyfour.ee/id/KARIST_2_Osa2_Par_141   Accept: text/turtle
 Operating model, measurements and open decisions:
 [`docs/proposals/2026-10-w3id-content-negotiation.md`](../docs/proposals/2026-10-w3id-content-negotiation.md).
 
+## Source index
+
+The server reads an optional SQLite snapshot from `krr_outputs/.cache/sources.sqlite3`
+under the configured corpus root. A checkout of the graph alone does not include
+this ignored file. Build it in an environment with the repository's Python
+dependencies installed, from the repository root.
+
+```bash
+python -m estleg.build_source_index --fetch
+# Replay with the saved listings and XML for a specific day
+python -m estleg.build_source_index --date 2026-12-27
+```
+
+The default requires verified XML for every RT law and regulation.
+With the optional `--allow-gaps` flag, unavailable or rejected XML yields a metadata-only record with
+`text_status`. A missing listing, invalid database or failed build leaves the
+previous database in place. Retain the dated inputs in `.cache/sources/` and
+the original RT XML cache for replay. A cold build may fetch many large XML
+files. For a separate MCP host, copy the completed database into the same
+relative path under its corpus root. The MCP process only needs read access.
+It opens a new connection per call and never fetches law text over the network.
+
+1. Call `source_status()`. The response lists `graph_indexes` separately from
+   `source_index`. The usual MCP `snapshot` describes the graph checkout.
+   Each source result has an independent `inventory.as_of` and `digest`.
+   Check `rt_coverage` for missing XML, unresolved identities and excluded sections.
+2. Call `search_source_records("laws", "TuMS")` and select the intended
+   title and issuer. For `laws`, `riik` and `kov`, `identifier` is the group
+   ID (TID) and `global_id` identifies the selected RT redaction.
+3. Call `get_rt_provision("161969", "6", full_text=True)`. Check `found`,
+   `text_status`, the validity window and `rt_url`. Omitted, repealed and
+   textless sections have explicit statuses. Unresolved sections never fall
+   back to another redaction. Annexes and tables may require the original.
+4. Use `get_provision` for the graph text and its history. When both act
+   IDs are known, the graph lookup without `as_of` and `explain_provision`
+   include `source_comparison`. A different act redaction may or may not
+   change a specific section. For `get_provision(as_of=…)` a matching RT
+   edition takes priority over an open-ended history entry, from its start
+   through `source_as_of` and within its validity window. An ambiguous,
+   repealed or textless section returns its status and a note. With no source
+   index, the graph text can be verified against the law fetch manifest by
+   both IDs and XML digest. Beyond the verified dates the tool returns a note.
+
+`riigikohus` indexes document identifiers and case metadata. `riigikogu`
+indexes draft metadata. `eurlex` covers titles for CELEX sector 3 R/L/D acts,
+and `curia` covers case-law identifiers. `resolutions` uses redaction IDs
+for RT decisions and decrees. `eis` covers the three public
+EIS lists, including repeated stages and closed procedures. The same code can
+match several observations. `oiguskantsler` is a first-page sample.
+An absent index returns `available=false`. Missing results do not prove that
+an act has been repealed. Check the [dated audit](../docs/ALLIKATE_AUDIT_2026-12-27.md).
+
 ## Tools
 
-The server registers **24 tools**. Law tools accept a title, official
+The server registers **27 tools**. Law tools accept a title, official
 abbreviation such as `KarS` / `VÕS` / `PKS`, or corpus slug; other tools accept
 the term, EuroVoc subject, CELEX, or issuer described below. Lists are capped
 by `limit` where noted, and long legal text is truncated explicitly
@@ -324,9 +376,12 @@ assessing an empty result.
 
 | Tool | What it answers | Example question |
 |------|-----------------|------------------|
+| `source_status()` | Source counts, coverage, age, digests and graph index dates | "Which sources are up to date?" |
+| `search_source_records(source, query, limit=10)` | Dated source records by ID, title or exact alias | "Which act has the abbreviation TuMS?" |
+| `get_rt_provision(tid, paragraph, full_text=False)` | Dated RT XML section by group ID and number | "Read § 6 of act 161969." |
 | `search_laws(query, limit=10)` | Find laws by title/abbreviation/slug | "Which laws mention 'töölepingu' / employment?" |
 | `get_law(law, as_of=None)` | One-law overview + status + EuroVoc subjects; `as_of` adds a point-in-time section count | "Give me an overview of the Penal Code (KarS)." |
-| `get_provision(law, paragraph, as_of=None, full_text=False)` | Read one § — current text, or as it stood on a past date | "What did § 13 of KarS say on 2010-06-15?" |
+| `get_provision(law, paragraph, as_of=None, full_text=False)` | Read one § from the graph snapshot or a recorded historical version | "What did § 13 of KarS say on 2010-06-15?" |
 | `provision_history(law, paragraph, full_text=False)` | Full redaction timeline of one § (each window + text + the redaction's RT URL) | "How has § 13 of KarS changed over time?" |
 | `who_references(law, paragraph=None)` | Incoming references (impact: what cites this) | "Which provisions reference § 60 of KarS?" |
 | `references_of(law, paragraph=None)` | Outgoing references (what this cites) | "What does § 13 of KarS reference?" |

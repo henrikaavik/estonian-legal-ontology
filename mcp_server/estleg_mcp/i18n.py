@@ -73,6 +73,38 @@ def use_language(language: str | None) -> Iterator[str]:
 # Result text
 # ---------------------------------------------------------------------------
 MESSAGES: dict[str, dict[str, str]] = {
+    "source_index_unavailable": {
+        "et": "Allikaindeks puudub või ei ole loetav. Andmete puudumist ei saa sellest järeldada.",
+        "en": "Source index missing or unreadable. This does not imply absence of records.",
+    },
+    "source_scope": {
+        "et": "Allikaindeks ja graaf uuenevad eraldi. Kontrolli kuupäeva ja algallikat. Kohtud on näidis, EIS-i ei asenda Riigikogu menetlusandmed.",
+        "en": "Source index and graph update independently. Check dates and primary sources. Lower courts are a sample. Parliamentary records do not cover all EIS drafts.",
+    },
+    "source_query": {
+        "et": "Otsing peab sisaldama 1–250 tähemärki ja tulemuste piir peab olema 1–50.",
+        "en": "Provide 1–250 search characters and a limit of 1–50.",
+    },
+    "after_graph_date": {
+        "et": "Küsitud kuupäev on hilisem kui akti seis graafis ({date}). Kontrolli allikaindeksi kuupäeva ja Riigi Teatajat.",
+        "en": "The requested date is after this act's graph snapshot ({date}). Check the source index date and Riigi Teataja.",
+    },
+    "source_paragraph": {
+        "et": "Sisesta tervikteksti rühma tunnus ja üks paragrahvinumber, näiteks 22¹.",
+        "en": "Provide the RT group ID and one section number, e.g. 22¹.",
+    },
+    "source_tid": {
+        "et": "Selle tunnusega akti ei õnnestunud üheselt leida. Kasuta search_source_records.",
+        "en": "No unique act for this group ID. Use search_source_records.",
+    },
+    "source_no_text": {
+        "et": "Selles redaktsioonis puudub üheselt tuvastatav paragrahvi tekst. Kontrolli olekut ja algallikat.",
+        "en": "This edition has no unambiguous section text. Check the status and the original source.",
+    },
+    "source_missing_section": {
+        "et": "Paragrahvi ei leitud indeksist üheselt. Kontrolli akti teksti Riigi Teatajas.",
+        "en": "No unambiguous indexed section. Check the act in Riigi Teataja.",
+    },
     "law_not_found": {
         "et": "seadust ei leitud: {query}",
         "en": "law not found: {query}",
@@ -257,6 +289,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "et": "Redaktsioonide ajalugu korpuses pole.",
         "en": "No redaction history is recorded.",
     },
+    "different_redaction": {
+        "et": "Allikaindeksis on {date} seisuga teine akti redaktsioon. Kontrolli paragrahvi tööriistaga get_rt_provision (tid={tid}).",
+        "en": "The source index for {date} lists a different act redaction. Check the section using get_rt_provision (tid={tid}).",
+    },
     "explain_history_not_active": {
         "et": "Korpuses ei ole kuupäeval {date} kehtivat redaktsiooni.",
         "en": "No recorded redaction is in force on {date}.",
@@ -291,6 +327,18 @@ LANGUAGE_PARAM_DESCRIPTION = (
 )
 
 TOOL_DESCRIPTIONS_ET: dict[str, str] = {
+    "source_status": "Kontrolli allikaindeksi ja graafi kuupäevi, andmete ulatust ning allikaindeksi kirjete arvu.",
+    "search_source_records": (
+        "Otsi allikaindeksist seadusi (laws), riigi või KOVi määrusi (riik, kov), "
+        "Riigikogu eelnõusid, Riigikohtu lahendeid või ELi dokumente. "
+        "Otsused ja seadlused on jaotises resolutions. EIS-i menetlused on jaotises eis. "
+        "Õiguskantsleri andmed on valim (oiguskantsler). Ainult laws, riik ja kov annavad "
+        "tööriista get_rt_provision jaoks tervikteksti rühma tunnuse."
+    ),
+    "get_rt_provision": (
+        "Loe seaduse või määruse paragrahvi Riigi Teataja kuupäevaga väljavõttest. "
+        "Leia tid tööriistaga search_source_records ja kontrolli vastuse kuupäeva."
+    ),
     "search_laws": (
         "Otsi Eesti seadusi pealkirja, ametliku lühendi või slug'i järgi. Kasuta "
         "esimesena, kui seaduse täpne nimi pole teada; otsing ei arvesta "
@@ -304,8 +352,8 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "seisu. Näide: \"Anna ülevaade karistusseadustikust.\""
     ),
     "get_provision": (
-        "Loe seaduse üht paragrahvi -- kehtivat teksti või as_of kuupäeval "
-        "kehtinud redaktsiooni. Pikk tekst kärbitakse (truncated / full_length "
+        "Loe seaduse üht paragrahvi graafi seisu või as_of kuupäeva järgi. Uuema teksti jaoks kontrolli get_rt_provision. "
+        "Pikk tekst kärbitakse (truncated / full_length "
         "näitavad seda); full_text=True tagastab kogu teksti. Näide: \"Mida "
         "sätestas KarS § 13 2010-06-15?\""
     ),

@@ -1,7 +1,6 @@
 # estleg-mcp — handoff / where this stands
 
-_Source status checked 2026-10-08 on branch `tier1/wave4` (`estleg-mcp`
-0.2.0, issue #714 hardening). This repository check does not establish the
+_Source status checked 2026-12-27 on `main` (`estleg-mcp` 0.3.0). This repository check does not establish the
 revision deployed at the remote endpoint._
 
 ## Goal
@@ -27,7 +26,7 @@ PR [#666](https://github.com/henrikaavik/estonian-legal-ontology/pull/666)
 - `estleg_mcp/data.py` — data-access layer over the per-file `*_peep.json`
   (never the LFS-only combined graph). Resolves laws by title / official
   abbreviation (KarS, VÕS, PS, ...) / slug, accent-insensitive.
-- `estleg_mcp/server.py` — FastMCP server, **24 tools**:
+- `estleg_mcp/server.py` — FastMCP server, **27 tools**:
   `search_laws`, `get_law`, `get_provision`, `who_references`, `references_of`,
   `drafts_affecting_law`, `court_decisions_for_law`, `sanctions_for_law`,
   `competent_authority_for_law`, `transposition`,
@@ -36,7 +35,8 @@ PR [#666](https://github.com/henrikaavik/estonian-legal-ontology/pull/666)
   `amendment_history`, `eu_case_law_for_directive`,
   `harmonisation_for_directive`, `layers_available`, and (#714)
   `what_changed`, `transposition_gaps`, `kov_regulations_citing`,
-  `explain_provision`.
+  `explain_provision`, `source_status`, `search_source_records`, `get_rt_provision`.
+  Build or mount the [independent source index](README.md#source-index) for the last three tools.
   `get_law` / `get_provision` accept optional `as_of` for a historical redaction.
   Every MCP call goes through one wrapper (`server._wire`) that adds the
   `language` argument, the `snapshot` envelope and the audit line.
@@ -145,7 +145,7 @@ transposition edge; 6,704 KOV regulations cite or are issued under KOKS;
 
 ## Next steps
 
-1. **Before redeploying 0.2.0**: set `ESTLEG_TOKENS` (one entry per client)
+1. **Before redeploying 0.3.0**: set `ESTLEG_TOKENS` (one entry per client)
    on the Coolify service, or keep `ESTLEG_TOKEN` (consumer `default`);
    without either the new image exits at boot. `chown -R 10001:10001` the
    existing `/data` volume once (it was written by the root-run image).

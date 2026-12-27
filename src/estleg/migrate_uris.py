@@ -278,18 +278,23 @@ def fetch_rt_abbreviations() -> dict[str, str]:
     Requires generate_all_laws.py to be importable.
     """
     try:
-        from estleg.generate_all_laws import get_all_laws, slugify
+        from estleg.generate_all_laws import (
+            MANIFEST_NAME, build_law_slug_map, get_all_laws, load_committed_slug_map,
+        )
     except ImportError:
         print("WARNING: Could not import generate_all_laws. Skipping RT API abbreviations.")
         return {}
     print("Fetching law metadata from Riigi Teataja API...")
-    all_laws = get_all_laws()
+    manifest = KRR_DIR / MANIFEST_NAME
+    all_laws, _ = get_all_laws(previous_manifest=manifest)
+    slugs = build_law_slug_map(
+        all_laws, existing_slug_by_title=load_committed_slug_map(manifest)
+    )
     rt_abbrevs: dict[str, str] = {}
     for title, info in all_laws.items():
         lyhend = (info.get("lyhend") or "").strip()
         if lyhend:
-            slug = slugify(title)
-            rt_abbrevs[slug] = lyhend
+            rt_abbrevs[slugs[title]] = lyhend
     print(f"  Found {len(rt_abbrevs)} official abbreviations from RT API")
     return rt_abbrevs
 

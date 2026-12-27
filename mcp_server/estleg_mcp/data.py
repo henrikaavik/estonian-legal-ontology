@@ -1140,9 +1140,12 @@ def _normalise_paragraph(raw: str) -> str:
     text = _nfc(raw).strip().lower()
     # HTML superscript wrappers -> a "^" boundary before the ordinal digits.
     text = text.replace("<sup>", "^").replace("</sup>", "")
-    # Unicode superscripts -> "^" + the plain digit.
-    for sup, digit in _SUPERSCRIPT_MAP.items():
-        text = text.replace(sup, f"^{digit}")
+    # One boundary per ordinal, including multi-digit ordinals like § 22¹².
+    text = re.sub(
+        r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+",
+        lambda match: "^" + "".join(_SUPERSCRIPT_MAP[c] for c in match.group()),
+        text,
+    )
     # Explicit user separators between the section number and its ordinal.
     for sep in ("-", "‑", "_", "/"):
         text = text.replace(sep, "^")

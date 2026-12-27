@@ -320,10 +320,8 @@ def detect_affected_laws(title: str) -> list[str]:
 # Lifecycle: eli-dl:ProcessStep nodes and the derived current phase (#717)
 # ---------------------------------------------------------------------------
 
-# Last live EIS refresh (EELNOUD_INDEX "generated", commit 576079199b). The
-# feeds have answered HTTP 403 since the Sätla switch-over (2026-10-01), so
-# the offline lifecycle pass reasons relative to this snapshot.
-EIS_SNAPSHOT_DATE = "2026-03-07"
+# Latest dated EIS observation used when a document has no index yet.
+EIS_SNAPSHOT_DATE = "2026-12-26"
 # A draft still at Phase_PublicConsultation whose latest evidence is older
 # than this before the snapshot is flagged estleg:lifecycleStale (its outcome
 # is unknown to every source we read; nothing is invented).
@@ -933,9 +931,10 @@ def save_phase_peeps(docs: dict[str, dict], eelnoud_dir: Path | None = None) -> 
 
 def run_lifecycle_from_peeps(eelnoud_dir: Path | None = None) -> dict:
     docs = load_phase_peeps(eelnoud_dir)
-    stats = apply_eis_lifecycle(docs)
+    snapshot = latest_eis_date(docs) or EIS_SNAPSHOT_DATE
+    stats = apply_eis_lifecycle(docs, snapshot=snapshot)
     save_phase_peeps(docs, eelnoud_dir)
-    write_index(docs, eelnoud_dir, generated=EIS_SNAPSHOT_DATE)
+    write_index(docs, eelnoud_dir, generated=snapshot)
     return {**lifecycle_stats(docs), **stats}
 
 
@@ -1356,8 +1355,100 @@ def rebuild_eelnoud_combined_from_peeps(eelnoud_dir: Path | None = None) -> dict
     ).as_dict()
 
 
+_PUBLIC_CODE = r"[\w.]+/(?:\d{2}-\d{4}|\d{4}/\d+/EL)"
+
+
+def merge_public_listings(docs: dict[str, dict], rows: list[dict]) -> None:
+    """Add dated EIS observations without replacing enriched drafts or their IRIs."""
+    from estleg.eis_listings import EIS_HOME
+
+    known = {}
+    updates = {key: {} for key in docs}
+    ids = set()
+    for key, doc in docs.items():
+        for node, steps in drafts_with_steps(doc):
+            # Some legacy RSS items use numeric series such as 19.1.1/26-0007.
+            # Their original ID came from the document UUID. Keep it.
+            code = _literal(node.get("estleg:eisNumber"))
+            if not code:
+                label = _literal(node.get("rdfs:label"))
+                match = re.search(r" - (" + _PUBLIC_CODE + r") \(\d{2}\.\d{2}\.\d{4}\)$", label)
+                if match:
+                    code = match[1]
+            if code:
+                if code in known:
+                    raise ValueError(f"Ambiguous published EIS reference {code}")
+                known[code] = (key, node)
+            ids.add(node["@id"])
+            updates[key][node["@id"]] = steps
+
+    specs = {}
+    identity = load_institution_identity()
+    phases = {"publicConsult": "publicConsultation", "review": "review", "submission": "submission"}
+    for row in sorted(rows, key=lambda r: (r["date"], r["phase"], r["title"])):
+        code = row["code"]
+        feed_key = phases[row["phase"]]
+        day = date.fromisoformat(row["date"]).isoformat()
+        if not re.fullmatch(_PUBLIC_CODE, code):
+            raise ValueError(f"Unexpected EIS reference {code!r}")
+        if code not in known:
+            # Algatatud dates the step. Do not invent a publication date or
+            # document URL when the list does not supply one.
+            prefix = code.split("/")[0]
+            node = generate_draft_node(
+                {"title": row["title"], "link": ""}, RSS_FEEDS[feed_key]["phase"],
+                code, prefix if prefix.isalpha() else "", "",
+            )
+            if node["@id"] in ids:
+                raise ValueError(f"EIS identifier collision: {code}")
+            ids.add(node["@id"])
+            node["dcterms:source"] = {"@id": EIS_HOME}
+            docs[feed_key]["@graph"].append(node)
+            known[code] = feed_key, node
+            updates[feed_key][node["@id"]] = []
+            apply_initiator(node, identity)
+        key, node = known[code]
+        node.setdefault("estleg:eisNumber", code)
+        draft_id = node["@id"]
+        # An EIS phase feed is published as both RSS and an HTML list.
+        # Keep the original URL on steps already observed via RSS.
+        spec = eis_step_spec(feed_key, day)
+        spec["source"] = EIS_HOME
+        if not any(step_key(s) == (DERIVATION_EIS_FEED, spec["phase"], day, "")
+                   for s in updates[key][draft_id]):
+            specs.setdefault(draft_id, []).append(spec)
+
+    snapshot = max(latest_eis_date(docs), max(row["date"] for row in rows))
+    for key, doc in docs.items():
+        for node in doc["@graph"]:
+            if not is_draft(node):
+                continue
+            draft_id = node["@id"]
+            steps = merge_steps(draft_id, updates[key][draft_id], specs.get(draft_id, []))
+            updates[key][draft_id] = steps
+            finalize_draft(node, steps, snapshot)
+        replace_steps(doc, updates[key])
+        finalize_doc(doc)
+
+
+def refresh_public_listings(payload: dict, directory: Path) -> dict:
+    from estleg.eis_listings import verified_rows
+
+    rows = verified_rows(payload)
+    docs = load_phase_peeps(directory)
+    if set(docs) != set(RSS_FEEDS):
+        raise ValueError("Missing canonical EIS phase documents")
+    merge_public_listings(docs, rows)
+    save_phase_peeps(docs, directory)
+    rebuild_eelnoud_combined_from_peeps(directory)
+    return write_index(docs, directory, generated=latest_eis_date(docs))
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    lists = parser.add_mutually_exclusive_group()
+    lists.add_argument("--public-lists", action="store_true", help="Refresh all three EIS public lists")
+    lists.add_argument("--from-public-lists", type=Path, help="Replay a verified eis.json offline")
     parser.add_argument(
         "--lifecycle-from-peeps",
         action="store_true",
@@ -1395,6 +1486,13 @@ def main(argv: list[str] | None = None) -> int:
     # ``argv=None`` means "no CLI flags" (not sys.argv) so in-process callers
     # and tests that call ``main()`` keep the plain live-fetch behaviour.
     args = parse_args([] if argv is None else argv)
+    if args.public_lists or args.from_public_lists:
+        from estleg.eis_listings import fetch_all
+
+        payload = fetch_all() if args.public_lists else json.loads(args.from_public_lists.read_bytes())
+        index = refresh_public_listings(payload, EELNOUD_DIR)
+        print(f"EIS: {index['total_drafts']} drafts, latest observation {index['generated']}")
+        return 0
     if args.lifecycle_from_peeps:
         stats = run_lifecycle_from_peeps()
         print(json.dumps(stats, ensure_ascii=False, indent=2))
@@ -1427,7 +1525,17 @@ def main(argv: list[str] | None = None) -> int:
     # Fetch all RSS feeds; EVERY observation becomes a step.
     for feed_key, feed_info in RSS_FEEDS.items():
         print(f"\n--- {feed_info['label_et']} ({feed_info['label_en']}) ---")
-        items = fetch_rss(feed_info["url"])
+        try:
+            items = fetch_rss(feed_info["url"])
+        except RuntimeError as exc:
+            # The public portal exposes all three feeds as read-only lists
+            # even when the RSS representations return 403. Never mix a
+            # partial RSS batch with a list refresh.
+            response = getattr(exc.__cause__, "response", None)
+            if getattr(response, "status_code", None) != 403:
+                raise
+            print("EIS RSS unavailable (403). Loading all public EIS lists.")
+            return main(["--public-lists"])
 
         for item in items:
             eis_number, ministry_code, date_str = parse_eis_number(item["raw_title"])

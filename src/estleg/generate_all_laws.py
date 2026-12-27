@@ -56,6 +56,7 @@ from estleg.ingest_overlay import (
     prepare_write,
 )
 from estleg.law_iri_pinning import PinTotals, drop_dangling_overlay_nodes, pin_to_committed
+from estleg.law_manifest import _manifest_entry, load_committed_slug_map, load_law_list_from_manifest
 from estleg.law_structure import (  # noqa: F401 — re-exported for tests / generate_missing_parts
     _chapter_id_suffix,
     _division_id_suffix,
@@ -77,7 +78,7 @@ from estleg.law_structure import (  # noqa: F401 — re-exported for tests / gen
     remint_dupn_ids,
 )
 from estleg.riigiteataja_common import (
-    BASE_URL,
+    BASE_URL as BASE_URL,
     SourceListFetchError,
     build_xml_url,
     ct,
@@ -227,6 +228,7 @@ def get_all_laws(
     kehtiv: str | None = DEFAULT_KEHTIV,
     allow_partial: bool = False,
     page_limit: int = PAGE_SCAN_LIMIT,
+    previous_manifest: Path | None = None,
 ) -> tuple[dict[str, dict], dict]:
     """Fetch all law entries from Riigi Teataja API, keeping latest version of each.
 
@@ -236,7 +238,18 @@ def get_all_laws(
     ``SourceListFetchError``. The manifest reports ``pagesScanned`` so
     operators can see when the cap matters.
     """
-    all_laws: dict[str, dict] = {}
+    # TIDs identify acts. Several treaties have identical official titles.
+    # Reserve the original title key for the TID that owns the committed
+    # slug/IRI. A separate internal key distinguishes a namesake without
+    # altering its published title.
+    pinned = {}
+    if previous_manifest and previous_manifest.is_file():
+        try:
+            last = load_law_list_from_manifest(previous_manifest)
+        except ValueError as exc:
+            raise SourceListFetchError(f"Cannot establish prior law identities: {exc}") from exc
+        pinned = {(v.get("sourceTitle", k), v["tid"]): k for k, v in last.items() if v["tid"]}
+    by_tid: dict[str, tuple[str, dict]] = {}
     rows_seen = 0
     page_stats = new_page_stats()
     for law in fetch_acts(
@@ -253,24 +266,34 @@ def get_all_laws(
         title = law.get("pealkiri", "").strip()
         if not title:
             continue
-        gid = str(law.get("globaalID", ""))
         # #695: the newest redaction is the one whose validity starts last
         # (kehtivus.algus), not the largest globaalID — RT ids are not
         # chronological (231052021002 > 107052025017 as text and integer).
-        if title not in all_laws or redaction_rank(law) > redaction_rank(
-            all_laws[title]
-        ):
-            kehtivus = law.get("kehtivus") or {}
-            all_laws[title] = {
-                "gid": gid,
-                "tid": str(law.get("terviktekstID", "")),
-                "url": law.get("url", ""),
-                "kehtivus": kehtivus,
-                "kehtivusAlgus": (
-                    kehtivus.get("algus") if isinstance(kehtivus, dict) else None
-                ),
-                "lyhend": law.get("lyhend", ""),
-            }
+        tid = str(law.get("terviktekstID") or "")
+        if not tid.isdecimal():
+            raise SourceListFetchError(f"Missing RT group ID for {title!r}")
+        if tid not in by_tid or redaction_rank(law) > redaction_rank(by_tid[tid][1]):
+            by_tid[tid] = (title, law)
+
+    all_laws: dict[str, dict] = {}
+    reserved = set(pinned.values())
+    for tid, (title, law) in sorted(by_tid.items()):
+        key = pinned.get((title, tid))
+        if key is None:
+            key = f"RT_t{tid}_{title}" if title in reserved or title in all_laws else title
+        if key in all_laws:
+            raise SourceListFetchError(f"Conflicting RT identities for {key!r}")
+        kehtivus = law.get("kehtivus") or {}
+        all_laws[key] = {
+            "gid": str(law.get("globaalID", "")),
+            "tid": tid,
+            "url": law.get("url", ""),
+            "kehtivus": kehtivus,
+            "kehtivusAlgus": kehtivus.get("algus") if isinstance(kehtivus, dict) else None,
+            "lyhend": law.get("lyhend", ""),
+        }
+        if key != title:
+            all_laws[key]["sourceTitle"] = title
 
     cap_hit = bool(page_stats.get("pageLimitHit"))
     pages_scanned = page_stats["pagesFetchedOk"] + page_stats["pagesFailed"]
@@ -788,6 +811,7 @@ def generate_law_jsonld(
     kehtiv: str | None = None,
     terviktekst_id: str | None = None,
     global_id: str | None = None,
+    identity_key: str | None = None,
     allocator: PrefixAllocator | None = None,
 ) -> dict:
     """Generate JSON-LD for a single law.
@@ -799,7 +823,7 @@ def generate_law_jsonld(
     ``terviktekst_id`` is stamped as ``estleg:terviktekstId`` whenever
     ``kehtiv`` is set (#341.1).
     """
-    prefix = _unique_prefix(abbreviation, slug, title, allocator=allocator)
+    prefix = _unique_prefix(abbreviation, slug, identity_key or title, allocator=allocator)
 
     # Collect all paragrahv elements
     paragrahvid = [el for el in root.iter() if ln(el.tag) == "paragrahv"]
@@ -874,6 +898,7 @@ def generate_law_stub_jsonld(
     kehtiv: str | None = None,
     terviktekst_id: str | None = None,
     global_id: str | None = None,
+    identity_key: str | None = None,
     allocator: PrefixAllocator | None = None,
 ) -> dict:
     """Generate an act-level representation for laws without paragraph nodes.
@@ -884,7 +909,7 @@ def generate_law_stub_jsonld(
     ``terviktekst_id`` is stamped as ``estleg:terviktekstId`` whenever
     ``kehtiv`` is set (#341.1).
     """
-    prefix = _unique_prefix(abbreviation, slug, title, allocator=allocator)
+    prefix = _unique_prefix(abbreviation, slug, identity_key or title, allocator=allocator)
     # Issue #165 fix 5: rt_url may be None (or empty) for laws missing a
     # Riigi Teataja link; stamp_rt_root guards that.
     ontology_node: dict = {
@@ -927,6 +952,7 @@ def generate_multipart_law(
     kehtiv: str | None = None,
     terviktekst_id: str | None = None,
     global_id: str | None = None,
+    identity_key: str | None = None,
     allocator: PrefixAllocator | None = None,
 ) -> list[tuple[str, dict]]:
     """Generate separate JSON-LD files for each osa (part) of a multi-part law.
@@ -934,7 +960,7 @@ def generate_multipart_law(
     ``kehtiv`` (when supplied) is stamped as ``estleg:kehtiv`` (xsd:date)
     on every per-osa ``owl:Ontology`` node.
     """
-    prefix = _unique_prefix(abbreviation, slug, title, allocator=allocator)
+    prefix = _unique_prefix(abbreviation, slug, identity_key or title, allocator=allocator)
     act_iri = multipart_act_iri(prefix)
     results = []
 
@@ -1185,7 +1211,7 @@ _MERGE_BLOCKED_FIELDS = frozenset({
     "estleg:subsectionNumber", "estleg:itemNumber", "estleg:paragrahv",
     "estleg:chapterNumber", "estleg:isPartOf", "estleg:hasPart", "estleg:partOfAct",
     "estleg:provisionCount", "skos:inScheme", "skos:hasTopConcept", "skos:broader",
-    "skos:narrower", "estleg:provisionRepealed", "estleg:provisionOmitted",
+    "skos:narrower", "estleg:provisionRepealed", "estleg:provisionOmitted", "dcterms:valid",
 })
 
 
@@ -1462,104 +1488,6 @@ def source_removed_law_files(
     return removed
 
 
-# ---------------------------------------------------------------------------
-# Manifest replay (#108)
-# ---------------------------------------------------------------------------
-
-
-def load_law_list_from_manifest(manifest_path: Path) -> dict[str, dict]:
-    """Read a previously-emitted manifest and reconstruct an ``all_laws``-like dict.
-
-    The returned shape matches what ``get_all_laws`` produces
-    (``{title: {"gid", "tid", "url", "kehtivus", "lyhend"}}``) so the rest
-    of ``main()`` can run unchanged. Only the act *list* is replayed —
-    the per-act XML is still fetched live (keyed on the recorded
-    ``terviktekstId`` so a snapshot edition that has since changed misses
-    the cache). The ``outputsAll`` block is preferred; ``outputs`` /
-    ``outputsGenerated`` are accepted as fallbacks for older manifests.
-
-    Raises ``ValueError`` when the manifest is missing, unreadable, or
-    carries no usable act list.
-    """
-    if not manifest_path.exists():
-        raise ValueError(f"Manifest not found: {manifest_path}")
-    try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest = json.load(f)
-    except (json.JSONDecodeError, OSError) as exc:
-        raise ValueError(f"Cannot read manifest {manifest_path}: {exc}") from exc
-    if not isinstance(manifest, dict):
-        raise ValueError(f"Manifest {manifest_path} is not a JSON object")
-
-    entries = None
-    for key in ("outputsAll", "outputsGenerated", "outputs"):
-        candidate = manifest.get(key)
-        if isinstance(candidate, list) and candidate:
-            entries = candidate
-            break
-    if not entries:
-        raise ValueError(
-            f"Manifest {manifest_path} has no outputsAll/outputsGenerated/outputs list"
-        )
-
-    all_laws: dict[str, dict] = {}
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        title = entry.get("title")
-        if not isinstance(title, str) or not title:
-            continue
-        url = entry.get("sourceUrl") or ""
-        if isinstance(url, str) and url.startswith(BASE_URL):
-            url = url[len(BASE_URL):]
-        all_laws[title] = {
-            "gid": "" if entry.get("globaalId") is None else str(entry.get("globaalId")),
-            "tid": "" if entry.get("terviktekstId") is None else str(entry.get("terviktekstId")),
-            "url": url,
-            "kehtivus": (
-                {"algus": entry["kehtivuseAlgus"]} if entry.get("kehtivuseAlgus") else {}
-            ),
-            "kehtivusAlgus": entry.get("kehtivuseAlgus"),
-            "lyhend": entry.get("lyhend", ""),
-        }
-    if not all_laws:
-        raise ValueError(
-            f"Manifest {manifest_path} produced an empty law list (no usable entries)"
-        )
-    return all_laws
-
-
-def load_committed_slug_map(manifest_path: Path) -> dict[str, str]:
-    """Return ``{title: slug}`` from a manifest's ``outputsAll`` block.
-
-    Feeds the freeze map for ``build_law_slug_map`` (#238) so already-committed
-    collision suffixes never drift across snapshots. Missing/unreadable/empty
-    manifests yield an empty map (never raises) — a fresh checkout then gets a
-    pure gid-ordered, forward-stable assignment.
-    """
-    if not manifest_path.exists():
-        return {}
-    try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest = json.load(f)
-    except (json.JSONDecodeError, OSError):
-        return {}
-    if not isinstance(manifest, dict):
-        return {}
-    entries = manifest.get("outputsAll")
-    if not isinstance(entries, list):
-        return {}
-    mapping: dict[str, str] = {}
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        title = entry.get("title")
-        slug = entry.get("slug")
-        if isinstance(title, str) and title and isinstance(slug, str) and slug:
-            mapping[title] = slug
-    return mapping
-
-
 def _root_title(root: dict | None) -> str | None:
     if not isinstance(root, dict):
         return None
@@ -1614,7 +1542,9 @@ def load_disk_prefix_map(
             if not path.is_file():
                 continue
             root = act_root_node(_load_existing_doc(path) or {})
-            if _root_title(root) != title:
+            actual = _root_title(root)
+            tid = root.get("estleg:terviktekstId") if isinstance(root, dict) else None
+            if actual != title and not (tid and actual and title == f"RT_t{tid}_{actual}"):
                 continue
             iri = root.get("@id") if isinstance(root, dict) else None
             prefix = act_prefix_from_iri(iri) if isinstance(iri, str) else None
@@ -1682,43 +1612,6 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     return parser.parse_args()
-
-
-def _manifest_entry(
-    title: str,
-    info: dict,
-    *,
-    slug_override: str | None = None,
-    status: str = "full",
-    reason: str | None = None,
-) -> dict:
-    """Build a per-act manifest entry from an ``all_laws`` row.
-
-    Issue #119: ``status`` records whether the act was modeled with a
-    structured body (``full``), as an act-level stub (``stub``), or could
-    not be fetched/parsed (``failed``); ``skipped`` means the act was not
-    selected for (re)generation this run (e.g. ``missing-only`` and the
-    file is already up to date). ``reason`` carries a short human note for
-    non-``full`` statuses.
-    """
-    slug = slug_override if slug_override is not None else slugify(title)
-    url = info.get("url") or ""
-    source_url = (
-        BASE_URL + url if isinstance(url, str) and url.startswith("/") else url
-    )
-    entry: dict = {
-        "title": title,
-        "slug": slug,
-        "terviktekstId": info.get("tid"),
-        "globaalId": info.get("gid"),
-        "sourceUrl": source_url,
-        "status": status,
-    }
-    if info.get("kehtivusAlgus"):
-        entry["kehtivuseAlgus"] = info["kehtivusAlgus"]
-    if reason:
-        entry["reason"] = reason
-    return entry
 
 
 def _regen_state_path(value: str | Path | None) -> Path | None:
@@ -2063,7 +1956,10 @@ def main():
     else:
         print("\n[1/4] Fetching law list from Riigi Teataja API...")
         try:
-            all_laws, source_manifest = get_all_laws(kehtiv=args.kehtiv, allow_partial=args.allow_partial)
+            all_laws, source_manifest = get_all_laws(
+                kehtiv=args.kehtiv, allow_partial=args.allow_partial,
+                previous_manifest=KRR_DIR / MANIFEST_NAME,
+            )
         except SourceListFetchError as exc:
             print(f"  FATAL: {exc}")
             sys.exit(2)
@@ -2071,7 +1967,7 @@ def main():
         all_laws = dict(sorted(all_laws.items())[:args.limit])
         source_manifest["limited"] = True
         source_manifest["limit"] = args.limit
-    print(f"  Found {len(all_laws)} unique law titles")
+    print(f"  Found {len(all_laws)} distinct law groups")
     # Freeze already-committed collision suffixes so a snapshot refresh never
     # drifts an existing output filename / IRI (#238). New colliders fall back
     # to a deterministic gid-ordered assignment inside build_law_slug_map.
@@ -2169,6 +2065,8 @@ def main():
         slug = info["slug"]
         url = info["url"]
         abbreviation = info.get("lyhend", "")
+        source_title = info.get("sourceTitle", title)
+        identity = {"identity_key": title} if source_title != title else {}
 
         print(f"\n  [{i}/{len(to_generate)}] {title}")
         print(f"    slug: {slug}, url: {url}")
@@ -2236,7 +2134,7 @@ def main():
                 )
                 continue
             doc = generate_law_stub_jsonld(
-                title, slug, root, abbreviation, rt_url=url,
+                source_title, slug, root, abbreviation, rt_url=url, **identity,
                 kehtiv=args.kehtiv, terviktekst_id=info.get("tid"), global_id=info.get("gid"),
             )
             status = write_law_output(
@@ -2276,7 +2174,7 @@ def main():
             subsection_count = 0
             try:
                 results = generate_multipart_law(
-                    title, slug, root, abbreviation, rt_url=url,
+                    source_title, slug, root, abbreviation, rt_url=url, **identity,
                     kehtiv=args.kehtiv, terviktekst_id=info.get("tid"), global_id=info.get("gid"),
                 )
             except Exception as exc:  # noqa: BLE001
@@ -2382,7 +2280,7 @@ def main():
         else:
             # Single file
             doc = generate_law_jsonld(
-                title, slug, root, abbreviation, rt_url=url,
+                source_title, slug, root, abbreviation, rt_url=url, **identity,
                 kehtiv=args.kehtiv, terviktekst_id=info.get("tid"), global_id=info.get("gid"),
             )
             filename = f"{slug}_peep.json"
