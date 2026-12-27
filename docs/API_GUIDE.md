@@ -2,13 +2,11 @@
 
 ## Overview
 
-This is a guide to local Python loading and SPARQL queries. The repository
-provides [20 MCP tools](../mcp_server/README.md#tools), but no REST `/api`
-implementation. Run Python examples from the repository root after the
-[setup steps](../README.md#setup). Use [project status](README.md#project-status)
-and [VALIDATION_REPORT.md](VALIDATION_REPORT.md) to assess corpus limitations.
+For hosted queries, request an API key on [estleg.ee](https://estleg.ee/), check the decision on your account page and reveal the approved key once. Use `https://mcp.estleg.ee/mcp` with Streamable HTTP and Bearer authentication. The hosted service offers 27 tools, including `source_status()`. See the [API key guide](../mcp_server/KEYS.md) and [client settings](../mcp_server/README.md#connect-a-client-to-the-remote-endpoint).
 
-The Estonian Legal Ontology encodes 1,122 enacted laws (1,195 law files), 22,832 draft legislation entries, 3,812 domestic (state) regulations, 11,059 municipal (KOV) regulations, 12,104 Supreme Court decisions, 33,242 EU legal acts, and 22,290 EU court decisions as JSON-LD. All files live under `krr_outputs/`.
+The examples below use local Python and SPARQL. The [server implementation in this branch](../mcp_server/README.md#tools) exposes 24 tools. The hosted SPARQL endpoint is internal. Run Python examples from the repository root after the [setup steps](../README.md#setup). Use [project status](README.md#project-status) and [VALIDATION_REPORT.md](VALIDATION_REPORT.md) to assess corpus limitations.
+
+For the counts and scope of the repository corpus, see the [catalogue summary](../README.md) and [data statement](ANDMED.et.md).
 
 > **Maintenance note:** The counts in this guide are sourced from `krr_outputs/INDEX.json`, the per-pipeline reports under `krr_outputs/reports/` (e.g. `amendment_history_report.json`, `institutional_competence_report.json`, `sanctions_report.json`), and `metadata.jsonld` (`estleg:statistics`). Update them from those canonical files when the corpus is regenerated.
 

@@ -30,6 +30,8 @@ Documentation checked against `main` at `0cb9ac91bc` on **2026-09-07**:
 | Need | Document |
 |---|---|
 | Install, load, and contribute | [Root README](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| Hosted service, storage and data flow | [Architecture](ARCHITECTURE.md#hosted-estleg-service) · [Estonian HTML diagrams](eesti-oigusontoloogia-arhitektuur.html) |
+| Connect to `https://mcp.estleg.ee/mcp` | [Request a key on estleg.ee](https://estleg.ee/) · [Approval and client setup](../mcp_server/KEYS.md) |
 | Load surfaces and producer layout | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Python and SPARQL examples | [API_GUIDE.md](API_GUIDE.md) |
 | MCP tools and deployment configuration | [MCP README](../mcp_server/README.md) |
@@ -38,7 +40,7 @@ Documentation checked against `main` at `0cb9ac91bc` on **2026-09-07**:
 | Release procedure and validation evidence | [RELEASE.md](RELEASE.md), [VALIDATION_REPORT.md](VALIDATION_REPORT.md) |
 | Rights and personal-data handling | [DATA_RIGHTS.md](DATA_RIGHTS.md), [DATA_PROTECTION.md](DATA_PROTECTION.md) |
 | Estonian data statement for lawyers and decision makers | [ANDMED.et.md](ANDMED.et.md) |
-| Estonian overview | [HTML overview](eesti-oigusontoloogia-ulevaade.html), published at [GitHub Pages](https://henrikaavik.github.io/estonian-legal-ontology/eesti-oigusontoloogia-ulevaade.html) once Pages is enabled |
+| Estonian overview | [Download and open the HTML overview](eesti-oigusontoloogia-ulevaade.html) |
 | Refreshing the corpus, rebuilding layers, running gates | [OPERATOR_RUNBOOK.md](OPERATOR_RUNBOOK.md) |
 | Governance, security reporting, release notes | [GOVERNANCE.md](../GOVERNANCE.md), [SECURITY.md](../SECURITY.md), [RELEASE_NOTES.md](RELEASE_NOTES.md) |
 | Amendment chains and release deltas (#713) | [AMENDMENT_HISTORY.md](AMENDMENT_HISTORY.md) |
@@ -48,7 +50,7 @@ Documentation checked against `main` at `0cb9ac91bc` on **2026-09-07**:
 | Proposed ADR: provision-level draft impact and HÕNTE impact areas (#724) | [proposals/2026-10-draft-provision-impact.md](proposals/2026-10-draft-provision-impact.md) |
 
 | DCAT-AP catalogue record (`metadata.jsonld`) | [DCAT_CATALOGUE.md](DCAT_CATALOGUE.md) |
-| Estonian overview | [HTML overview](eesti-oigusontoloogia-ulevaade.html) |
+| Estonian overview | [Download and open the HTML overview](eesti-oigusontoloogia-ulevaade.html) |
 | Historical review and roadmap rationale | [September review](PUBLIC_SECTOR_REVIEW_2026-09.md) |
 
 Historical reviews, worksheets, and `superpowers/` plans record their original

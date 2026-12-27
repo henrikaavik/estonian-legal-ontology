@@ -4,6 +4,12 @@ _Source status checked 2026-10-08 on branch `tier1/wave4` (`estleg-mcp`
 0.2.0, issue #714 hardening). This repository check does not establish the
 revision deployed at the remote endpoint._
 
+## Current hosted service
+
+The production MCP address is `https://mcp.estleg.ee/mcp`. Users request a key on [estleg.ee](https://estleg.ee/) and return there after administrator approval. See [client setup](README.md#connect-a-client-to-the-remote-endpoint), [key management](KEYS.md) and [hosted architecture](../docs/ARCHITECTURE.md#hosted-estleg-service).
+
+The following notes cover the earlier source release on `main`. Its Docker image and static-token instructions are for independent installations.
+
 ## Goal
 
 Make the Estonian Legal Ontology queryable in natural language from AI clients
@@ -58,7 +64,7 @@ PR [#666](https://github.com/henrikaavik/estonian-legal-ontology/pull/666)
 ## Status
 
 - On `main` as `mcp_server/` (install: `pip install -e mcp_server`).
-- Configured remote endpoint: `https://estleg.sixtyfour.ee/mcp`.
+- Configured remote endpoint: `https://mcp.estleg.ee/mcp`.
   Check `/healthz` for availability and verify the deployed revision separately;
   a health response alone does not prove it includes the merged fixes.
 - Client config is in [README.md](README.md) (stdio and the remote `url` form).
@@ -143,22 +149,9 @@ transposition edge; 6,704 KOV regulations cite or are issued under KOKS;
 740 KOV citation targets use law prefixes the resolver cannot map (largest:
 `KOFS` 291, `KalmS` 128, `KOVVS` 92) and are not attributed to a law.
 
-## Next steps
+## Operator checks
 
-1. **Before redeploying 0.2.0**: set `ESTLEG_TOKENS` (one entry per client)
-   on the Coolify service, or keep `ESTLEG_TOKEN` (consumer `default`);
-   without either the new image exits at boot. `chown -R 10001:10001` the
-   existing `/data` volume once (it was written by the root-run image).
-2. Point remaining local clients (Cursor on Mac + Windows, Copilot) at
-   `https://estleg.sixtyfour.ee/mcp` with their own bearer token (README →
-   "Connect a client to the remote endpoint").
-3. Raise `ESTLEG_CORPUS_REF` when a new corpus release is tagged (the image
-   defaults to `v1.0.0`); redeploy to pick it up. Every answer names the tag
-   and commit it was served from.
-4. Ship the audit log somewhere durable (`ESTLEG_AUDIT_LOG` on the volume, or
-   stderr into the platform's log drain) and set `ESTLEG_AUDIT_HASH_KEY`.
-5. #714 remainder, after the authority conversation: SQLite index, REST /
-   OpenAPI facade over `data.py`, X-tee registration.
+For the hosted service, confirm that `/healthz` responds, unauthenticated MCP requests return 401 and an approved client can call `source_status()`. Verify the released source dates before using results. A successful trial leaves the active release unchanged.
 
 ## Known gaps / follow-ups
 
