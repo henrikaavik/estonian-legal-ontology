@@ -20,12 +20,20 @@ takes a `language` argument (`et` default, `en`). See
 [Results: snapshot, language, truncation](#results-snapshot-language-truncation-714)
 and [Security model](#security-model-714).
 
+## Connect to EstLeg
+
+1. Open [estleg.ee](https://estleg.ee/) and sign in with Google. Describe the intended use and choose **Esita taotlus**.
+2. Return to the same account to check the decision. After approval, choose **Ava võti** and save the key immediately. You can reveal it once.
+3. Choose **Streamable HTTP** in your MCP client and enter `https://mcp.estleg.ee/mcp`. Use the client's secret store for the Bearer key. An OAuth-only client cannot use this key directly.
+4. Refresh the tool list and call `source_status()` to check the source dates and coverage. The hosted service offers **27 tools**.
+
+[API key guide](KEYS.md) · [Client settings](#connect-a-client-to-the-remote-endpoint) · [Connection guide in Estonian](https://estleg.ee/kasutamine)
+
+The source-only branch includes the managed registry and portal code. Local stdio and self-hosted HTTP also require a separate corpus. The web service and its databases are configured independently.
+
 ## What it queries
 
-The corpus is a JSON-LD ontology of Estonian + EU law: 1,141 enacted law index entries,
-23,935 draft-legislation entries, 12,000+ Supreme Court decisions, EU
-legislation, sanctions, institutional competence, and EU-transposition
-mappings. This server surfaces the slices a lawmaker most often needs.
+The service reads the active legal release. MCP uses JSON-LD files and a SQLite source index. Jena Fuseki serves graphs from the same release on EstLeg's private network. The trial updater builds a separate candidate and leaves both serving paths unchanged.
 
 ## Install
 
@@ -93,8 +101,9 @@ On Windows the command is `C:\\...\\estonian-legal-ontology\\.venv\\Scripts\\est
 
 ## Remote deployment (HTTP, e.g. Coolify)
 
-To serve every device from one endpoint instead of installing the multi-gigabyte
-corpus on each machine, run the server over streamable HTTP behind TLS.
+The hosted deployment uses a read-only legal release and checks the managed registry on every MCP request. The web service records approvals and can revoke access without restarting MCP. See [key administration](KEYS.md) for storage permissions, account isolation and recovery.
+
+The settings below describe running your own server. The Docker example with a Git checkout is a separate deployment option.
 
 ### Configuration (environment)
 
@@ -103,10 +112,12 @@ corpus on each machine, run the server over streamable HTTP behind TLS.
 | `ESTLEG_TRANSPORT` | `stdio` | set to `http` for the remote transport |
 | `ESTLEG_HOST` | `127.0.0.1` | bind address (`0.0.0.0` in a container) |
 | `ESTLEG_PORT` | `8000` | port |
-| `ESTLEG_TOKENS` | (unset) | per-consumer bearer tokens: inline `name=token,name2=token2`, or the path of a JSON file `{"name": "token"}`. The consumer name appears in the audit line. **HTTP refuses to start unless this or `ESTLEG_TOKEN` is set.** |
+| `ESTLEG_KEYS_DB` | (unset) | Managed mode. Path to the grants database, read-only for MCP. Requires `ESTLEG_USAGE_DB`. |
+| `ESTLEG_USAGE_DB` | (unset) | Managed mode. Writable counters and rate limits. Each key has its own rate. |
+| `ESTLEG_TOKENS` | (unset) | Static mode only. Supply a private JSON token file mounted read-only. Consumer names appear in the audit log. |
 | `ESTLEG_TOKEN` | (unset) | legacy single bearer token; the consumer `default`. Can be combined with `ESTLEG_TOKENS`. |
 | `ESTLEG_ALLOW_ANONYMOUS_HTTP` | (unset) | `1` lets HTTP start with no tokens (local development only; prints a warning; consumer `anonymous`) |
-| `ESTLEG_RATE_LIMIT` | (off) | per-consumer token bucket: `60/minute`, `5/second`, `1000/hour`, or a bare per-minute number. Over-limit requests get `429` + `Retry-After`. |
+| `ESTLEG_RATE_LIMIT` | (off) | Static mode per-consumer token bucket with rates such as `60/minute`, `5/second`, `1000/hour`, or a bare per-minute number. Over-limit requests get `429` + `Retry-After`. |
 | `ESTLEG_RATE_BURST` | the per-period count | bucket size for `ESTLEG_RATE_LIMIT` |
 | `ESTLEG_AUDIT` | on | `off` disables the audit log |
 | `ESTLEG_AUDIT_LOG` | stderr | file to append audit lines to (`-` = stderr; never stdout, which is the stdio protocol channel). An unwritable path fails at boot. |
@@ -146,24 +157,16 @@ current § count.
 
 ### Security model (#714)
 
-- **stdio is open, HTTP fails closed.** stdio is a local process owned by the
-  IDE user and needs no credentials (its audit consumer is `local`). The HTTP
-  transport refuses to start without `ESTLEG_TOKENS` / `ESTLEG_TOKEN` (exit
-  code `1`), unless `ESTLEG_ALLOW_ANONYMOUS_HTTP=1` is set for development. A
-  malformed token map or rate-limit setting also fails at boot.
-- **Per-consumer tokens.** Each consumer (a ministry, a Bürokratt
-  integration, a developer) gets its own token, so access can be revoked one
-  consumer at a time and every audit line names who asked. Tokens are compared
-  in constant time; a duplicate name or a token shared by two consumers is a
-  configuration error. Keep the JSON token file outside the image and mount it
-  read-only.
+- **Local stdio** runs under the IDE user account without HTTP credentials.
+- **Hosted MCP** requires an active key. A missing, paused, expired or revoked key produces HTTP 401. The service reads the key registry on each request. When that check is unavailable it returns 503.
+- **Self-hosting** requires an explicit authentication configuration. In static mode, configure `ESTLEG_TOKENS` or `ESTLEG_TOKEN`. In a build supporting managed mode, set both database paths and remove static credentials. Keep anonymous HTTP disabled on public networks. Never combine managed mode and the anonymous development setting.
 - **Only `/healthz` and the resolver are unauthenticated.** `GET`/`HEAD` on
   exactly `/id`, `/id/`, `/id/<one segment>` and `/vocabulary` pass without a
   token as the consumer `anonymous` (public identifiers, read-only, #728).
   Everything else, including any other method on those paths and
   `/id/a%2Fb`, answers `401` with `WWW-Authenticate: Bearer` without a valid
   token.
-- **Rate limit** (optional, per consumer) answers `429` with `Retry-After`
+- **Rate limit** (per key on the hosted service, optional in static mode) answers `429` with `Retry-After`
   and writes a `rate_limited` audit line.
 - The ontology is public law: the gate exists to attribute and bound use of a
   shared endpoint, not to protect secret data. TLS is the reverse proxy's job.
@@ -197,8 +200,7 @@ tool calls either. Use the reverse proxy's access log for those.
 
 ### Docker / Coolify
 
-`docker/Dockerfile` builds a self-contained image (python:3.13-slim + uv,
-mirroring Seadusloome). The server runs as the **non-root user `estleg`
+`docker/Dockerfile` builds an alternative self-hosted image using python:3.13-slim and uv. The server runs as the **non-root user `estleg`
 (uid/gid 10001)**. The corpus is **not** baked in: `docker/entrypoint.sh`
 checks out the **release tag** `ESTLEG_CORPUS_REF` (default `v1.0.0`) onto a
 persistent volume at boot, exports the commit it checked out as
@@ -227,52 +229,26 @@ Volume and LFS expectations:
   the corresponding tool answer empty or with a `note`; check
   `layers_available()` after changing `ESTLEG_CORPUS_REF`.
 
-Coolify service settings:
-
-- **Base Directory:** `mcp_server` · **Dockerfile:** `docker/Dockerfile`
-- **Persistent volume** mounted at `/data` (keeps the corpus across redeploys)
-- **Environment:** `ESTLEG_TOKENS=<consumer>=<long random secret>,...` (or the
-  legacy `ESTLEG_TOKEN`); without credentials the container exits at boot.
-  Optionally `ESTLEG_CORPUS_REF=<release tag>`, `ESTLEG_RATE_LIMIT=120/minute`,
-  `ESTLEG_AUDIT_HASH_KEY=<secret>`, and `ESTLEG_ALLOWED_HOSTS=estleg.sixtyfour.ee`
-  to enable DNS-rebinding protection scoped to the public domain.
-- **Domain:** e.g. `estleg.sixtyfour.ee` · **Port:** `8000` · **Health path:** `/healthz`
+For this self-hosted image, use the `mcp_server` build directory, `docker/Dockerfile`, a persistent `/data` volume, private static credentials and a host allowlist matching your own domain. Proxy HTTPS to port 8000 and use `/healthz` for liveness.
 
 ### Connect a client to the remote endpoint
 
-```json
-{
-  "mcpServers": {
-    "estleg": {
-      "url": "https://estleg.sixtyfour.ee/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
+| Setting | Value |
+|---|---|
+| Transport | Streamable HTTP |
+| Server URL | `https://mcp.estleg.ee/mcp` |
+| Authentication | Bearer token |
+| Custom header, if required | `Authorization: Bearer <your-key>` |
 
-This `url` form works in Cursor and Claude, and is what the cloud Copilots
-require (they cannot launch a local binary). For Claude Code:
+Enter just the key in a dedicated Bearer field. When configuring a custom HTTP header, replace the placeholder with the key. Keep it out of chat messages, URLs, source files and shared configuration.
 
-```bash
-claude mcp add --transport http estleg https://estleg.sixtyfour.ee/mcp \
-  --header "Authorization: Bearer <token>"
-```
+- **401** — check the key and its status in [your account](https://estleg.ee/). Revoke a lost key and apply again.
+- **429** — wait for the interval in `Retry-After` before retrying.
+- **503** — check [service health](https://mcp.estleg.ee/healthz) and retry later. Health checks do not validate credentials.
 
 ### w3id resolver (#728)
 
-`https://w3id.org/estleg/<local>` is the persistent IRI of every node. The
-staged w3id rules (`w3id/estleg/.htaccess`) answer a client that asks for RDF
-or HTML with **`303 See Other`** to `https://estleg.sixtyfour.ee/id/<local>`;
-the client follows it and re-sends its own `Accept` header, and this server
-picks the representation:
-
-```text
-GET https://w3id.org/estleg/KARIST_2_Osa2_Par_141   Accept: text/turtle
-  -> 303  Location: https://estleg.sixtyfour.ee/id/KARIST_2_Osa2_Par_141   (w3id.org)
-GET https://estleg.sixtyfour.ee/id/KARIST_2_Osa2_Par_141   Accept: text/turtle
-  -> 200  text/turtle   Vary: Accept   ETag   Cache-Control: public, max-age=3600
-```
+The persistent namespace is `https://w3id.org/estleg/`. The staging rules in `w3id/estleg/.htaccess` describe a proposed redirect for RDF and HTML. They do not configure the hosted MCP address. The resolver handles `/id/<local>` and `/vocabulary` when enabled. The following formats apply to those read-only routes.
 
 | `Accept` (or `?format=`) | Body |
 |---|---|
@@ -299,12 +275,10 @@ GET https://estleg.sixtyfour.ee/id/KARIST_2_Osa2_Par_141   Accept: text/turtle
   (`ok`/`not_found`/`alias`/`not_modified`/`not_acceptable`). All anonymous
   hits share one rate-limit bucket (`ESTLEG_RESOLVER_RATE_LIMIT`), so a crawler
   can exhaust the resolver's allowance but never a token holder's.
-- **Turtle needs rdflib.** The container installs the `http` extra, which does
-  not include rdflib yet; until it does, RDF requests answer `406` and JSON-LD
-  and HTML still work.
+- **Turtle needs rdflib.** Install the `http` extra for RDF serialization. Without rdflib, RDF requests return `406`.
 
 Operating model, measurements and open decisions:
-[`docs/proposals/2026-10-w3id-content-negotiation.md`](../docs/proposals/2026-10-w3id-content-negotiation.md).
+[`docs/proposals/2026-10-w3id-content-negotiation.md`](https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/proposals/2026-10-w3id-content-negotiation.md).
 
 ## Source index
 
@@ -356,7 +330,7 @@ for RT decisions and decrees. `eis` covers the three public
 EIS lists, including repeated stages and closed procedures. The same code can
 match several observations. `oiguskantsler` is a first-page sample.
 An absent index returns `available=false`. Missing results do not prove that
-an act has been repealed. Check the [dated audit](../docs/ALLIKATE_AUDIT_2026-12-27.md).
+an act has been repealed. See the [source coverage and update checks](../docs/UPDATER_TRIAL.md).
 
 ## Tools
 

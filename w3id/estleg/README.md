@@ -15,6 +15,8 @@ machine-readable JSON-LD/RDF ontology of Estonian and EU law.
 
 ---
 
+For MCP queries use `https://mcp.estleg.ee/mcp` and follow the [API key guide](../../mcp_server/KEYS.md). The resolver examples below describe the staged PURL configuration. Its older hostname is specific to those rules.
+
 ## Status
 
 **Registered.** [`perma-id/w3id.org` PR #6575][pr] was merged on
@@ -63,7 +65,7 @@ w3id.org does not proxy. The client follows the `303` and sends its own
 The resolver (`estleg-mcp`, `/id/{local}` and `/vocabulary`) is documented in
 [`mcp_server/README.md`](../../mcp_server/README.md#w3id-resolver-728); the
 operating model and open decisions are in
-[`docs/proposals/2026-10-w3id-content-negotiation.md`](../../docs/proposals/2026-10-w3id-content-negotiation.md).
+[`docs/proposals/2026-10-w3id-content-negotiation.md`](https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/proposals/2026-10-w3id-content-negotiation.md).
 
 ---
 
@@ -79,14 +81,14 @@ can open it.
 
 1. An estleg-mcp build containing the resolver is deployed at the host named
    in `RESOLVER=` with `ESTLEG_RESOLVER` unset (on), and rdflib is installed
-   in the image (the `http` extra does not include it yet).
+   in the image (use the `http` extra).
 2. These answer without a token:
 
    ```bash
    curl -sI https://estleg.sixtyfour.ee/id/KARIST_2_Map | head -1          # HTTP/2 200
    curl -s  -H 'Accept: text/turtle' https://estleg.sixtyfour.ee/id/KARIST_2_Map | head -3
    curl -s  -o /dev/null -w '%{http_code}\n' https://estleg.sixtyfour.ee/id/No_Such   # 404
-   curl -s  -o /dev/null -w '%{http_code}\n' -X POST https://estleg.sixtyfour.ee/mcp # 401
+   curl -s  -o /dev/null -w '%{http_code}\n' -X POST https://mcp.estleg.ee/mcp # 401
    ```
 3. The operator decision in the ADR is taken. Pointing a persistent namespace
    at a host is a promise to keep that host answering.
