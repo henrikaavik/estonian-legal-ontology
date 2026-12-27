@@ -1,0 +1,3007 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix estleg: <https://w3id.org/estleg/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix eli: <http://data.europa.eu/eli/ontology#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+estleg:graphClosureExempt
+    a owl:AnnotationProperty ;
+    rdfs:domain sh:PropertyShape ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Marker: this property shape's predicate carries enum-like controlled values that validate_seadusloome_sync.validate_graph_closure should skip." .
+
+# Shape for act-level metadata shared by laws and domestic regulations.
+#
+# Temporal enrichment currently describes the selected act snapshot, not
+# individual historical provision redactions. Provision-level validity is a
+# separate future model; these constraints intentionally target estleg:Act.
+estleg:ActTemporalShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Act ;
+    # #700 human override provenance and #456 classifier confidence.
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:or ( [ sh:datatype xsd:string ] [ sh:nodeKind sh:IRI ] ) ;
+        sh:name "wasAttributedTo" ;
+        sh:description "Reviewer role/organisation of a #700 human override (data/heuristic_overrides.jsonl)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:assertionConfidence ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1 ;
+        sh:name "assertionConfidence" ;
+        sh:description "Classifier confidence in [0, 1] (#456); a human-overridden layer counts as 1.0 (#700)." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:subject ;
+        sh:nodeKind sh:IRI ;
+        sh:pattern "^http://eurovoc\\.europa\\.eu/[0-9]+$" ;
+        sh:severity sh:Warning ;
+        sh:name "subject" ;
+        sh:description "Optional act-level EuroVoc subject classification URI. When present it must point at a EuroVoc concept." ;
+    ] ;
+    sh:property [
+        sh:path estleg:entryIntoForce ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "entryIntoForce" ;
+        sh:description "Date when the selected act snapshot entered into force" ;
+    ] ;
+    sh:property [
+        sh:path estleg:repealDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "repealDate" ;
+        sh:description "Date when the selected act snapshot was repealed" ;
+    ] ;
+    sh:property [
+        sh:path estleg:lastAmendmentDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "lastAmendmentDate" ;
+        sh:description "Date of the most recent amendment to the selected act snapshot" ;
+    ] ;
+    sh:property [
+        sh:path estleg:publicationDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "publicationDate" ;
+        sh:description "Date when the selected act snapshot was published" ;
+    ] ;
+    sh:property [
+        sh:path estleg:temporalStatus ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "inForce" "repealed" "notYetEffective" "unknown" ) ;
+        sh:name "temporalStatus" ;
+        sh:description "Temporal status evaluated against the declared build evaluation date (#451/#522)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:kehtiv ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "kehtiv" ;
+        sh:description "Snapshot date the act text is valid as of (the Riigi Teataja 'kehtiv' redaction date), typed xsd:date (issue #357)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:contentStatus ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "structuredBody" "noStructuredBody" "repealedBeforeSnapshot" ) ;
+        sh:name "contentStatus" ;
+        sh:description "Whether the act snapshot was parsed into a structured § body or only a flat text body: structuredBody or noStructuredBody (issue #357). repealedBeforeSnapshot marks an act repealed before its kehtiv snapshot date, whose provision bodies are deliberately suppressed (issue #374)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:transposesDirective ;
+        sh:nodeKind sh:IRI ;
+        sh:name "transposesDirective" ;
+        sh:description "EU directive that this act transposes" ;
+    ] ;
+    sh:property [
+        sh:path estleg:transposesDirectiveAsserted ;
+        sh:nodeKind sh:IRI ;
+        sh:name "transposesDirectiveAsserted" ;
+        sh:description "EU directive that this act's own Riigi Teataja normitehniline märkus says it transposes (issue #711). Independent of the CELLAR-notified transposesDirective. Objects are bare estleg:EU_* stubs; do not constrain with sh:class." ;
+    ] ;
+    sh:property [
+        sh:path estleg:harmonisedWith ;
+        sh:nodeKind sh:IRI ;
+        sh:name "harmonisedWith" ;
+        sh:description "Harmonisation record(s) (estleg:HarmonisationLink) for directives this act transposes that a Baltic/Nordic neighbour also transposed (issue #197)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:officialEnglishText ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "officialEnglishText" ;
+        sh:description "Optional official English Riigi Teataja URL (#510). Present only when RT publishes a translation (tolkeSeosId)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:competentAuthorityCount ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:name "competentAuthorityCount" ;
+        sh:description "Optional analytical count of act-level competentAuthority IRIs (#521)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:competentAuthorityNotExtracted ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "competentAuthorityNotExtracted" ;
+        sh:description "Optional corpus-coverage flag, not a legal finding: no competentAuthority edge was extracted (competentAuthorityCount is 0). Replaces hasNoCompetentAuthority (#521, #701)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:coverageFlagMethod ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "coverageFlagMethod" ;
+        sh:description "Method marker stamped beside a coverage-gap flag (#701)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:coverageFlagAsOf ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "coverageFlagAsOf" ;
+        sh:description "Pinned as-of date (BUILD_EVALUATION_DATE) of a coverage-gap flag (#701)." ;
+    ] ;
+    # Issue #570: every statute root (estleg:Act, including the dual-typed
+    # estleg:Law roots) must carry a human-readable rdfs:label. ActTemporalShape
+    # was otherwise all-optional, leaving the top-level act node with no enforced
+    # label while the regulation/subsection shapes guarded everything below it.
+    # Verified against every SHACL bucket: all explicitly-typed estleg:Act
+    # statute roots carry rdfs:label, so this is a regression guard, not a data
+    # fix. (The cross-corpus reference stubs in the eurlex/harmonisation bucket
+    # are deliberately NOT RDFS-typed as estleg:Act — see the note on
+    # estleg:harmonises / estleg:transposedBy in controlled_vocabulary.jsonld —
+    # so they are not targeted here.)
+    # Issue #509: labels accept xsd:string or rdf:langString so @et/@en
+    # can coexist; sh:uniqueLang forbids two values in the same language.
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every statute root (Act/Law) must have a human-readable label" ;
+    ] .
+
+# Issue #608 — act-level FRBR Expression. One node per (act, consolidation date):
+# the addressable "law as of date D" entity (aligned to eli:LegalExpression).
+estleg:ActExpressionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:ActExpression ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every ActExpression must have a human-readable label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:expressionOf ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "expressionOf" ;
+        sh:description "The act (Work) this expression consolidates (#608)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:consolidationDate ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "consolidationDate" ;
+        sh:description "The date from which this consolidated expression is in force (#608)" ;
+    ] .
+
+# Shape for LegalProvision instances.
+#
+# The generators in scripts/ emit LegalProvision instances using Estonian-
+# native vocabulary that mirrors how Estonian legal documents themselves
+# refer to sections: `estleg:paragrahv` is the Estonian word for the
+# section reference ("AdvS § 1", "TsÜS § 40 lg 1-2") and `estleg:summary`
+# holds the LLM-generated topic-aware summary of what the provision does.
+# Full legal text is optional via `estleg:legalText` (populated for a
+# small subset — most provisions only need the summary for the topic map).
+#
+# This shape has two targets (SHACL allows both on one NodeShape):
+#   * `sh:targetSubjectsOf estleg:paragrahv` — still needed without RDFS
+#     inference. The combined_ontology.jsonld graph contains ~50k
+#     per-law-typed instances like `estleg:LegalProvision_KARIST_2`
+#     whose classes are declared as `rdfs:subClassOf estleg:LegalProvision`
+#     (issue #67). Many SHACL engines do not infer subclasses by default,
+#     so a class target alone would miss them. This also catches
+#     provisions of domestic regulations (määrused) emitted by
+#     `generate_regulations.py` under per-regulation classes like
+#     `estleg:Regulation_<terviktekstId>`, also `rdfs:subClassOf
+#     estleg:LegalProvision`.
+#   * `sh:targetClass estleg:LegalProvision` — so a node typed as
+#     LegalProvision that is missing `estleg:paragrahv` is still in
+#     scope (issue #450). `sh:targetSubjectsOf` alone is tautological
+#     for the required paragrahv property: nodes without the predicate
+#     never become focus nodes.
+#
+# This shape constrains the VALUES of every provision, lõiked included. The
+# three fields a § must carry -- paragrahv, summary, partOfAct -- are required
+# by the ProvisionRequires*Shape trio below, which excuses a lõige (#709).
+estleg:LegalProvisionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalProvision ;
+    sh:targetSubjectsOf estleg:paragrahv ;
+    sh:property [
+        sh:path estleg:provisionRepealed ;
+        sh:datatype xsd:boolean ;
+        sh:maxCount 1 ;
+        sh:name "provisionRepealed" ;
+        sh:description "True on a § Riigi Teataja marks 'Kehtetu -'; such a § carries no legalText (#703)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:provisionOmitted ;
+        sh:datatype xsd:boolean ;
+        sh:maxCount 1 ;
+        sh:name "provisionOmitted" ;
+        sh:description "True on a spent § Riigi Teataja omits from the consolidated text ('–', kehtiv=\"0\"); such a § carries no legalText (#703)." ;
+    ] ;
+    # #700 human override provenance and #456 classifier confidence.
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:or ( [ sh:datatype xsd:string ] [ sh:nodeKind sh:IRI ] ) ;
+        sh:name "wasAttributedTo" ;
+        sh:description "Reviewer role/organisation of a #700 human override (data/heuristic_overrides.jsonl)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:assertionConfidence ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1 ;
+        sh:name "assertionConfidence" ;
+        sh:description "Classifier confidence in [0, 1] (#456); a human-overridden layer counts as 1.0 (#700)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:paragrahv ;
+        sh:datatype xsd:string ;
+        sh:name "paragrahv" ;
+        sh:description "Section reference (e.g., 'AdvS § 1', 'TsÜS § 40 lg 1-2'). Required of every provision that is not a lõige: see ProvisionRequiresParagrahvShape." ;
+    ] ;
+    sh:property [
+        sh:path estleg:summary ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "summary" ;
+        sh:description "Topic-aware summary. Required of every provision that is not a lõige: see ProvisionRequiresSummaryShape. Full legal text is optional via estleg:legalText." ;
+    ] ;
+    sh:property [
+        sh:path estleg:legalText ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "legalText" ;
+        sh:description "Optional full legal text. Populated for provisions where the full paragraph was sourced verbatim; most provisions only carry the summary." ;
+    ] ;
+    sh:property [
+        sh:path estleg:sourceAct ;
+        sh:datatype xsd:string ;
+        sh:name "sourceAct" ;
+        sh:description "Human-readable name of the law this provision belongs to" ;
+    ] ;
+    sh:property [
+        # Issue #415: structural IRI join to the act root. sourceAct above is
+        # the literal title; partOfAct is the graph edge SPARQL traverses to
+        # answer "which act does this § belong to" / "all provisions of act X".
+        # Emitted by generate_all_laws.py (law + multipart paths) and
+        # generate_regulations.py on every provision; KOV provisions also carry
+        # it via enrich_kov_layer1.py.
+        sh:path estleg:partOfAct ;
+        sh:nodeKind sh:IRI ;
+        sh:name "partOfAct" ;
+        sh:description "IRI link to the parent act root. Required of every provision that is not a lõige: see ProvisionRequiresPartOfActShape." ;
+    ] ;
+    sh:property [
+        sh:path estleg:topicCluster ;
+        sh:nodeKind sh:IRI ;
+        sh:name "topicCluster" ;
+        sh:description "Topic cluster reference must be an IRI" ;
+    ] ;
+    sh:property [
+        sh:path estleg:references ;
+        sh:nodeKind sh:IRI ;
+        sh:name "references" ;
+        sh:description "Cross-references must point to valid IRIs" ;
+    ] ;
+    sh:property [
+        sh:path estleg:referencedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "referencedBy" ;
+        sh:description "Inverse cross-references — provisions that reference this one" ;
+    ] ;
+    sh:property [
+        sh:path estleg:interpretedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "interpretedBy" ;
+        sh:description """Court decisions that interpret this provision. The same predicate is also used on MunicipalRegulation act nodes for KOV act-level citations — the object remains a CourtDecision in both cases; the subject differs.""" ;
+    ] ;
+    sh:property [
+        sh:path estleg:transposesDirective ;
+        sh:nodeKind sh:IRI ;
+        sh:name "transposesDirective" ;
+        sh:description "EU directive that this provision transposes" ;
+    ] ;
+    sh:property [
+        sh:path estleg:enforcedAtLevel ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:in ( "state" "municipality" ) ;
+        sh:name "enforcedAtLevel" ;
+        sh:description "Layer 2c — coarse classification of where this provision's sanctions are enforced. Set only on provisions that also carry estleg:hasSanction. 'state' for provisions in Law, NationalRegulation, GovernmentRegulation, or MinisterialRegulation acts; 'municipality' for provisions in MunicipalRegulation acts." ;
+    ] ;
+    sh:property [
+        sh:path estleg:amendedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "amendedBy" ;
+        sh:description "Amending act or draft that modified this provision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:normativeType ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:name "normativeType" ;
+        sh:description "Deontic classification: obligation, right, permission, prohibition, definition" ;
+    ] ;
+    sh:property [
+        sh:path estleg:competentAuthority ;
+        sh:nodeKind sh:IRI ;
+        sh:name "competentAuthority" ;
+        sh:description "Institution or Issuer responsible for enforcing or implementing this provision. May be an estleg:Institution_* IRI (named institutions, ministries, courts, generic local-government references) or an estleg:Issuer_* IRI (when the source act is a MunicipalRegulation with enactedByMunicipality scope and the body word resolves to a registered Issuer)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:hasSanction ;
+        sh:nodeKind sh:IRI ;
+        sh:name "hasSanction" ;
+        sh:description "Sanction defined by this provision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:affectedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "affectedBy" ;
+        sh:description "Draft legislation that proposes to modify this provision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:semanticallySimilarTo ;
+        sh:nodeKind sh:IRI ;
+        sh:name "semanticallySimilarTo" ;
+        sh:description "Provisions from other laws with similar content" ;
+    ] ;
+    sh:property [
+        sh:path estleg:inboundCitationCount ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:name "inboundCitationCount" ;
+        sh:description "Optional analytical count of referencedBy sources (#521)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:interpretationCount ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:name "interpretationCount" ;
+        sh:description "Optional analytical count of interpretedBy court IRIs (#521)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:definesTerm ;
+        sh:nodeKind sh:IRI ;
+        sh:name "definesTerm" ;
+        sh:description "Legal concept defined by this provision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:requestedCluster ;
+        sh:nodeKind sh:IRI ;
+        sh:name "requestedCluster" ;
+        sh:description "Topic cluster this provision is assigned to" ;
+    ] ;
+    sh:property [
+        sh:path estleg:dutyHolder ;
+        sh:nodeKind sh:IRI ;
+        sh:in (
+            estleg:TargetGroup_Citizen
+            estleg:TargetGroup_Business
+            estleg:TargetGroup_PublicBody
+            estleg:TargetGroup_Official
+            estleg:TargetGroup_NGO
+        ) ;
+        sh:name "dutyHolder" ;
+        sh:description "Entity responsible for fulfilling the duty, as a TargetGroup individual (#460). Unmapped sentence-initial junk is not stored." ;
+    ] ;
+    sh:property [
+        sh:path estleg:targetGroup ;
+        sh:nodeKind sh:IRI ;
+        sh:in (
+            estleg:TargetGroup_Citizen
+            estleg:TargetGroup_Business
+            estleg:TargetGroup_PublicBody
+            estleg:TargetGroup_Official
+            estleg:TargetGroup_NGO
+        ) ;
+        sh:name "targetGroup" ;
+        sh:description "The bearer(s) of the deontic norm: which group(s) of actors carry the obligation, hold the right, or otherwise receive the norm's effect. Multi-valued because one provision may target several groups. Values are estleg:TargetGroup individuals (#460), not string tokens." ;
+    ] ;
+    # Issue #609: the reified SKOS counterpart of estleg:targetGroup — IRI(s) into
+    # estleg:TargetGroupScheme, materialized alongside the TargetGroup individual.
+    sh:property [
+        sh:path estleg:targetGroupConcept ;
+        sh:nodeKind sh:IRI ;
+        sh:name "targetGroupConcept" ;
+        sh:description "Reified estleg:TargetGroup skos:Concept(s) for this provision's addressee classification (#609); the SKOS-navigable form of estleg:targetGroup." ;
+    ] ;
+    sh:property [
+        sh:path estleg:harmonisedWith ;
+        sh:nodeKind sh:IRI ;
+        sh:name "harmonisedWith" ;
+        sh:description "EU or international legislation this provision is harmonised with" ;
+    ] ;
+    # --- versioned legal-text model (issue #131) ---
+    # Both optional on law peeps: ProvisionVersion nodes are emitted into
+    # sidecar files, and consumers can query them through estleg:versionOf.
+    # Back-links on the stable provision node may be populated later when
+    # sidecar loading is part of the consumer graph.
+    sh:property [
+        sh:path estleg:hasVersion ;
+        sh:minCount 0 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "hasVersion" ;
+        sh:description "Optional inverse links to estleg:ProvisionVersion nodes in this provision's text history. Sidecar version nodes always link back with estleg:versionOf; these back-links may be absent from law peeps." ;
+    ] ;
+    sh:property [
+        sh:path estleg:currentVersion ;
+        sh:minCount 0 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "currentVersion" ;
+        sh:description "Optional convenience pointer to the latest estleg:ProvisionVersion in this provision's text history. May be absent when version nodes live only in sidecars." ;
+    ] ;
+    # --- subsection (lõige) model (issue #132) ---
+    # Optional: a provision with no lõiked carries no estleg:hasSubsection
+    # and still conforms; a provision with lõige structure links one
+    # estleg:Subsection per lõige (in document order). Each Subsection
+    # node is validated by estleg:SubsectionShape below.
+    sh:property [
+        sh:path estleg:hasSubsection ;
+        sh:minCount 0 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "hasSubsection" ;
+        sh:description "Optional — estleg:Subsection (lõige) nodes belonging to this provision, one per lõige in document order. Absent on provisions with no lõige structure (their text lives directly on the § node)." ;
+    ] .
+
+# What a § must carry, and a lõige need not (#709).
+#
+# #519 made estleg:Subsection a subclass of estleg:LegalProvision so that
+# `?x a estleg:LegalProvision` finds lõiked too; at the time
+# LegalProvisionShape was reached only through sh:targetSubjectsOf
+# estleg:paragrahv, so no lõige became a focus node. #450 then added
+# sh:targetClass estleg:LegalProvision, and all 111,911 lõiked were held to
+# the three §-level minimums -- 335,733 violations in the `laws` bucket and
+# ~89% of the Seadusloome gate (pyshacl resolves class targets through
+# rdfs:subClassOf in the data graph even with inference off). A lõige carries
+# its own text and exactly one estleg:parentProvision by design (#132,
+# SubsectionShape below); its § reference, summary and act live on that parent.
+#
+# One shape per field, each a single sh:or with its own message -- see "One
+# constraint per shape when the message matters" in shacl/README.md. Same two
+# targets as LegalProvisionShape, so exactly the same nodes are in scope.
+# A node that is not a lõige and lacks the field still fails, as #450 requires.
+#
+# sh:class reads the asserted type, and every lõige is typed estleg:Subsection
+# in its peep and in combined. Under the buckets' RDFS inference it also reads
+# an ENTAILED one: estleg:parentProvision and estleg:subsectionNumber
+# (rdfs:domain) and estleg:hasSubsection (rdfs:range) entail estleg:Subsection.
+# So a § that wrongly carried one of those would be excused in its bucket but
+# not by the no-inference gates. All 111,973 nodes they touch are asserted
+# Subsections today, and scripts/check_phantom_typing.py reports any that is
+# not -- estleg:Subsection is a shaped class -- ahead of the bucket's SHACL run.
+estleg:ProvisionRequiresParagrahvShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalProvision ;
+    sh:targetSubjectsOf estleg:paragrahv ;
+    sh:message "A LegalProvision that is not a lõige (estleg:Subsection) must carry estleg:paragrahv, its section reference (e.g. 'AdvS § 1')." ;
+    sh:or (
+        [ sh:class estleg:Subsection ]
+        [ sh:path estleg:paragrahv ; sh:minCount 1 ]
+    ) .
+
+estleg:ProvisionRequiresSummaryShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalProvision ;
+    sh:targetSubjectsOf estleg:paragrahv ;
+    sh:message "A LegalProvision that is not a lõige (estleg:Subsection) must carry estleg:summary, its topic-aware summary." ;
+    sh:or (
+        [ sh:class estleg:Subsection ]
+        [ sh:path estleg:summary ; sh:minCount 1 ]
+    ) .
+
+estleg:ProvisionRequiresPartOfActShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalProvision ;
+    sh:targetSubjectsOf estleg:paragrahv ;
+    sh:message "A LegalProvision that is not a lõige (estleg:Subsection) must link to its act root via estleg:partOfAct." ;
+    sh:or (
+        [ sh:class estleg:Subsection ]
+        [ sh:path estleg:partOfAct ; sh:minCount 1 ]
+    ) .
+
+# Shape for Subsection (lõige) instances — issue #132.
+#
+# An estleg:Subsection is one numbered lõige of an estleg:LegalProvision —
+# the level Estonian citations actually reference ("TsÜS § 14 lg 2").
+# IRI form: estleg:<PREFIX>[_Osa<N>]_Par_<parSuffix>_Lg_<loigeSuffix>
+# (superscript "§ 14 lg 2¹" → ..._Par_14_Lg_2_1). Each node carries the
+# lõige number, the lõige's own text (with its (N) marker), and exactly
+# one estleg:parentProvision link back to the § node. estleg:parentProvision
+# is constrained to be an IRI (not sh:class estleg:LegalProvision),
+# mirroring the project-wide convention of dodging subclass-inference
+# requirements (see LegalProvisionShape's targetSubjectsOf comment).
+estleg:SubsectionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Subsection ;
+    # #700 human override provenance and #456 classifier confidence.
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:or ( [ sh:datatype xsd:string ] [ sh:nodeKind sh:IRI ] ) ;
+        sh:name "wasAttributedTo" ;
+        sh:description "Reviewer role/organisation of a #700 human override (data/heuristic_overrides.jsonl)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:assertionConfidence ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1 ;
+        sh:name "assertionConfidence" ;
+        sh:description "Classifier confidence in [0, 1] (#456); a human-overridden layer counts as 1.0 (#700)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:subsectionNumber ;
+        # #583: optional. A lõige whose number cannot be parsed from the source
+        # legitimately has none — omitting it is honest, whereas the former
+        # "Unknown_N" placeholder (7,755 nodes) was a fabricated value. maxCount 1
+        # still forbids duplicates.
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "subsectionNumber" ;
+        sh:description "The lõige number as a display string (e.g. \"2\", \"2¹\"); absent when unparseable." ;
+    ] ;
+    sh:property [
+        sh:path estleg:legalText ;
+        sh:minCount 1 ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "legalText" ;
+        sh:description "The lõige's own text (the lõige-and-below text, including its (N) punkt markers), mirroring the provision-level estleg:legalText." ;
+    ] ;
+    sh:property [
+        sh:path estleg:parentProvision ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "parentProvision" ;
+        sh:description "Exactly one estleg:LegalProvision (the § node, an IRI) this lõige belongs to." ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:name "label" ;
+        sh:description "Optional human label, e.g. \"§ 14 lg 2\"." ;
+    ] .
+
+# Shape for TopicCluster instances.
+#
+# The generators use `rdfs:label` as the display label for topic clusters
+# (e.g., "§1–9 ÜLDSÄTTED"). The earlier shape additionally required
+# `skos:prefLabel`, but no generator ever emits one, and the explorer
+# reads cluster labels from `rdfs:label` anyway. If we ever want to layer
+# SKOS labels on top, the shape can be tightened to require them again.
+estleg:TopicClusterShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:TopicCluster ;
+    sh:property [
+        sh:path skos:prefLabel ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:name "prefLabel" ;
+        sh:description "Optional preferred label for the TopicCluster" ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every TopicCluster must have an rdfs:label used as its display name" ;
+    ] .
+
+# Shape for LegalConcept instances — the provision-local definition node.
+# Each non-noise definition node also carries `estleg:definesConcept`, a hub
+# link to the canonical `estleg:Concept` node for that term (#134). This
+# replaces the former O(k²) `skos:exactMatch` clique between definition nodes;
+# the link is optional because noise-term definition nodes (repealed-marker
+# slots etc.) are still emitted but get no canonical concept.
+estleg:LegalConceptShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalConcept ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every LegalConcept must have a label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:definesConcept ;
+        sh:nodeKind sh:IRI ;
+        sh:maxCount 1 ;
+        sh:name "definesConcept" ;
+        sh:description "Canonical estleg:Concept node this provision-local definition belongs to (absent for filtered noise terms)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:definedIn ;
+        sh:nodeKind sh:IRI ;
+        sh:name "definedIn" ;
+        sh:description "Provision(s) (an IRI) where this term is defined. Populated on 100% of the provision-local definition nodes (issue #357); optional here because aggregate Concept-style LegalConcept nodes carry the definition text directly without this back-link." ;
+    ] ;
+    sh:property [
+        sh:path estleg:sourceAct ;
+        sh:datatype xsd:string ;
+        sh:name "sourceAct" ;
+        sh:description "Human-readable name of the act this definition comes from." ;
+    ] ;
+    # Issue #609: SKOS scheme binding (optional — most provision-local definition
+    # nodes are bound by the concept-layer pass, but a handful also appear inline
+    # in law peeps, so enforcement stays advisory to avoid false-fails).
+    sh:property [
+        sh:path skos:inScheme ;
+        sh:nodeKind sh:IRI ;
+        sh:name "inScheme" ;
+        sh:description "The estleg:LegalConceptScheme this concept belongs to (#609)." ;
+    ] .
+
+# Shape for canonical Concept instances (#134) — one node per distinct
+# normalised legal term, aggregating every provision-local definition of it.
+estleg:ConceptShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Concept ;
+    sh:property [
+        sh:path skos:prefLabel ;
+        sh:nodeKind sh:Literal ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:name "prefLabel" ;
+        sh:description "Exactly one preferred label (a language-tagged literal): the most common surface form of the term" ;
+    ] ;
+    # Issue #609: SKOS scheme binding for the canonical term (optional, advisory).
+    sh:property [
+        sh:path skos:inScheme ;
+        sh:nodeKind sh:IRI ;
+        sh:name "inScheme" ;
+        sh:description "The estleg:LegalConceptScheme this canonical concept belongs to (#609)." ;
+    ] ;
+    sh:property [
+        sh:path skos:topConceptOf ;
+        sh:nodeKind sh:IRI ;
+        sh:name "topConceptOf" ;
+        sh:description "Canonical concepts are top concepts of estleg:LegalConceptScheme (#609)." ;
+    ] ;
+    sh:property [
+        sh:path skos:altLabel ;
+        sh:nodeKind sh:Literal ;
+        sh:name "altLabel" ;
+        sh:description "Other surface forms of the term seen across laws (language-tagged literals)" ;
+    ] ;
+    sh:property [
+        sh:path skos:definition ;
+        sh:nodeKind sh:Literal ;
+        sh:name "definition" ;
+        sh:description "Definition(s) of the term — one value when laws agree, otherwise one per distinct wording (capped; see estleg:definitionVariantCount)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:definitionCount ;
+        sh:datatype xsd:integer ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:name "definitionCount" ;
+        sh:description "Number of provision-local definitions aggregated by this concept" ;
+    ] ;
+    sh:property [
+        sh:path estleg:definitionVariantCount ;
+        sh:datatype xsd:integer ;
+        sh:maxCount 1 ;
+        sh:name "definitionVariantCount" ;
+        sh:description "Total distinct definition wordings, present only when skos:definition carries a capped subset" ;
+    ] ;
+    sh:property [
+        sh:path estleg:hasDefinitionNode ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ;
+        sh:name "hasDefinitionNode" ;
+        sh:description "The provision-local definition nodes (estleg:LegalConcept) that define this term. F3 (#134): a property distinct from estleg:definedIn — whose owl:inverseOf estleg:definesTerm axiom is reserved for the provision-local node → provision direction." ;
+    ] ;
+    sh:property [
+        sh:path skos:closeMatch ;
+        sh:nodeKind sh:IRI ;
+        sh:name "closeMatch" ;
+        sh:description "Other canonical Concept nodes with a near-identical term (edit distance < 3)" ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Concept must have an rdfs:label" ;
+    ] .
+
+# Shape enforcing @type is always a list (validated programmatically)
+# Note: JSON-LD @type arrays cannot be validated via SHACL directly;
+# use scripts/validate_all.py for this check.
+
+# Shape for generated Section instances. Target by sectionNumber so unresolved
+# reference placeholders are not treated as concrete sections under RDFS inference.
+estleg:SectionShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf estleg:sectionNumber ;
+    sh:property [
+        sh:path estleg:sectionNumber ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "sectionNumber" ;
+        sh:description "Section number must be a string" ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for DraftLegislation instances
+estleg:DraftLegislationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:DraftLegislation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every DraftLegislation must have a label (draft title)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:legislativePhase ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "legislativePhase" ;
+        sh:description "Every draft must have a legislative phase" ;
+    ] ;
+    sh:property [
+        sh:path estleg:draftType ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "draftType" ;
+        sh:description "Every draft must have a type classification" ;
+    ] ;
+    sh:property [
+        sh:path estleg:eisNumber ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "eisNumber" ;
+        sh:description "EIS reference number (e.g., JDM/26-0268)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:eisLink ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "eisLink" ;
+        sh:description "Direct link to the draft in EIS" ;
+    ] ;
+    sh:property [
+        sh:path estleg:initiator ;
+        sh:maxCount 1 ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "initiator" ;
+        sh:description "Ministry or institution that initiated the draft" ;
+    ] ;
+    sh:property [
+        sh:path estleg:publicationDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "publicationDate" ;
+        sh:description "Date when the draft was published in EIS" ;
+    ] ;
+    sh:property [
+        sh:path estleg:amendsLaw ;
+        sh:nodeKind sh:IRI ;
+        sh:name "amendsLaw" ;
+        sh:description "Reference to existing law being amended" ;
+    ] ;
+    sh:property [
+        sh:path estleg:affectedLawName ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "affectedLawName" ;
+        sh:description "Name of the law affected by this draft legislation" ;
+    ] ;
+    sh:property [
+        sh:path estleg:changeType ;
+        sh:datatype xsd:string ;
+        sh:name "changeType" ;
+        sh:description "Type of change proposed by draft: amends, repeals, supplements, enacts" ;
+    ] ;
+    sh:property [
+        sh:path estleg:enactedAs ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:name "enactedAs" ;
+        sh:description "Enacted act IRI for changeType=enacts drafts (#419). No sh:class — objects are cross-bucket act stubs." ;
+    ] ;
+    sh:property [
+        sh:path estleg:hasProcessStep ;
+        sh:class estleg:ProcessStep ;
+        sh:nodeKind sh:IRI ;
+        sh:name "hasProcessStep" ;
+        sh:description "Dated lifecycle steps of the draft (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:initiatedBy ;
+        estleg:graphClosureExempt true ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:pattern "^https://w3id.org/estleg/Institution_" ;
+        sh:name "initiatedBy" ;
+        sh:description "Institution owning the draft in EIS (issue #717). No sh:class: institution nodes are not in the drafts bucket." ;
+    ] ;
+    sh:property [
+        sh:path estleg:lifecycleStale ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "lifecycleStale" ;
+        sh:description "True when a public-consultation draft has no evidence newer than a year before the EIS snapshot (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:riigikoguMark ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "riigikoguMark" ;
+        sh:description "Riigikogu registration mark, e.g. '897 SE' (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:riigikoguUuid ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "riigikoguUuid" ;
+        sh:description "UUID of the Riigikogu draft volume (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:riigikoguMembership ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:name "riigikoguMembership" ;
+        sh:description "Riigikogu membership (koosseis) number (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:subject ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:pattern "^http://eurovoc.europa.eu/" ;
+        sh:name "subject" ;
+        sh:description "EuroVoc descriptors of the draft from api.riigikogu.ee (issue #717)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:subjectSource ;
+        sh:datatype xsd:string ;
+        sh:in ( "riigikogu" ) ;
+        sh:name "subjectSource" ;
+        sh:description "Provenance of the draft's dcterms:subject (issue #717)." ;
+    ] .
+
+# Shape for ProcessStep instances (issue #717): one dated lifecycle observation of a draft
+estleg:ProcessStepShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:ProcessStep ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:processStage ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "processStage" ;
+        sh:description "The estleg:LegislativePhase the step observed." ;
+    ] ;
+    sh:property [
+        sh:path estleg:processStepOf ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:DraftLegislation ;
+        sh:name "processStepOf" ;
+        sh:description "The draft this step belongs to." ;
+    ] ;
+    sh:property [
+        sh:path estleg:stepOrder ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:name "stepOrder" ;
+    ] ;
+    sh:property [
+        sh:path estleg:derivationMethod ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "eis-feed" "riigikogu-eis-number" "riigikogu-mark" "riigikogu-title-date" ) ;
+        sh:name "derivationMethod" ;
+    ] ;
+    sh:property [
+        sh:path dcterms:date ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "date" ;
+        sh:description "Optional: EIS submission items can carry no date." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:source ;
+        estleg:graphClosureExempt true ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "source" ;
+    ] ;
+    sh:property [
+        sh:path dcterms:license ;
+        estleg:graphClosureExempt true ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "license" ;
+    ] ;
+    sh:property [
+        sh:path estleg:riigikoguStatus ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "riigikoguStatus" ;
+    ] .
+
+# Shape for LegislativePhase instances
+estleg:LegislativePhaseShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegislativePhase ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every LegislativePhase must have a label" ;
+    ] .
+
+# Shape for DraftType instances
+estleg:DraftTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:DraftType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every DraftType must have a label" ;
+    ] .
+
+# Shape for CourtDecision instances.
+# Enum-like IRI predicates must mark their property shape with
+# estleg:graphClosureExempt true so the Seadusloome graph-closure gate
+# does not require controlled-value individuals in the public load graph.
+estleg:CourtDecisionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:CourtDecision ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every CourtDecision must have a label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:caseNumber ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "caseNumber" ;
+        sh:description "Court case number (e.g., 3-21-2176/52)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:caseType ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "caseType" ;
+        sh:description "Type of court case (criminal, civil, administrative, etc.)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:decisionDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "decisionDate" ;
+        sh:description "Date of the court decision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:decisionLink ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "decisionLink" ;
+        sh:description "Link to the full decision on riigikohus.ee or riigiteataja.ee" ;
+    ] ;
+    sh:property [
+        sh:path estleg:courtName ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "courtName" ;
+        sh:description "Issuing court name for first/second-instance decisions (#525)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:courtLevel ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "firstInstance" "appeal" "supreme" ) ;
+        sh:name "courtLevel" ;
+    ] ;
+    sh:property [
+        sh:path estleg:courtKind ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "county" "administrative" "circuit" "supreme" ) ;
+        sh:name "courtKind" ;
+    ] ;
+    sh:property [
+        sh:path estleg:rtObjektId ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "rtObjektId" ;
+        sh:description "Riigi Teataja kohtulahendid objektId (#525)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:rikosUrl ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "rikosUrl" ;
+        sh:description "Direct rikos.rik.ee document URL derived from rikObjectId (#442)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:chamber ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "chamber" ;
+        sh:description "Optional Riigikohus chamber extracted from the decision header (#442)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:ecliIdentifier ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        # Same ECLI syntax as EUCourtDecisionShape (#392 / #612). No minCount:
+        # ECLI was only assigned from H2 2016, so older decisions stay bare.
+        sh:pattern "^ECLI:[A-Z]{2}:[A-Za-z0-9]{1,7}:[0-9]{4}:[A-Za-z0-9.]{1,25}$" ;
+        sh:name "ecliIdentifier" ;
+        sh:description "ECLI identifier (e.g., ECLI:EE:RK:2016:1.16.2798.84)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:interpretsLaw ;
+        sh:nodeKind sh:IRI ;
+        sh:name "interpretsLaw" ;
+        sh:description """Provisions interpreted by this decision; for KOV citations the target may be a MunicipalRegulation act node when provision-level resolution is unavailable.""" ;
+    ] ;
+    # Issue #618 (interpretation staleness). All optional — only decisions
+    # interpreting provisions that have version-sidecar data carry them.
+    sh:property [
+        sh:path estleg:interpretsVersion ;
+        sh:nodeKind sh:IRI ;
+        sh:name "interpretsVersion" ;
+        sh:description "estleg:ProvisionVersion(s) in force at the decision date for the provisions this decision interpreted (#618). Stripped from combined; resolves on the full seadusloome load surface." ;
+    ] ;
+    sh:property [
+        sh:path estleg:interpretationOutdated ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "interpretationOutdated" ;
+        sh:description "True if at least one interpreted provision gained a later redaction after the decision date (#618)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:earliestSupersedingDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "earliestSupersedingDate" ;
+        sh:description "Earliest post-decision redaction date among the interpreted provisions (#618)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:referencedLaw ;
+        sh:datatype xsd:string ;
+        sh:name "referencedLaw" ;
+        sh:description "Name of the law referenced in this court decision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:rikObjectId ;
+        sh:datatype xsd:string ;
+        sh:name "rikObjectId" ;
+        sh:description "Riigikohus object identifier" ;
+    ] ;
+    sh:property [
+        sh:path estleg:legalText ;
+        sh:maxCount 1 ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "legalText" ;
+        sh:description "Optional full decision text scraped from the RIK detail page (rikos.rik.ee/?asjaNr=<case_nr>). Populated incrementally by generate_court_decisions.py --fetch-full-text (issue #135); decisions not yet fetched only carry estleg:summary. Accepts a plain string or a language-tagged literal (#509)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:decisionType ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:name "decisionType" ;
+        sh:description "Type of court decision (e.g., judgment, ruling, order)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:derivationMethod ;
+        sh:datatype xsd:string ;
+        sh:in ( "minted-ecli" "rederived-case-type" ) ;
+        sh:name "derivationMethod" ;
+        sh:description "How a derived value on this Riigikohus decision was obtained (issue #717)." ;
+    ] .
+
+# Shape for CaseType instances
+estleg:CaseTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:CaseType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for DecisionType instances
+estleg:DecisionTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:DecisionType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for EULegislation instances
+estleg:EULegislationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EULegislation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every EULegislation must have a label (Estonian title)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:celexNumber ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "celexNumber" ;
+        sh:description "CELEX identifier (e.g., 32016R0679)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:euDocumentType ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "euDocumentType" ;
+        sh:description "Type of EU legal act (Regulation, Directive, Decision)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:eurLexLink ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "eurLexLink" ;
+        sh:description "Link to the act in EUR-Lex" ;
+    ] ;
+    sh:property [
+        sh:path estleg:eliIdentifier ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "eliIdentifier" ;
+        sh:description "European Legislation Identifier (ELI) URI" ;
+    ] ;
+    sh:property [
+        sh:path estleg:documentDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "documentDate" ;
+        sh:description "Date of the legal act" ;
+    ] ;
+    sh:property [
+        sh:path estleg:transpositionDeadline ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "transpositionDeadline" ;
+        sh:description "Deadline for member states to transpose this EU directive into national law (directives only; optional)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:transpositionStatus ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "transposed" "no_measure_required" "no_evidence_in_corpus" ) ;
+        sh:name "transpositionStatus" ;
+        sh:description "Three-valued corpus transposition status of a directive (issue #711): transposed (a transposing act is in the corpus, via estleg:transposedBy or estleg:transposesDirectiveAsserted), no_measure_required (Estonia notified that no national measure is necessary) or no_evidence_in_corpus. Not a legal finding; there is deliberately no 'not transposed' value. The pre-#711 act-level values full / partial / unknown are retired." ;
+    ] ;
+    sh:property [
+        sh:path estleg:inForce ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "inForce" ;
+        sh:description "Whether the act is currently in force" ;
+    ] ;
+    sh:property [
+        sh:path estleg:estoniaRelevant ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "estoniaRelevant" ;
+        sh:description "Optional Estonia-pertinence flag seeded from the transposition mapping (#527)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:euInstitution ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:name "euInstitution" ;
+        sh:description "EU institution that authored the act" ;
+    ] ;
+    sh:property [
+        sh:path estleg:transposedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "transposedBy" ;
+        sh:description "Estonian law that transposes this EU directive" ;
+    ] ;
+    sh:property [
+        sh:path estleg:noTranspositionEdgeInCorpus ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "noTranspositionEdgeInCorpus" ;
+        sh:description "Optional corpus-coverage flag, not a legal finding: no transposition edge for this in-force directive exists in the corpus. Replaces hasNoTransposition (#521, #701)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:coverageFlagMethod ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "coverageFlagMethod" ;
+        sh:description "Method marker stamped beside a coverage-gap flag (#701)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:coverageFlagAsOf ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "coverageFlagAsOf" ;
+        sh:description "Pinned as-of date (BUILD_EVALUATION_DATE) of a coverage-gap flag (#701)." ;
+    ] .
+
+# Shape for HarmonisationLink instances (issue #197).
+#
+# `generate_harmonisation_links.py` writes two kinds of HarmonisationLink
+# node into `krr_outputs/harmonisation/harmonisation_by_directive/*.json`:
+#   * one aggregate node per directive (`estleg:Harmonisation_<celex>`)
+#     carrying `estleg:sharedDirective` (the EU directive) and
+#     `estleg:harmonises` (the Estonian act(s) that transpose it), and
+#   * one node per neighbouring-country National Implementing Measure
+#     (`estleg:Harm_<celex>_<COUNTRY3>_<n>`) carrying
+#     `estleg:memberStateCode` + `estleg:nationalCelex` (+ optional
+#     `dcterms:title` / `dcterms:date`).
+# Since #425 the link→act back-edge in the harm files uses
+# `estleg:harmonises` (HarmonisationLink → Act), the inverse of the
+# `estleg:harmonisedWith` edge the law peeps carry (Act → HarmonisationLink);
+# the two are declared with mutual `owl:inverseOf` in
+# `harmonisation_schema.json`. Both directions are constrained below so a
+# regression that re-uses `harmonisedWith` subject-side on a harm node still
+# validates for nodeKind, while the canonical inverse is recognised too.
+# Every property is therefore optional here so both shapes validate
+# against this one NodeShape; only `rdfs:label` is required.
+estleg:HarmonisationLinkShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:HarmonisationLink ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every HarmonisationLink node must have a human-readable label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:sharedDirective ;
+        sh:nodeKind sh:IRI ;
+        sh:name "sharedDirective" ;
+        sh:description "The EU directive that Estonia and the listed neighbouring state(s) both transpose" ;
+    ] ;
+    sh:property [
+        sh:path estleg:harmonisedWith ;
+        sh:nodeKind sh:IRI ;
+        sh:name "harmonisedWith" ;
+        sh:description "Legacy/inverse direction (Act → HarmonisationLink) the law peeps carry. On a harm node it would be the subject-side predicate; since #425 the canonical back-edge here is estleg:harmonises instead, but this stays constrained for nodeKind so a regression that re-introduces it is still type-checked." ;
+    ] ;
+    sh:property [
+        sh:path estleg:harmonises ;
+        sh:nodeKind sh:IRI ;
+        sh:name "harmonises" ;
+        sh:description "On the aggregate node: the Estonian act(s) that transpose the shared directive (HarmonisationLink → Act, #425). Inverse of estleg:harmonisedWith; multi-valued when several parts of a law transpose the same directive." ;
+    ] ;
+    sh:property [
+        sh:path estleg:memberStateCode ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "memberStateCode" ;
+        sh:description "ISO 3166-1 alpha-3 code of the neighbouring EU member state (LVA/LTU/FIN/SWE)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:nationalCelex ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "nationalCelex" ;
+        sh:description "CELEX identifier of the neighbouring state's National Implementing Measure" ;
+    ] ;
+    sh:property [
+        sh:path dcterms:date ;
+        sh:maxCount 1 ;
+        sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:string ] ) ;
+        sh:name "date" ;
+        sh:description "Document date of the neighbouring National Implementing Measure (issue #341): xsd:date when CELLAR supplies a strict YYYY-MM-DD value, otherwise a plain xsd:string fallback. sh:or pins it to one of those two datatypes so a stray IRI or other literal is rejected." ;
+    ] .
+
+# Shape for EUDocumentType instances
+estleg:EUDocumentTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EUDocumentType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for EUInstitution instances
+estleg:EUInstitutionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EUInstitution ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for EUCourtDecision instances
+estleg:EUCourtDecisionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EUCourtDecision ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every EUCourtDecision must have a label (Estonian title)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:celexNumber ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "celexNumber" ;
+        sh:description "CELEX identifier for the court decision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:euCourtDecisionType ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "euCourtDecisionType" ;
+        sh:description "Type of court decision (Judgment, Order, AG Opinion, Court Opinion)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:euCourt ;
+        estleg:graphClosureExempt true ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "euCourt" ;
+        sh:description "EU court that delivered the decision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:ecliIdentifier ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        # Issue #612: enforce the European Case Law Identifier (ECLI) syntax
+        # (Council 2011/C 127/01): ECLI:<country>:<court>:<year>:<ordinal>.
+        # No sh:minCount — the source genuinely lacks an ECLI for a small number
+        # of decisions and we do not fabricate one. Verified against the curia
+        # bucket: all 22,225 present ecliIdentifier values already match.
+        sh:pattern "^ECLI:[A-Z]{2}:[A-Za-z0-9]{1,7}:[0-9]{4}:[A-Za-z0-9.]{1,25}$" ;
+        sh:name "ecliIdentifier" ;
+        sh:description "ECLI identifier (e.g., ECLI:EU:C:2016:758)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:eurLexLink ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "eurLexLink" ;
+        sh:description "EUR-Lex ET TXT URL for the decision (#441; formerly misnamed curiaLink)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:documentDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "documentDate" ;
+        sh:description "Date of the court decision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:euCaseNumber ;
+        sh:datatype xsd:string ;
+        sh:name "euCaseNumber" ;
+        sh:description "EU case number(s), e.g. C-438/14. Multi-valued for joined cases (#606 item 5: 'Liidetud kohtuasjad C-403/08, C-429/08')." ;
+    ] ;
+    # Issue #455: optional and inference-safe. Curia-bucket objects are often
+    # bare estleg:EU_* stubs — no sh:minCount, no sh:class, no rdfs:range.
+    sh:property [
+        sh:path estleg:interpretsEULaw ;
+        sh:nodeKind sh:IRI ;
+        sh:name "interpretsEULaw" ;
+        sh:description "Optional link from this EU court decision to an EU act named in the decision. Objects may be bare estleg:EU_* stubs; do not constrain with sh:class estleg:EULegislation." ;
+    ] ;
+    sh:property [
+        sh:path estleg:derivationMethod ;
+        sh:datatype xsd:string ;
+        sh:in ( "title-regex" "cellar-interprets" ) ;
+        sh:name "derivationMethod" ;
+        sh:description "How this decision's estleg:interpretsEULaw was derived (issue #717)." ;
+    ] .
+
+# Shape for EUCourtDecisionType instances
+estleg:EUCourtDecisionTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EUCourtDecisionType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for EUCourt instances
+estleg:EUCourtShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:EUCourt ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] .
+
+# Shape for AmendmentEvent instances.
+#
+# Every estleg:AmendmentEvent (88,962 in the committed corpus) carries
+# one or more estleg:amends pointers: the act root(s) it modifies first
+# and, since #713, each provision the amending act touched; the
+# constraints below pin the core predicates so a regression that emits
+# amends as a plain string, types entryIntoForce as a literal string, or
+# drops the RT reference is caught by the SHACL gate (issue #357).
+estleg:AmendmentEventShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:AmendmentEvent ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:amends ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "amends" ;
+        sh:description "The act (or provision) this event amends. Present on 100% of AmendmentEvent nodes and always an IRI." ;
+    ] ;
+    sh:property [
+        sh:path estleg:entryIntoForce ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "entryIntoForce" ;
+        sh:description "Date the amendment entered into force (xsd:date)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:rtReference ;
+        sh:datatype xsd:string ;
+        sh:name "rtReference" ;
+        sh:description "Riigi Teataja reference string for the amendment (e.g. 'RT I, 2024, ...')." ;
+    ] ;
+    sh:property [
+        sh:path estleg:isCurrentAmendment ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "isCurrentAmendment" ;
+        sh:description "Optional terminal-amendment marker (issue #389): true on the last in-force amendment after chronological sort, letting consumers find the latest amendment without a full date scan. Stamped by generate_amendment_history.py; absent on non-terminal events." ;
+    ] ;
+    sh:property [
+        sh:path estleg:amendmentKind ;
+        sh:datatype xsd:string ;
+        sh:in ( "repeals" "supplements" "amends" ) ;
+        sh:name "amendmentKind" ;
+        sh:description "Inferred amendment kind (#713); optional, multi-valued when one amending act both repeals and amends." ;
+    ] .
+
+# Shape for ProposedAmendment instances (issue #423).
+#
+# Draft-derived amendment nodes (AmendmentLink_Draft_*) reference EIS bills
+# that were never enacted, so they are NOT effected legal changes and are
+# typed estleg:ProposedAmendment (NOT estleg:AmendmentEvent) by
+# generate_amendment_history.py. Act roots link to them via
+# estleg:hasProposedAmendment (the inverse of estleg:proposesToAmend),
+# never via the effected-only estleg:amendedBy.
+#
+# The shape pins the predicates the generator always emits (rdfs:label,
+# estleg:amendingDraft) and the proposal-scoped optional ones
+# (estleg:proposesToAmend, estleg:publicationDate), then FORBIDS the three
+# effected-semantics predicates — estleg:amends, estleg:amendmentDate,
+# estleg:isCurrentAmendment — via sh:maxCount 0. Those forbiddances are the
+# regression guard: re-publishing a never-enacted draft as an effected,
+# possibly current amendment (the pre-#423 bug) now fails the SHACL gate.
+estleg:ProposedAmendmentShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:ProposedAmendment ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every ProposedAmendment carries a human-readable label (e.g. 'Eelnõu muudatus: <draft title>')." ;
+    ] ;
+    sh:property [
+        sh:path estleg:amendingDraft ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "amendingDraft" ;
+        sh:description "The estleg:Draft_* bill this proposal derives from. Always present and an IRI." ;
+    ] ;
+    sh:property [
+        sh:path estleg:proposesToAmend ;
+        sh:nodeKind sh:IRI ;
+        sh:name "proposesToAmend" ;
+        sh:description "The act (or each part of a multipart act) the draft proposes to amend — IRI(s), the proposal-scoped counterpart of estleg:amends. Optional: omitted when the draft has no resolvable target act." ;
+    ] ;
+    sh:property [
+        sh:path estleg:publicationDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "publicationDate" ;
+        sh:description "The draft's EIS publication date (xsd:date), NOT an adoption/amendment date. Optional: undated drafts omit it." ;
+    ] ;
+    sh:property [
+        sh:path estleg:amends ;
+        sh:maxCount 0 ;
+        sh:name "amends" ;
+        sh:description "Forbidden on proposals (#423): estleg:amends asserts an EFFECTED change. A never-enacted draft must use estleg:proposesToAmend instead." ;
+    ] ;
+    sh:property [
+        sh:path estleg:amendmentDate ;
+        sh:maxCount 0 ;
+        sh:name "amendmentDate" ;
+        sh:description "Forbidden on proposals (#423): estleg:amendmentDate is reserved for adoption dates of effected amendments. A draft's date belongs in estleg:publicationDate." ;
+    ] ;
+    sh:property [
+        sh:path estleg:isCurrentAmendment ;
+        sh:maxCount 0 ;
+        sh:name "isCurrentAmendment" ;
+        sh:description "Forbidden on proposals (#423): the terminal-amendment marker applies to effected events only — a stalled draft must never appear as the current amendment." ;
+    ] .
+
+# ============================================================
+# STRUCTURAL HIERARCHY SHAPES (issue #357)
+# ============================================================
+#
+# Acts are partitioned into chapters (peatükk) and, within some chapters,
+# divisions (jagu). These nodes (3,038 estleg:Chapter, 1,903
+# estleg:Division in the committed corpus) had no SHACL constraint, so a
+# regression dropping their label or mistyping the structural pointers
+# passed CI silently. Both shapes require only the universally-present
+# rdfs:label; the structural properties are constrained for type but left
+# optional because a minority of nodes legitimately omit them
+# (chapterNumber absent on ~20 chapters; isPartOf absent on ~59
+# top-level divisions).
+
+# Shape for Chapter (peatükk) instances.
+estleg:ChapterShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Chapter ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Chapter must have an rdfs:label (e.g. '1. peatükk – ÜLDSÄTTED')." ;
+    ] ;
+    sh:property [
+        sh:path estleg:chapterNumber ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "chapterNumber" ;
+        sh:description "The chapter number as a display string (e.g. '1'). Optional — a few chapters carry only a label." ;
+    ] ;
+    sh:property [
+        sh:path dcterms:subject ;
+        sh:nodeKind sh:IRI ;
+        sh:name "subject" ;
+        sh:description "Optional TopicCluster this chapter corresponds to (#436). Not owl:sameAs — structure is not identity-equal to the subject node." ;
+    ] ;
+    sh:property [
+        sh:path owl:sameAs ;
+        sh:not [
+            sh:class estleg:TopicCluster
+        ] ;
+        sh:name "sameAs" ;
+        sh:description "A Chapter must not owl:sameAs a TopicCluster (#436). Use dcterms:subject to point at the cluster." ;
+    ] .
+
+# Shape for Division (jagu) instances.
+estleg:DivisionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Division ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Division must have an rdfs:label (e.g. '1. jagu – ...')." ;
+    ] ;
+    sh:property [
+        sh:path estleg:isPartOf ;
+        sh:nodeKind sh:IRI ;
+        sh:name "isPartOf" ;
+        sh:description "The parent estleg:Chapter (an IRI) this division belongs to. Optional — top-level divisions may omit it." ;
+    ] .
+
+# ============================================================
+# NEW INTEGRATION SHAPES (Issues #29-#43)
+# ============================================================
+
+# Shape for Sanction instances
+estleg:SanctionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Sanction ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Sanction must have a label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:sanctionType ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in (
+            "imprisonment" "fine" "pecuniary_punishment" "arrest" "coercive_payment"
+            # Issue #681: KarS's two remaining "other punishments" —
+            # konfiskeerimine (KarS §§ 83-85) and sundlõpetamine (KarS § 46),
+            # the latter the harshest sanction available against a legal person.
+            "confiscation" "compulsory_dissolution"
+        ) ;
+        sh:name "sanctionType" ;
+        sh:description "Type of sanction: imprisonment, fine, pecuniary_punishment, arrest, coercive_payment, confiscation, compulsory_dissolution" ;
+    ] ;
+    sh:property [
+        sh:path estleg:maxPenalty ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "maxPenalty" ;
+        sh:description "Maximum penalty, human-readable display string (e.g., '5 years', '300 fine units')" ;
+    ] ;
+    sh:property [
+        sh:path estleg:applicableProvision ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "applicableProvision" ;
+        sh:description "Provision that defines this sanction" ;
+    ] ;
+    sh:property [
+        sh:path estleg:minPenalty ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "minPenalty" ;
+        sh:description "Minimum penalty if specified, human-readable display string" ;
+    ] ;
+    # --- structured, computable penalty fields (issue #133) ---
+    # All optional: a Sanction whose free-text penalty couldn't be
+    # parsed carries only the display string above and still validates.
+    sh:property [
+        sh:path estleg:isStatutoryDefault ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "isStatutoryDefault" ;
+        sh:description "True when the penalty value comes from a statutory ceiling rather than the provision text" ;
+    ] ;
+    sh:property [
+        sh:path estleg:maxPenaltyAmount ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:name "maxPenaltyAmount" ;
+        sh:description "Numeric value of the maximum penalty (e.g., 5, 300, 15000)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:minPenaltyAmount ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:name "minPenaltyAmount" ;
+        sh:description "Numeric value of the minimum penalty" ;
+    ] ;
+    sh:property [
+        sh:path estleg:maxPenaltyUnit ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in (
+            "years" "months" "days" "daily_rates" "fine_units" "monetary"
+            # Issue #681: a fine capped at a share of a legal person's
+            # turnover (KarS § 400 lg 3/lg 4). Relative, so no currency.
+            "percent_of_turnover"
+        ) ;
+        sh:name "maxPenaltyUnit" ;
+        sh:description "Unit of the maximum penalty amount: years/months/days, daily_rates (KarS päevamäär), fine_units (väärteo trahviühik), monetary (a fixed sum), or percent_of_turnover (a share of a legal person's turnover)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:minPenaltyUnit ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in (
+            "years" "months" "days" "daily_rates" "fine_units" "monetary"
+            "percent_of_turnover"
+        ) ;
+        sh:name "minPenaltyUnit" ;
+        sh:description "Unit of the minimum penalty amount (same controlled set as maxPenaltyUnit)" ;
+    ] ;
+    # Compare amounts only when their units and currencies agree. For example,
+    # 30 days to 1 year is a valid range although the bare numbers are 30 > 1.
+    # Mixed-unit ranges need conversion before ordering can be checked.
+    sh:node [
+        sh:message "Comparable penalty amounts must have minPenaltyAmount <= maxPenaltyAmount (issue #681)." ;
+        sh:or (
+            [ sh:not [ sh:property [
+                sh:path estleg:minPenaltyUnit ;
+                sh:equals estleg:maxPenaltyUnit ] ] ]
+            [ sh:not [ sh:property [
+                sh:path estleg:minPenaltyCurrency ;
+                sh:equals estleg:maxPenaltyCurrency ] ] ]
+            [ sh:property [
+                sh:path estleg:minPenaltyAmount ;
+                sh:lessThanOrEquals estleg:maxPenaltyAmount ] ]
+        ) ;
+    ] ;
+    sh:property [
+        sh:path estleg:maxPenaltyCurrency ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "maxPenaltyCurrency" ;
+        sh:description "Currency code for a monetary maximum penalty (e.g., 'EUR'); present only when maxPenaltyUnit is 'monetary'" ;
+    ] ;
+    sh:property [
+        sh:path estleg:minPenaltyCurrency ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "minPenaltyCurrency" ;
+        sh:description "Currency code for a monetary minimum penalty; present only when minPenaltyUnit is 'monetary'" ;
+    ] .
+
+# --------------------------------------------------------------------
+# Statutory ceilings on extracted penalties (issue #681)
+#
+# An extracted amount that exceeds what the Penal Code allows is a
+# parser bug, not a law: KarS caps determinate imprisonment at 20 years
+# (§ 45), arrest at 30 days (§ 48) and pecuniary punishment at 500 daily
+# rates (§ 44). Anything above those came from a mis-captured citation
+# year, cross-reference or line-bridged number.
+#
+# Each ceiling gets its own NodeShape so it can carry its own
+# sh:message — sh:message on a shape applies to every constraint of that
+# shape, so three sh:or constraints on one shape could not be told
+# apart. Every constraint is core SHACL (sh:or / sh:not / sh:hasValue /
+# sh:maxInclusive); there is no sh:sparql and no rdfs:range or
+# rdfs:domain, so the shapes behave identically under pyshacl
+# inference="rdfs" and inference="none" as shacl/README.md requires.
+#
+# Read each as: NOT(this sanction type) OR NOT(this unit) OR amount
+# within the ceiling. A Sanction with no estleg:maxPenaltyAmount
+# satisfies the sh:maxInclusive branch vacuously, which is what keeps
+# free-text-only records such as maxPenalty "life" conforming.
+# --------------------------------------------------------------------
+
+estleg:SanctionImprisonmentMaxYearsShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Sanction ;
+    sh:message "KarS § 45: a determinate term of imprisonment runs from 30 days to 20 years; a longer term can only be life imprisonment, recorded as maxPenalty 'life' with no amount (issue #681)." ;
+    sh:or (
+        [ sh:not [ sh:property [
+            sh:path estleg:sanctionType ; sh:hasValue "imprisonment" ] ] ]
+        [ sh:not [ sh:property [
+            sh:path estleg:maxPenaltyUnit ; sh:hasValue "years" ] ] ]
+        [ sh:property [
+            sh:path estleg:maxPenaltyAmount ;
+            sh:maxInclusive 20 ] ]
+    ) .
+
+estleg:SanctionArrestMaxDaysShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Sanction ;
+    sh:message "KarS § 48: arrest for a misdemeanour is at most 30 days (issue #681)." ;
+    sh:or (
+        [ sh:not [ sh:property [
+            sh:path estleg:sanctionType ; sh:hasValue "arrest" ] ] ]
+        [ sh:not [ sh:property [
+            sh:path estleg:maxPenaltyUnit ; sh:hasValue "days" ] ] ]
+        [ sh:property [
+            sh:path estleg:maxPenaltyAmount ;
+            sh:maxInclusive 30 ] ]
+    ) .
+
+estleg:SanctionDailyRatesMaxShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Sanction ;
+    sh:message "KarS § 44: a pecuniary punishment is 30 to 500 daily rates (päevamäär); a higher count is a mis-parsed amount (issue #681)." ;
+    sh:or (
+        [ sh:not [ sh:property [
+            sh:path estleg:maxPenaltyUnit ; sh:hasValue "daily_rates" ] ] ]
+        [ sh:property [
+            sh:path estleg:maxPenaltyAmount ;
+            sh:maxInclusive 500 ] ]
+    ) .
+
+# --------------------------------------------------------------------
+# A retired Act IRI must not claim to be in force (issue #682)
+#
+# When an act IRI is superseded the node is marked owl:deprecated true
+# and its estleg:temporalStatus must fall back to "unknown": the
+# deprecated IRI no longer stands for a specific consolidated text, so
+# asserting "inForce" on it tells consumers a retired identifier is
+# current law. Core SHACL only (sh:or over sh:not-wrapped sh:hasValue),
+# so it is inference-safe under both validator surfaces.
+#
+# owl:deprecated arrives from the JSON-LD as a JSON boolean, i.e.
+# "true"^^xsd:boolean, which is what sh:hasValue true matches.
+# --------------------------------------------------------------------
+
+estleg:DeprecatedActNotInForceShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Act ;
+    sh:message "An Act marked owl:deprecated true must not also carry estleg:temporalStatus \"inForce\"; a retired IRI keeps temporalStatus \"unknown\" (issue #682)." ;
+    sh:or (
+        [ sh:not [ sh:property [
+            sh:path owl:deprecated ; sh:hasValue true ] ] ]
+        [ sh:not [ sh:property [
+            sh:path estleg:temporalStatus ; sh:hasValue "inForce" ] ] ]
+    ) .
+
+# Shape for Institution instances
+estleg:InstitutionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Institution ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Institution must have a label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:competenceType ;
+        sh:datatype xsd:string ;
+        sh:in ( "supervision" "licensing" "enforcement" "regulation" "advisory" "general" ) ;
+        sh:name "competenceType" ;
+        sh:description "Type of competence: supervision, licensing, enforcement, regulation, advisory, general" ;
+    ] ;
+    sh:property [
+        sh:path estleg:institutionType ;
+        sh:datatype xsd:string ;
+        sh:in ( "ministry" "minister" "agency" "court" "local_government" "parliament" "head_of_state" "government" ) ;
+        sh:name "institutionType" ;
+        sh:description "Coarse institution classification (issue #357): one of ministry, minister, agency, court, local_government, parliament, head_of_state, government. A minister is an office holder, distinct from the ministry they lead (issue #457). Present on every materialised Institution; optional here so a fallback-materialised reference node without it still conforms." ;
+    ] ;
+    sh:property [
+        sh:path estleg:governs ;
+        sh:nodeKind sh:IRI ;
+        sh:name "governs" ;
+        sh:description "Optional inverse of competentAuthority, materialized at combined-build time (#520)." ;
+    ] .
+
+# Shape for reified institutional competence instances
+estleg:CompetenceShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Competence ;
+    sh:property [
+        sh:path estleg:institution ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "institution" ;
+        sh:description "Institution whose competence is being described" ;
+    ] ;
+    sh:property [
+        sh:path estleg:competenceType ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "supervision" "licensing" "enforcement" "regulation" "advisory" "general" ) ;
+        sh:name "competenceType" ;
+        sh:description "Type of competence: supervision, licensing, enforcement, regulation, advisory, or general" ;
+    ] ;
+    sh:property [
+        sh:path estleg:appliesToProvision ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "appliesToProvision" ;
+        sh:description "Provision to which this competence applies" ;
+    ] ;
+    sh:property [
+        sh:path estleg:appliesToProvisionCount ;
+        sh:datatype xsd:integer ;
+        sh:maxCount 1 ;
+        sh:name "appliesToProvisionCount" ;
+        sh:description "Full number of provisions covered by this competence, including any omitted from capped sidecar lists" ;
+    ] ;
+    sh:property [
+        sh:path estleg:grantedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:maxCount 1 ;
+        sh:name "grantedBy" ;
+        sh:description "The act under which this competence is granted, usually derived from the majority source act of appliesToProvision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:competenceArea ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:name "competenceArea" ;
+        sh:description "Coarse thematic area for cross-institution grouping" ;
+    ] .
+
+# Shape for NormativeType instances
+estleg:NormativeTypeShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:NormativeType ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Normative type label (obligation, right, permission, prohibition)" ;
+    ] .
+
+# ============================================================
+# DOMESTIC REGULATION SHAPES
+# ============================================================
+#
+# These shapes cover Estonian domestic regulations (määrused)
+# emitted by `scripts/generate_regulations.py`. They are deliberately
+# distinct from `EULegislationShape`, which targets EU acts (regulations,
+# directives, decisions). Domestic regulations are issued under an
+# enabling Estonian law (typically by Vabariigi Valitsus, a minister, or
+# a municipal council). Since #424 they share a common superclass
+# `estleg:DomesticRegulation`, whose two sibling branches are
+# `estleg:NationalRegulation` (state-level — Government / Ministerial
+# regulations) and `estleg:MunicipalRegulation` (KOV regulations); a KOV
+# määrus is therefore NOT a NationalRegulation (there is no entailment
+# path between the siblings).
+#
+# `estleg:DomesticRegulation` is never stamped on instances and the SHACL
+# gates run without inference, so `sh:targetClass estleg:DomesticRegulation`
+# would match nothing. The shared "domestic regulation" constraints are
+# therefore carried by the shape below targeting BOTH concrete classes
+# directly (per the contract documented in generate_regulations.py).
+#
+# Provisions of regulations are validated by the LegalProvisionShape
+# above — they carry `estleg:paragrahv` and per-regulation classes like
+# `estleg:Regulation_<terviktekstId>` that are declared as
+# `rdfs:subClassOf estleg:LegalProvision`.
+
+# Shape for domestic regulations: the constraints shared by state-level
+# and municipal regulations (#424).
+#
+# Targets both `estleg:NationalRegulation` and `estleg:MunicipalRegulation`
+# directly. State regulations are typed NationalRegulation (plus a
+# GovernmentRegulation / MinisterialRegulation subclass), KOV roots are
+# typed MunicipalRegulation only; listing both target classes keeps these
+# shared constraints applying to KOV roots under inference=none even though
+# they no longer carry NationalRegulation typing (the dual-typing removed
+# by the #424 backfill). The KOV-specific additions live in
+# `MunicipalRegulationShape` / `MunicipalRegulationLayer1Shape` below.
+estleg:NationalRegulationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:NationalRegulation ;
+    sh:targetClass estleg:MunicipalRegulation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every NationalRegulation must have a label (regulation title)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:documentType ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "documentType" ;
+        sh:description "Document type label, e.g. 'määrus'" ;
+    ] ;
+    sh:property [
+        sh:path estleg:terviktekstId ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "terviktekstId" ;
+        sh:description "Riigi Teataja consolidated-text group identifier (stable per regulation)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:globalId ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "globalId" ;
+        sh:description "Riigi Teataja globalID for the concrete text/redaction" ;
+    ] ;
+    sh:property [
+        sh:path estleg:isKov ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "isKov" ;
+        sh:description "True when the issuer is a municipality (KOV); false for state-level regulations" ;
+    ] ;
+    sh:property [
+        sh:path estleg:issuer ;
+        sh:datatype xsd:string ;
+        sh:name "issuer" ;
+        sh:description "Issuing authority (e.g. 'Vabariigi Valitsus', 'Sotsiaalminister', a KOV name)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:actNumber ;
+        sh:datatype xsd:string ;
+        sh:name "actNumber" ;
+        sh:description "Act number assigned by the issuer (e.g. '104', '199')" ;
+    ] ;
+    sh:property [
+        sh:path estleg:preambleText ;
+        sh:datatype xsd:string ;
+        sh:name "preambleText" ;
+        sh:description "Preamble text citing the enabling law/provision" ;
+    ] ;
+    sh:property [
+        sh:path estleg:hasAnnex ;
+        sh:nodeKind sh:IRI ;
+        sh:name "hasAnnex" ;
+        sh:description "Annex nodes attached to this regulation" ;
+    ] ;
+    sh:property [
+        sh:path estleg:entryIntoForce ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "entryIntoForce" ;
+        sh:description "Date when the regulation entered into force" ;
+    ] ;
+    sh:property [
+        sh:path estleg:repealDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "repealDate" ;
+        sh:description "Date when the regulation was repealed" ;
+    ] ;
+    sh:property [
+        sh:path estleg:lastAmendmentDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "lastAmendmentDate" ;
+        sh:description "Date of the most recent amendment" ;
+    ] .
+
+# Shape for GovernmentRegulation instances (Vabariigi Valitsus määrus).
+# Concrete instances also carry estleg:NationalRegulation, so the
+# constraints in NationalRegulationShape apply transitively. This shape
+# exists so SHACL engines without subclass inference still pick the
+# subclass up by class targeting.
+estleg:GovernmentRegulationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:GovernmentRegulation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every GovernmentRegulation must have a label" ;
+    ] .
+
+# Shape for MinisterialRegulation instances (ministri määrus).
+estleg:MinisterialRegulationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:MinisterialRegulation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every MinisterialRegulation must have a label" ;
+    ] .
+
+# Shape for MunicipalRegulation instances (KOV määrus).
+# KOV roots are typed estleg:MunicipalRegulation (+ estleg:Act) only — a
+# sibling of estleg:NationalRegulation under estleg:DomesticRegulation, not
+# a subclass of it (#424). The constraints shared with state regulations
+# (label, documentType, terviktekstId, …) are applied to KOV roots by
+# NationalRegulationShape above, which now targets MunicipalRegulation too;
+# this shape adds only the KOV-specific act-level properties.
+estleg:MunicipalRegulationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:MunicipalRegulation ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every MunicipalRegulation must have a label" ;
+    ] ;
+    sh:property [
+        sh:path estleg:interpretedBy ;
+        sh:nodeKind sh:IRI ;
+        sh:name "interpretedBy" ;
+        sh:description """Court decisions that interpret this municipal act (act-level KOV citation).""" ;
+    ] ;
+    sh:property [
+        sh:path estleg:regulationTypeBucket ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "regulationTypeBucket" ;
+        sh:description """Optional Layer 3 regulation-type bucket label (e.g. "jaatmehoolduseeskiri" or "_uncategorized"), stamped by the KOV act-level similarity pass.""" ;
+    ] ;
+    sh:property [
+        sh:path estleg:similarAct ;
+        sh:nodeKind sh:IRI ;
+        sh:name "similarAct" ;
+        sh:description """Optional Layer 3 back-links to reified estleg:Similarity nodes for peer municipal acts.""" ;
+    ] .
+
+# Shape for Annex instances (regulation lisa).
+#
+# Annex nodes are emitted by the regulation generator as separate
+# named individuals and linked from the regulation via
+# `estleg:hasAnnex`. They preserve a pointer to the original
+# annex document on riigiteataja.ee in `dcterms:source`.
+estleg:AnnexShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Annex ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+        sh:name "label" ;
+        sh:description "Every Annex must have a label (annex title)" ;
+    ] ;
+    sh:property [
+        sh:path estleg:annexNumber ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "annexNumber" ;
+        sh:description "Annex number as printed in the regulation (e.g. 'Lisa 1', '2')" ;
+    ] ;
+    sh:property [
+        sh:path dcterms:source ;
+        sh:nodeKind sh:IRI ;
+        sh:name "source" ;
+        sh:description "Optional IRI to the original annex document on riigiteataja.ee" ;
+    ] .
+
+# ---------------------------------------------------------------------------
+# KOV integration Layer 1 shapes
+# ---------------------------------------------------------------------------
+
+estleg:MunicipalityShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Municipality ;
+    sh:nodeKind sh:IRI ;
+    sh:pattern "^https://w3id\\.org/estleg/Municipality_EHAK_[0-9]{4}$" ;
+    sh:property [
+        sh:path estleg:ehakCode ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9]{4}$" ;
+        sh:name "ehakCode" ;
+    ] ;
+    sh:property [
+        sh:path estleg:county ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "county" ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+    ] .
+
+estleg:IssuerShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Issuer ;
+    sh:nodeKind sh:IRI ;
+    sh:pattern "^https://w3id\\.org/estleg/Issuer_[a-z0-9_]+$" ;
+    sh:property [
+        sh:path estleg:bodyType ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ("volikogu" "valitsus") ;
+        sh:name "bodyType" ;
+    ] ;
+    sh:property [
+        sh:path estleg:currentMunicipality ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Municipality ;
+        sh:name "currentMunicipality" ;
+    ] ;
+    sh:property [
+        sh:path estleg:mappingSource ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "mappingSource" ;
+    ] ;
+    sh:property [
+        sh:path estleg:municipalityStatus ;
+        sh:maxCount 1 ;
+        sh:in ( "current" "abolished" ) ;
+        sh:name "municipalityStatus" ;
+        sh:description "EHAK status: current municipality vs abolished-2017 issuer (#526)." ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+    ] .
+
+# HistoricalMunicipalityShape — pre-merger KOV units (issue #130).
+#
+# A former Estonian municipality merged/abolished by a territorial
+# reform (chiefly the 2017 haldusreform). One node per distinct
+# pre-merger EHAK code, IRI form
+# estleg:HistoricalMunicipality_<formerEhakCode>. estleg:succeededBy
+# points at the surviving current municipality; it is only constrained
+# to be an IRI here (not sh:class estleg:Municipality) — the live `kov`
+# SHACL bucket also loads municipalities_peep.json so the link does
+# resolve, but the IRI-only constraint keeps this shape independent of
+# RDFS subclass inference, mirroring the convention used elsewhere in
+# this file (CitationShape / AnnotationShape). estleg:municipalityType,
+# when present, is one of "vald" | "linn".
+estleg:HistoricalMunicipalityShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:HistoricalMunicipality ;
+    sh:nodeKind sh:IRI ;
+    sh:pattern "^https://w3id\\.org/estleg/HistoricalMunicipality_[0-9]{4}$" ;
+    sh:property [
+        sh:path estleg:formerEhakCode ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9]{4}$" ;
+        sh:name "formerEhakCode" ;
+        sh:description "The pre-merger four-digit EHAK code." ;
+    ] ;
+    sh:property [
+        sh:path estleg:formerName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "formerName" ;
+        sh:description "The pre-merger name including the unit-type word (e.g. \"Abja vald\")." ;
+    ] ;
+    sh:property [
+        sh:path estleg:succeededBy ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "succeededBy" ;
+        sh:description "The current estleg:Municipality (an IRI) that succeeded this unit." ;
+    ] ;
+    sh:property [
+        sh:path estleg:mergedAt ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "mergedAt" ;
+        sh:description "The merger/abolition effective date (2017-10-15 for haldusreform-2017 units). Absent ⇒ date undetermined." ;
+    ] ;
+    sh:property [
+        sh:path estleg:mergerEvidence ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "mergerEvidence" ;
+        sh:description "Free-text citation supporting the pre-merger identity and the successor mapping." ;
+    ] ;
+    sh:property [
+        sh:path estleg:municipalityType ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "vald" "linn" ) ;
+        sh:name "municipalityType" ;
+        sh:description "The Estonian local-government unit type: \"vald\" or \"linn\"." ;
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:uniqueLang true ;
+        sh:minCount 1 ;
+    ] .
+
+estleg:MunicipalRegulationLayer1Shape
+    a sh:NodeShape ;
+    sh:targetClass estleg:MunicipalRegulation ;
+    sh:property [
+        sh:path estleg:enactedBy ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Issuer ;
+        sh:name "enactedBy" ;
+    ] ;
+    sh:property [
+        sh:path estleg:enactedByMunicipality ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Municipality ;
+        sh:name "enactedByMunicipality" ;
+    ] ;
+    sh:property [
+        sh:path estleg:titleNormalized ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "titleNormalized" ;
+    ] .
+
+estleg:KovProvisionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:KovProvision ;
+    sh:property [
+        sh:path estleg:enactedBy ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Issuer ;
+        sh:name "enactedBy" ;
+    ] ;
+    sh:property [
+        sh:path estleg:enactedByMunicipality ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Municipality ;
+        sh:name "enactedByMunicipality" ;
+    ] ;
+    sh:property [
+        sh:path estleg:partOfAct ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class estleg:Act ;
+        sh:name "partOfAct" ;
+    ] .
+
+# CitationShape — Layer 2b populates instances; Layer 2a declares the shape.
+#
+# Note on citationTarget: we deliberately do NOT use sh:class
+# estleg:LegalProvision for the target, mirroring the project-wide
+# convention used by LegalProvisionShape (which uses
+# sh:targetSubjectsOf estleg:paragrahv to dodge subclass-inference
+# requirements). KovProvision instances are typed as
+# estleg:KovProvision (and per-act subclasses) but not directly as
+# estleg:LegalProvision; pyshacl with inference="rdfs" needs the
+# subclass triples loaded into the data graph to resolve that.
+# Validating only that citationTarget is an IRI (sh:nodeKind sh:IRI)
+# avoids the brittleness; the LegalProvision range constraint is
+# documented via rdfs:range in controlled_vocabulary.jsonld.
+# Pattern accepts compact `estleg:` and expanded w3id forms, including
+# #514 unresolved-cite IRIs (`Citation_<ABBREV>_P_…`) and Estonian letters.
+estleg:CitationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Citation ;
+    sh:nodeKind sh:IRI ;
+    sh:pattern "^(estleg:Citation_|https://w3id\\.org/estleg/Citation_).+" ;
+    sh:property [
+        sh:path estleg:citationTarget ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "citationTarget" ;
+    ] ;
+    sh:property [
+        sh:path estleg:citationDetail ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "citationDetail" ;
+    ] ;
+    sh:property [
+        sh:path estleg:citationText ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "citationText" ;
+    ] .
+
+# SimilarityShape — Layer 3 reified KOV act-level similarity link.
+#
+# Each estleg:Similarity node is emitted by the KOV act-level similarity
+# pass (generate_similarity_index.py) and pointed at by an
+# estleg:similarAct reference on the source MunicipalRegulation act node.
+# similarTarget is validated only as an IRI (sh:nodeKind sh:IRI), mirroring
+# CitationShape's note: peer targets may be KOV acts (typed
+# estleg:MunicipalRegulation) or state acts (estleg:Act) and the Act range
+# is documented via rdfs:range rather than enforced with sh:class to avoid
+# requiring subclass inference in the data graph.
+estleg:SimilarityShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Similarity ;
+    sh:nodeKind sh:IRI ;
+    sh:pattern "^https://w3id\\.org/estleg/Similarity_" ;
+    sh:property [
+        sh:path estleg:similarTarget ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "similarTarget" ;
+    ] ;
+    sh:property [
+        sh:path estleg:similarityScore ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:name "similarityScore" ;
+    ] ;
+    sh:property [
+        sh:path estleg:similarityModel ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "similarityModel" ;
+    ] .
+
+# ============================================================
+# Versioned legal-text model — issue #131 (model only; population deferred)
+# ============================================================
+#
+# An estleg:ProvisionVersion captures the text an estleg:LegalProvision
+# carried during one Riigi Teataja consolidated-text redaction, plus the
+# validity interval over which that text was in force. The redaction/version
+# identity (the ProvisionVersion IRI) is deliberately separate from the
+# stable provision identity (the LegalProvision IRI, reached via
+# estleg:versionOf). Instances live in the krr_outputs/provision_versions/
+# sidecars (one file per law, generated by generate_provision_versions.py)
+# and are validated by the `sidecars` bucket of shacl_validate_all.py.
+estleg:ProvisionVersionShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:ProvisionVersion ;
+    sh:property [
+        sh:path estleg:versionOf ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "versionOf" ;
+        sh:description "Exactly one estleg:LegalProvision this version belongs to (an IRI)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:versionValidFrom ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        # Issue #393: interval must be ordered when both ends are present.
+        # versionValidTo is the INCLUSIVE last day of validity: the generator
+        # sets it to the day before the successor's versionValidFrom. A
+        # redaction in force for exactly one calendar day therefore has
+        # versionValidFrom == versionValidTo, which is legal; only a reversed
+        # interval (to < from) is a violation, hence sh:lessThanOrEquals.
+        # sh:lessThanOrEquals is vacuously true if versionValidTo is absent,
+        # so open-ended current versions remain valid.
+        sh:lessThanOrEquals estleg:versionValidTo ;
+        sh:name "versionValidFrom" ;
+        sh:description "First day this provision text was in force. Must be on or before versionValidTo when both are present; equal dates denote a one-day version, a reversed interval is a violation (#393)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:versionValidTo ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "versionValidTo" ;
+        sh:description "Last day (inclusive) this provision text was in force, i.e. the day before the successor version's versionValidFrom. Absent means still current. Not required; when present it must be on or after versionValidFrom." ;
+    ] ;
+    sh:property [
+        sh:path estleg:versionText ;
+        sh:minCount 1 ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "versionText" ;
+        sh:description "The provision text at this redaction, verbatim. Accepts a plain string or a language-tagged literal (#509)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:versionRedactionId ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "versionRedactionId" ;
+        sh:description "Riigi Teataja terviktekstID of the redaction that produced this text." ;
+    ] ;
+    sh:property [
+        sh:path estleg:supersededByVersion ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "supersededByVersion" ;
+        sh:description "The chronologically next estleg:ProvisionVersion of the same provision (an IRI). Absent on the current version." ;
+    ] ;
+    # Issue #524: optional citation fields so a version node is
+    # self-citing (RT redaction URL + denormalized act). Do not add
+    # estleg:paragrahv here — LegalProvisionShape targets
+    # sh:targetSubjectsOf estleg:paragrahv and would then fire on versions.
+    sh:property [
+        sh:path estleg:rtUrl ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:or ( [ sh:datatype xsd:anyURI ] [ sh:datatype xsd:string ] ) ;
+        sh:name "rtUrl" ;
+        sh:description "Optional Riigi Teataja URL for this redaction. xsd:anyURI when typed, otherwise a plain string." ;
+    ] ;
+    sh:property [
+        sh:path estleg:sourceAct ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:or (
+            [ sh:datatype xsd:string ]
+            [ sh:datatype rdf:langString ]
+        ) ;
+        sh:name "sourceAct" ;
+        sh:description "Optional denormalized human-readable act title for this version (#524)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:partOfAct ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "partOfAct" ;
+        sh:description "Optional IRI of the parent act root for this version (#524)." ;
+    ] .
+
+# ============================================================
+# Practitioner annotation layer — issue #40 (model only; ingestion deferred)
+# ============================================================
+#
+# An estleg:Annotation is a practitioner-facing note (guidance, commentary,
+# practice note, warning, interpretation) attached to a legal entity — a
+# Law, an estleg:LegalProvision, a MunicipalRegulation, a CourtDecision,
+# an EU instrument, etc. estleg:annotates is intentionally only constrained
+# to be an IRI here (not sh:class), mirroring the project-wide convention
+# of avoiding sh:class on cross-typed targets. No corpus instances exist
+# yet — see the #40 follow-up data-completeness issue for the source
+# decision and ingestion plan.
+estleg:AnnotationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Annotation ;
+    sh:property [
+        sh:path estleg:annotates ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "annotates" ;
+        sh:description "One or more legal entities this annotation is about (IRIs)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:annotationText ;
+        sh:minCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "annotationText" ;
+        sh:description "Verbatim source text only (title plus body excerpt) (#719)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:annotationType ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:in ( "guidance" "commentary" "practice_note" "warning" "interpretation" ) ;
+        sh:name "annotationType" ;
+        sh:description "Category of the annotation: guidance, commentary, practice_note, warning, or interpretation." ;
+    ] ;
+    sh:property [
+        sh:path estleg:annotationSource ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "annotationSource" ;
+        sh:description "Where the note comes from, as a human-readable string (e.g. \"Õiguskantsler\", \"RT kommentaar\")." ;
+    ] ;
+    sh:property [
+        sh:path estleg:annotationSourceUrl ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:anyURI ;
+        sh:name "annotationSourceUrl" ;
+        sh:description "Optional link to the annotation's source document." ;
+    ] ;
+    sh:property [
+        sh:path estleg:annotationDate ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:date ;
+        sh:name "annotationDate" ;
+        sh:description "Date the annotation was authored or published." ;
+    ] ;
+    # #719: separate verbatim source text from project-authored notes.
+    sh:property [
+        sh:path estleg:isExcerpt ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:name "isExcerpt" ;
+        sh:description "True unless annotationText carries the complete source body; a title-only text is an excerpt." ;
+    ] ;
+    sh:property [
+        sh:path estleg:sourceTextLength ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:name "sourceTextLength" ;
+        sh:description "Character length of the full extracted source body; present only when known." ;
+    ] ;
+    sh:property [
+        sh:path estleg:editorialNote ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "editorialNote" ;
+        sh:description "Project-authored paraphrase or note; never source text." ;
+    ] ;
+    sh:property [
+        sh:path estleg:editorialSource ;
+        sh:minCount 0 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:name "editorialSource" ;
+        sh:description "Author of editorialNote (this project), never the cited authority." ;
+    ] .
+
+# #719: an editorial note must name its author. Core SHACL (no sh:sparql).
+estleg:AnnotationEditorialAttributionShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf estleg:editorialNote ;
+    sh:property [
+        sh:path estleg:editorialSource ;
+        sh:minCount 1 ;
+        sh:name "editorialSource" ;
+        sh:message "An estleg:editorialNote needs an estleg:editorialSource naming its author (issue #719)." ;
+    ] .
+
+# #719: an Õiguskantsler annotation must link its source document, so its
+# verbatim text can be checked against the original. Core SHACL: the sh:not
+# branch is satisfied by every annotation from another source.
+estleg:AnnotationOiguskantslerSourceUrlShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Annotation ;
+    sh:message "An Õiguskantsler annotation must carry estleg:annotationSourceUrl (issue #719)." ;
+    sh:or (
+        [ sh:not [ sh:path estleg:annotationSource ; sh:hasValue "Õiguskantsler" ] ]
+        [ sh:path estleg:annotationSourceUrl ; sh:minCount 1 ]
+    ) .
+
+# Closed IRI enum for estleg:referenceType (#513 T-Box).
+# Existing unreified estleg:references edges do not carry this property;
+# the shape only fires when a later emission pass asserts it.
+estleg:ReferenceTypeConstraint
+    a sh:NodeShape ;
+    sh:targetSubjectsOf estleg:referenceType ;
+    sh:property [
+        sh:path estleg:referenceType ;
+        estleg:graphClosureExempt true ;
+        sh:nodeKind sh:IRI ;
+        sh:in (
+            estleg:RefType_Citation
+            estleg:RefType_Repeal
+            estleg:RefType_LegalBasis
+            estleg:RefType_Exception
+            estleg:RefType_Derogation
+        ) ;
+        sh:name "referenceType" ;
+        sh:description "Closed citation/reference-edge type (#513 T-Box). Existing estleg:references edges remain untyped until a later emission pass." ;
+    ] .
+
+# --------------------------------------------------------------------
+# Legal-text fidelity provenance shape (issue #703)
+#
+# Copied verbatim from tests/fixtures/text_fidelity_shapes.ttl;
+# tests/test_shacl_text_fidelity.py::test_fixture_matches_merged_copy keeps
+# the two copies isomorphic.
+#
+# LawActProvenanceShape is sh:Warning and ships sh:deactivated true: it
+# has current offenders (174 roots without dcterms:source, 175 without
+# estleg:kehtiv), and both SHACL gates fail on Warning results. It stays
+# deactivated until those data/text_fidelity_baseline.json lists reach
+# zero; meanwhile scripts/check_text_fidelity.py --coverage enforces the
+# shrink-only baseline. sh:severity also sits on each property shape,
+# because pyshacl does not propagate a node shape's severity to them.
+#
+# There is deliberately NO legalText shape. "A provision of a
+# structuredBody act needs estleg:legalText" joins each provision to its
+# file head (the act root, or the estleg:Part of a multi-part law), which
+# core SHACL cannot express without sh:sparql, and this file stays core
+# SHACL so inference="rdfs" and inference="none" agree (shacl/README.md,
+# tests/test_issue_681_sanctions.py). That rule (481 offenders) is
+# enforced only by check_text_fidelity.py --coverage.
+#
+# Core SHACL only, no rdfs:range or rdfs:domain, and estleg:Law has no
+# subclasses that RDFS inference could phantom-type.
+# --------------------------------------------------------------------
+
+estleg:LawActProvenanceShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Law ;
+    sh:severity sh:Warning ;
+    sh:deactivated true ;
+    rdfs:comment "An enacted law's act root must name the Riigi Teataja redaction its text was parsed from (dcterms:source) and that redaction's snapshot date (estleg:kehtiv) (issue #703). Restricted to estleg:Law: state and KOV regulations carry no kehtiv by design." ;
+    sh:property [
+        sh:path dcterms:source ;
+        sh:severity sh:Warning ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:name "source" ;
+        sh:message "estleg:Law act root has no dcterms:source Riigi Teataja act IRI (issue #703)." ;
+    ] ;
+    sh:property [
+        sh:path estleg:kehtiv ;
+        sh:severity sh:Warning ;
+        sh:minCount 1 ;
+        sh:name "kehtiv" ;
+        sh:message "estleg:Law act root has no estleg:kehtiv snapshot date (issue #703)." ;
+    ] .
+
+# --------------------------------------------------------------------
+# ELI / schema.org materialisation coverage (issue #708).
+#
+# The Seadusloome sync surface validates and queries with no inference, so
+# the controlled vocabulary's ELI / schema.org rdfs:subClassOf and
+# rdfs:subPropertyOf alignments only reach it because the combined build
+# asserts them (fix_all_issues._EXTERNAL_TYPE_ALIGNMENTS and
+# materialize_eli_alignments). These shapes notice if that stops.
+#
+# The type checks use sh:path rdf:type + sh:hasValue, not sh:class:
+# combined carries the vocabulary, so sh:class eli:LegalResource would be
+# satisfied through rdfs:subClassOf* even when nothing was materialised.
+# Under the bucket gate's inference="rdfs" the same triples are entailed
+# from the vocabulary, so both surfaces agree.
+#
+# Domestic regulations are exempt. The sync surface also loads
+# krr_outputs/regulations/ raw, and the regulation roots and provisions in
+# those files never pass through the combined build (939 roots and 158,385
+# provisions on 2026-10-08). The exemption keys on the act class, so a
+# provision is exempt when its partOfAct target is a regulation.
+#
+# Core SHACL only (tests/test_issue_681_sanctions.py). sh:severity sits on
+# each property shape too, because pyshacl does not propagate a node
+# shape's severity to them.
+# --------------------------------------------------------------------
+
+estleg:ActEliLegalResourceShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Act ;
+    sh:severity sh:Warning ;
+    sh:message "estleg:Act node is not asserted as eli:LegalResource; the combined build materialises it from estleg:Act ⊑ eli:LegalResource (issue #708)." ;
+    sh:or (
+        [ sh:path rdf:type ; sh:hasValue eli:LegalResource ]
+        [ sh:class estleg:NationalRegulation ]
+        [ sh:class estleg:MunicipalRegulation ]
+    ) .
+
+estleg:ActSchemaLegislationShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:Act ;
+    sh:severity sh:Warning ;
+    sh:message "estleg:Act node is not asserted as schema:Legislation; the combined build materialises it from estleg:Act ⊑ schema:Legislation (issue #708)." ;
+    sh:or (
+        [ sh:path rdf:type ; sh:hasValue schema:Legislation ]
+        [ sh:class estleg:NationalRegulation ]
+        [ sh:class estleg:MunicipalRegulation ]
+    ) .
+
+estleg:ActExpressionEliShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:ActExpression ;
+    sh:severity sh:Warning ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:hasValue eli:LegalExpression ;
+        sh:severity sh:Warning ;
+        sh:name "type" ;
+        sh:message "estleg:ActExpression node is not asserted as eli:LegalExpression (issue #708)." ;
+    ] ;
+    sh:property [
+        sh:path eli:realizes ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:severity sh:Warning ;
+        sh:name "realizes" ;
+        sh:message "estleg:ActExpression has no eli:realizes edge to its act; the combined build copies it from estleg:expressionOf (issue #708)." ;
+    ] .
+
+estleg:ProvisionEliPartOfShape
+    a sh:NodeShape ;
+    sh:targetClass estleg:LegalProvision ;
+    sh:severity sh:Warning ;
+    sh:message "A LegalProvision with estleg:partOfAct has no eli:is_part_of; the combined build copies it from partOfAct / isPartOf / parentProvision (issue #708)." ;
+    sh:or (
+        [ sh:path eli:is_part_of ; sh:minCount 1 ]
+        [ sh:path estleg:partOfAct ; sh:class estleg:NationalRegulation ]
+        [ sh:path estleg:partOfAct ; sh:class estleg:MunicipalRegulation ]
+    ) .

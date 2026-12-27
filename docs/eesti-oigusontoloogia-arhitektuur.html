@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eesti õigusontoloogia arhitektuur · EstLeg</title>
+  <meta name="description" content="Kuidas EstLeg seob õigusakte ja kohtulahendeid ning kuidas töötavad andmekiht, Jena Fuseki ja MCP. Viis skeemi ja näidispäringud.">
+  <style>
+    :root {
+      --paper: #fcfcf9;
+      --ink: #172941;
+      --muted: #4a5d71;
+      --rule: #d7dfe5;
+      --blue: #204dc5;
+      --pale: #f0f5ff;
+      --green: #086c5b;
+      --serif: Georgia, "Times New Roman", serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --gutter: clamp(20px, 5vw, 72px);
+      scroll-padding-top: 85px;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, p, ul, ol, figure, pre, dl, dd { margin: 0 }
+    h1, h2 { font: 400 clamp(35px, 3.6vw, 49px)/1.1 var(--serif); letter-spacing: -.042em; text-wrap: balance }
+    h3 { font-size: 19px; line-height: 1.3; letter-spacing: -.02em }
+    button, summary { cursor: pointer; color: inherit; font: inherit }
+    button { border: 0; background: none; padding: 0 }
+    a { color: var(--blue); text-underline-offset: .21em; text-decoration-thickness: 1px }
+    a:hover { text-decoration-thickness: 2px }
+    :focus-visible { outline: 3px solid #c17a00; outline-offset: 4px }
+    code, pre { font-family: var(--mono); font-size: .88em }
+    code { color: #233e77; background: #eaf0fa; border-radius: 4px; padding: 2px 4px; overflow-wrap: anywhere }
+    .wrap { width: min(1160px, 100% - var(--gutter) * 2); margin: auto }
+    .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+    .skip { position: absolute; z-index: 20; background: white; padding: 12px; top: -100px }
+    .skip:focus { top: 4px; left: 12px }
+    header { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 1px solid var(--rule) }
+    header .wrap, .brand, nav, .tool, .jump, .figure-title, .toolbar, .foot { display: flex; align-items: center }
+    header .wrap { min-height: 75px; gap: clamp(25px, 4vw, 60px) }
+    .brand { margin-right: auto; gap: 11px; font-size: 23px; font-weight: 720; letter-spacing: -.04em }
+    .brand, nav a, .jump, .foot a { text-decoration: none; color: inherit }
+    .brand span { border-left: 1px solid var(--rule); padding-left: 16px; margin-left: 5px; font-weight: 500; font-size: 15px; color: var(--muted); letter-spacing: -.01em }
+    nav { gap: clamp(20px, 2.4vw, 38px); font-weight: 500; font-size: 15px }
+    nav a { position: relative; padding: 9px 0 }
+    nav a:hover, nav a[aria-current], .tool:hover, .jump, .foot a:hover { color: var(--blue) }
+    nav a[aria-current]::after { position: absolute; content: ""; height: 2px; left: 0; right: 0; bottom: 1px; background: currentColor }
+    .tool { justify-content: center; gap: 7px; color: var(--muted); font-weight: 550; font-size: 14px; min-height: 40px; padding: 2px 9px; border-radius: 6px }
+    .tool:hover { background: #204dc50e }
+    .print { border: 1px solid var(--rule); border-radius: 20px; padding-inline: 16px; min-height: 36px }
+    .intro { padding: clamp(42px, 5.2vw, 74px) 0 clamp(36px, 4.2vw, 62px); display: grid; align-items: center; grid-template-columns: 1.08fr 1fr; gap: 18px }
+    .eyebrow, .kicker { font: 600 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .105em; color: var(--blue) }
+    .eyebrow { display: flex; align-items: center; gap: 12px }
+    .eyebrow::before { content: ""; width: 32px; height: 2px; background: currentColor }
+    h1 { font-size: clamp(52px, 6.35vw, 86px); margin: 22px 0 23px; line-height: 1.02; letter-spacing: -.058em }
+    h1 em { font-weight: 400; color: var(--blue) }
+    .intro p { color: var(--muted); max-width: 53ch; font-size: clamp(17px, 1.45vw, 20px); line-height: 1.55; letter-spacing: -.012em; text-wrap: pretty }
+    .jump { font-weight: 600; width: fit-content; gap: 9px; margin-top: 22px; font-size: 15px }
+    .jump:hover, .foot a:hover { text-decoration: underline }
+    .drawing { width: 100%; display: block }
+    .chart { position: relative; border-radius: 16px; background: #f2f6fd; border: 1px solid #d5e0f0; margin-top: 36px; overflow: hidden }
+    .intro + .chart { margin: 0 }
+    .figure-title { gap: 16px; padding: 22px 210px 0 28px; min-height: 49px; line-height: 1.25; font-size: 20px; font-weight: 620; letter-spacing: -.024em }
+    .figure-title .kicker { white-space: nowrap; border-right: 1px solid #c4d2ec; padding-right: 15px }
+    .chart summary, .expand { position: absolute; right: 18px; top: 15px }
+    .chart summary { list-style: none; right: 124px }
+    summary::-webkit-details-marker { display: none }
+    .chart details[open] summary { background: #dbe7fd; color: var(--blue) }
+    .chart pre { font: 13px/1.65 var(--mono); padding: 20px 26px; overflow: auto; background: #162741; color: #f4f8ff; margin-top: 18px }
+    .chart details { min-width: 0 }
+    .chart-note { font-size: 15px; line-height: 1.55; padding: 0 28px 22px; color: var(--muted) }
+    .access-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px; list-style: none; padding: 0; margin: 20px 0 }
+    .access-flow li { position: relative; padding: 14px; background: var(--pale); border: 1px solid #d5e0f0; border-radius: 10px; font-size: 15px; line-height: 1.45 }
+    .access-flow li:last-child { background: #e6f5f0; border-color: #bfddd5 }
+    .access-flow strong { display: block; margin-bottom: 5px }
+    .access-flow li+li::before { content: "→"; position: absolute; left: -25px; top: calc(50% - 14px); color: var(--blue); font-size: 20px }
+    @media screen and (max-width: 860px) {
+      .access-flow { grid-template-columns: 1fr }
+      .access-flow li+li::before { content: "↓"; top: -32px; left: calc(50% - 6px) }
+    }
+    .diagram { overflow: auto; padding: 24px; text-align: center }
+    .diagram svg { width: 100%; max-width: var(--size); display: block; margin-inline: auto; height: auto }
+    .diagram .narrow { display: none }
+    button:disabled { opacity: .46; cursor: default }
+    .diagram .node rect { stroke-width: 1.4; rx: 9; ry: 9 }
+    .diagram .node text { font-weight: 600 }
+    .diagram text { font: 16px Arial, sans-serif; text-anchor: middle; fill: var(--ink) }
+    .diagram .flowchart-link { fill: none; stroke: #637ea8; stroke-width: 1.65 }
+    .diagram .flowchart-link.edge-pattern-dotted { stroke-dasharray: 6 5 }
+    .diagram .marker { fill: #637ea8; stroke: #637ea8 }
+    .diagram .edgeLabel text { font-size: 15px; fill: #405678 }
+    .diagram .edgeLabel rect { fill: #f2f6fd }
+    .diagram .source rect { fill: #fff; stroke: #8fa9da }
+    .diagram .core rect { fill: #204dc5; stroke: #204dc5 }
+    .diagram .core text { fill: white }
+    .diagram .result rect { fill: #dcf4ea; stroke: #6aaf9c }
+    .diagram .result text { fill: #095b4c }
+    .diagram .data rect { fill: #e0eafe; stroke: #799add }
+    .diagram .data text { fill: #173c90 }
+    dialog { width: min(96vw, 1760px); max-width: none; max-height: 95dvh; padding: 0; color: inherit; border: 0; border-radius: 16px; background: #f2f6fd }
+    dialog::backdrop { background: #122443a6 }
+    body:has(dialog[open]) { overflow: hidden }
+    .toolbar { padding: 14px 22px; gap: 12px; border-bottom: 1px solid #d5e0f0 }
+    .toolbar h3 { margin-right: auto }
+    .toolbar .tool { min-width: 40px; border: 1px solid #c1d1eb; font-size: 22px }
+    dialog .diagram { max-height: 76dvh; padding: 52px 25px }
+    dialog .diagram svg { width: var(--zoom, 100%); max-width: none }
+    main section { padding: clamp(50px, 6vw, 82px) 0; border-bottom: 1px solid var(--rule) }
+    main section:last-child { border: none }
+    .section-heading, .split, .example { display: grid; grid-template-columns: 4fr 6fr; column-gap: 6%; row-gap: 24px }
+    .section-heading { align-items: end; margin-bottom: 33px }
+    .section-heading p, .split p, .example p, .item p, .checks p { color: var(--muted); text-wrap: pretty }
+    .kicker + h2 { margin-top: 13px }
+    table { text-align: left; width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.48 }
+    th, td { padding: 17px 24px 17px 0; vertical-align: top; border-bottom: 1px solid var(--rule) }
+    tr > :last-child { padding-right: 0 }
+    tr > :first-child { width: 26% }
+    tr > :nth-child(2) { width: 33% }
+    th { font-weight: 600 }
+    thead th { padding-block: 12px; color: var(--muted); font: 600 12px var(--mono); letter-spacing: .065em; text-transform: uppercase; border-bottom: 1px solid #aebdca }
+    tbody th a { text-decoration: none }
+    tbody th a::after, .out::after { content: "↗"; font: 400 .9em Arial, sans-serif; margin-left: 4px; display: inline-block }
+    tbody th a:hover { text-decoration: underline }
+    td { color: var(--muted) }
+    .note { margin-top: 25px; padding-left: 19px; border-left: 3px solid #89a5da; color: var(--muted); font-size: 16px }
+    .note strong { color: var(--ink) }
+    .split p, .example p { margin-top: 18px }
+    .steps { padding: 0; list-style: none; counter-reset: step }
+    .steps li { padding: 0 0 28px 55px; position: relative; counter-increment: step }
+    .steps li:last-child { padding-bottom: 0 }
+    .steps li::before { position: absolute; left: 0; top: -4px; content: counter(step); color: var(--blue); width: 32px; height: 32px; background: #edf3ff; border: 1px solid #bfcef0; border-radius: 50%; text-align: center; font: 600 14px/32px var(--mono) }
+    .steps li:not(:last-child)::after { content: ""; position: absolute; left: 16px; top: 30px; bottom: 4px; border-left: 1px solid #bfcef0 }
+    .steps p, .checks p { margin-top: 7px; font-size: 16px }
+    .example { margin-top: 36px }
+    .example p { font-size: 16px; margin-top: 10px }
+    .dates { list-style: none; padding: 0 }
+    .dates li { border-top: 1px solid var(--rule); padding: 14px 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; font-variant-numeric: tabular-nums }
+    .dates li:last-child { border-bottom: 1px solid var(--rule) }
+    .dates a { font: 14px var(--mono) }
+    .dates strong { font-size: 17px; font-weight: 600 }
+    .outputs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6%; margin-top: 20px }
+    .item { padding: 25px 0; border-bottom: 1px solid var(--rule) }
+    .item:nth-last-child(-n+2) { border-bottom: 0; padding-bottom: 0 }
+    .item p { margin-top: 8px; font-size: 16px }
+    #coolify table { margin-top: 24px }
+    #coolify tbody th { overflow-wrap: anywhere }
+    #coolify tbody th small { display: block; color: var(--muted); font-weight: 400; font-size: 14px; margin-top: 4px }
+    #uuendaja { margin-top: 36px; border-top: 1px solid var(--rule); padding-top: 36px }
+    #uuendaja .kicker { margin-bottom: 12px }
+    #uuendaja .steps li + li { margin-top: 0 }
+    #uuendaja p { font-size: 16px }
+    .review { margin-top: 26px; border-block: 1px solid var(--rule) }
+    .review summary { padding-block: 16px; font-size: 16px; color: var(--blue); font-weight: 600 }
+    .review ul { padding: 0 0 18px 22px; color: var(--muted); font-size: 16px }
+    .review li + li { margin-top: 10px }
+    .review strong { color: var(--ink) }
+    .checks { display: grid; grid-template-columns: repeat(3,1fr); gap: 34px; margin-top: 40px }
+    .checks h3 { padding-top: 20px; border-top: 2px solid #97add3 }
+    .caution { margin-top: 35px; display: flex; gap: 14px; background: #e7f4ed; padding: 21px 24px; color: #175849; border-radius: 12px; font-size: 16px }
+    .caution .icon { width: 22px; height: 22px; margin-top: 2px }
+    footer { border-top: 1px solid var(--rule); background: #f2f5f7; padding: 32px 0; font-size: 14px }
+    .foot { justify-content: space-between; gap: 16px 27px; flex-wrap: wrap }
+    .foot strong { font-size: 16px; margin-right: auto }
+    .foot small { flex-basis: 100%; color: var(--muted); font-size: 13px }
+    @media screen and (max-width: 1160px) {
+      .brand span { display: none }
+      nav { gap: clamp(14px, 2vw, 22px) }
+    }
+    @media (max-width: 1060px) {
+      .intro { grid-template-columns: 1.12fr 1fr; gap: 0 }
+      .checks { gap: 24px }
+      .figure-title { font-size: 18px }
+    }
+    @media screen and (min-width: 811px) and (max-width: 1020px) {
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) { display: grid; grid-template-columns: 52% 48%; align-items: center }
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) :is(figcaption, details) { grid-column: 1 / -1 }
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) .diagram .wide { display: none }
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) .diagram .narrow { display: block }
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) .diagram { padding: 18px }
+      :is(.intro + .chart, #coolify .chart, #plaan .chart) .chart-note { max-width: 38ch; padding: 12px 28px 12px 0 }
+    }
+    @media (max-width: 810px) {
+      :root { scroll-padding-top: 114px }
+      header .wrap { flex-wrap: wrap; gap: 0; padding-top: 9px }
+      nav { order: 2; justify-content: space-between; gap: 12px; width: 100%; font-size: 14px; padding: 3px 0 }
+      .brand span { display: inline }
+      .section-heading, .split, .example { grid-template-columns: 1fr; gap: 20px }
+      .intro { grid-template-columns: 1fr; padding: 44px 0 24px }
+      h1 { font-size: clamp(42px, 10.1vw, 75px); margin-block: 18px }
+      .intro p { max-width: 60ch }
+      .drawing { max-width: 440px; margin: 6px auto 0 }
+      .figure-title { display: block; padding: 18px 18px 0 }
+      .figure-title .kicker { border: 0; display: block; margin-bottom: 16px }
+      .chart summary, .expand { top: 6px; right: 7px }
+      .chart summary { right: 112px }
+      .diagram { padding: 19px 12px }
+      .chart .diagram .wide { display: none }
+      .chart .diagram .narrow { display: block }
+      .chart-note { padding: 0 18px 20px }
+      .chart pre { padding-inline: 18px }
+      .checks, .outputs { grid-template-columns: 1fr; gap: 0 }
+      .item:nth-last-child(2) { border-bottom: 1px solid var(--rule); padding-bottom: 25px }
+      .checks { gap: 24px; margin-top: 25px }
+      .checks h3 { border-top-width: 1px }
+      .toolbar { padding: 12px; gap: 6px }
+      .toolbar h3 { font-size: 16px }
+      .foot strong { flex-basis: 100% }
+      .foot { justify-content: flex-start }
+    }
+    @media (max-width: 640px) {
+      .brand span { display: none }
+      .print { min-height: 34px; padding-inline: 13px }
+      nav { font-size: clamp(12px, 3.4vw, 14px); gap: 6px; overflow-x: auto }
+      body { font-size: 16px }
+      .eyebrow, .kicker { font-size: 11px }
+      .intro { padding-top: 32px }
+      .intro p { font-size: 16px }
+      .jump { margin-top: 16px }
+      .drawing { max-width: 355px }
+      .section-heading { margin-bottom: 24px }
+      .steps li { padding-left: 46px }
+      table, tbody, tr, td, th { display: block }
+      thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+      tr { padding: 17px 0; border-top: 1px solid var(--rule) }
+      tr > :first-child, tr > :nth-child(2) { width: auto }
+      th, td { padding: 0; border: 0 }
+      tbody th { font-size: 18px }
+      td { margin-top: 6px; font-size: 15px }
+      #allikad td:last-child::before { content: "Töötlus · "; color: var(--ink); font-weight: 600 }
+      .dates li { flex-direction: column; gap: 7px }
+      .caution { padding: 16px; gap: 10px }
+      .foot { gap: 13px 20px }
+    }
+    @media screen and (max-width: 430px) {
+      :root { scroll-padding-top: 146px }
+      nav { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0; text-align: center; font-size: 14px }
+      nav a { grid-column: span 2; padding-block: 6px }
+      nav a:nth-child(5) { grid-column: 2 / span 2 }
+    }
+    @media print {
+      @page { margin: 11mm; size: A4 }
+      body { zoom: .96; color: black; background: white; font-size: 10pt; line-height: 1.37; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+      .wrap { width: 100% }
+      header { position: static }
+      header .wrap { min-height: 33px; padding: 0 }
+      nav, .tool, .jump, .chart details, .review:not([open]), .skip, dialog, .foot a[href="#algus"] { display: none !important }
+      .review { break-inside: avoid; margin-top: 10px }
+      .review summary, .review ul { font-size: 9.5pt; padding-block: 6px }
+      .intro { padding: 14px 0; grid-template-columns: 1.2fr 1fr }
+      .drawing { width: 240px; margin: auto }
+      h1 { font-size: 32pt; margin-block: 10px }
+      h2 { font-size: 22pt }
+      h3 { font-size: 13pt }
+      .intro p, .steps p, .example p, .note, .item p, .checks p, .caution { font-size: 10pt }
+      .intro p { line-height: 1.36 }
+      .chart { margin-top: 16px }
+      .figure-title { display: flex; padding: 10px 14px 0; min-height: 30px }
+      .figure-title .kicker { margin: 0 }
+      .diagram { padding: 8px 12px }
+      .chart .diagram .wide { display: block }
+      .chart .diagram .narrow, #kasutus .chart-note { display: none }
+      section .chart .diagram .wide { max-width: 555px }
+      .chart-note { padding: 0 16px 10px; font-size: 9pt; line-height: 1.3 }
+      .kicker + h2 { margin-top: 6px }
+      main section { padding: 14px 0 }
+      #tootlus, #kasutus, #coolify, #plaan { break-before: page }
+      #uuendaja { break-before: page; margin-top: 0; border-top: none; padding-top: 0 }
+      #uuendaja p { font-size: 10pt }
+      #coolify { padding-block: 8px; line-height: 1.3 }
+      :is(#coolify, #plaan) .chart .diagram .wide { max-width: 100% }
+      #coolify table { margin-top: 8px }
+      #coolify :is(td, th) { padding-block: 5px }
+      #coolify :is(td, tbody th, .item p, .note) { font-size: 9.5pt; line-height: 1.26 }
+      #coolify tbody th small { font-size: 8pt }
+      #coolify .item { padding-block: 7px }
+      #ligipaas { break-inside: avoid }
+      .access-flow li { font-size: 9pt; padding: 6px }
+      #coolify .item p { margin-top: 4px }
+      figure, tr, .item, .checks, .example, .steps li, .note, .section-heading, .caution { break-inside: avoid }
+      .section-heading, h2, h3 { break-after: avoid }
+      .section-heading { grid-template-columns: 4fr 6fr; gap: 16px; margin-bottom: 12px }
+      table { line-height: 1.3 }
+      th, td { padding: 6px 12px 6px 0; font-size: 9.5pt }
+      .note { margin-top: 13px }
+      .split { grid-template-columns: 35fr 65fr; column-gap: 22px }
+      .split p { margin-top: 9px }
+      .steps p { margin-top: 5px }
+      .steps li { padding: 0 0 13px 44px }
+      .steps li::before { top: 0; width: 27px; height: 27px; line-height: 27px }
+      .steps li:not(:last-child)::after { left: 14px; top: 28px }
+      #naide { padding-block: 12px }
+      .example { grid-template-columns: 1.12fr 1fr; gap: 16px; margin-top: 12px }
+      .example h3 { font-size: 12pt }
+      .example p { margin-top: 6px }
+      .dates li { padding: 3px 0; gap: 2px 6px }
+      .dates strong, .dates a { font-size: 10pt }
+      .outputs { grid-template-columns: 1fr 1fr; gap: 0 20px; margin-top: 5px }
+      .item { padding: 12px 0 }
+      .item:nth-last-child(-n+2) { border-bottom: 0; padding-bottom: 0 }
+      .checks { grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px }
+      .checks h3 { padding-top: 9px }
+      .caution { margin-top: 12px; padding: 10px 12px }
+      footer { padding: 12px 0 }
+      .foot { gap: 10px; font-size: 9pt }
+      .foot strong { font-size: 10pt; flex-basis: auto }
+      .foot small { font-size: 8pt }
+    }
+  </style>
+</head>
+<body id="algus">
+  <a class="skip" href="#sisu">Liigu sisu juurde</a>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM18 11.6h.5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6m-6 0 6-6M4 14v6h6m-6 0 6-6"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6m0-10v.4"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#algus">
+        <svg width="33" height="34" viewBox="0 0 34 34" fill="#204dc5" aria-hidden="true">
+          <path d="M6 8h19L7 25h20M6 8l21 17" stroke="#204dc5" stroke-width="2.6" fill="none"/>
+          <circle cx="6" cy="8" r="5.6"/><circle cx="27" cy="8" r="4.3"/>
+          <circle cx="6" cy="26" r="4.3"/><circle cx="27" cy="26" r="5.6"/>
+        </svg>
+        EstLeg <span>Eesti õigusontoloogia</span>
+      </a>
+      <nav aria-label="Lehe jaotised">
+        <a href="#allikad">Allikad</a>
+        <a href="#tootlus">Töötlus</a>
+        <a href="#naide">Näide</a>
+        <a href="#kasutus">Kasutus</a>
+        <a href="#kontroll">Kontroll</a>
+        <a href="#coolify">Coolify</a>
+        <a href="#plaan">Plaan</a>
+      </nav>
+      <button class="tool print" type="button" onclick="window.print()"><svg class="icon" aria-hidden="true"><use href="#print"/></svg>Prindi</button>
+    </div>
+  </header>
+  <main class="wrap" id="sisu">
+    <div class="intro">
+      <div>
+        <div class="eyebrow">Arhitektuuri ülevaade</div>
+        <h1>Õigustekstist<br><em>teadmusgraafini</em></h1>
+        <p>EstLeg seob Eesti ja Euroopa Liidu õigusaktid, eelnõud ning kohtulahendid. Ühe paragrahvi juurest saab liikuda selle varasemate sõnastuste ja seotud kohtulahenditeni.</p>
+        <a class="jump" href="#naide">Vaata perekonnaseaduse § 101 näidet <svg class="icon" aria-hidden="true"><use href="#down"/></svg></a>
+      </div>
+      <svg class="drawing" viewBox="0 0 550 390" role="img" aria-labelledby="illustration" xmlns="http://www.w3.org/2000/svg">
+        <title id="illustration">Paragrahvi seosed kohtulahendi, redaktsiooni ja teise sättega</title>
+        <defs>
+          <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".95" fill="#a5b7d3"/></pattern>
+          <radialGradient id="fade"><stop offset=".52" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+          <mask id="fading"><ellipse cx="273" cy="193" rx="310" ry="224" fill="url(#fade)"/></mask>
+          <linearGradient id="page" x1="0" x2="1" y1="0" y2=".6"><stop stop-color="#fff"/><stop offset="1" stop-color="#f0f5ff"/></linearGradient>
+          <filter id="shade" x="-35%" y="-35%" width="180%" height="180%"><feDropShadow dx="1" dy="6" stdDeviation="7" flood-color="#173b83" flood-opacity=".11"/></filter>
+        </defs>
+        <rect width="550" height="390" fill="url(#grid)" mask="url(#fading)"/>
+        <g fill="none" stroke="#9ab3de" stroke-width="1.25">
+          <path d="M31 132h22q13 0 24-11l72-72h105q10 0 20 9l42 41h148l46-43M109 276l-41 41H37M179 316l33 33h81l70-70h97l47 47"/>
+          <path stroke-dasharray="4 5" d="M49 236v33l67 67h49m131-207 54-54V31m-30 187 42 41h125l35-35"/>
+        </g>
+        <g fill="#fcfcf9" stroke="#7599d7" stroke-width="1.6">
+          <circle cx="31" cy="132" r="4"/><circle cx="149" cy="49" r="5"/><circle cx="37" cy="317" r="4"/>
+          <circle cx="212" cy="349" r="4"/><circle cx="510" cy="56" r="4"/><circle cx="507" cy="326" r="5"/><circle cx="350" cy="31" r="3.5"/>
+          <circle cx="522" cy="224" r="3"/><circle cx="49" cy="236" r="4"/>
+        </g>
+        <g fill="none" stroke-width="2.3">
+          <path stroke="#2455ce" d="M234 195h35c48 0 24-115 82-115h39"/>
+          <path stroke="#147d70" d="M258 195h163"/>
+          <path stroke="#2455ce" d="M234 195h35c48 0 24 115 82 115h39"/>
+        </g>
+        <g filter="url(#shade)" stroke="#315fc8" stroke-width="1.6" stroke-linejoin="round">
+          <rect x="76" y="106" width="142" height="206" rx="9" fill="#c6d9fc" transform="rotate(-13 147 209)"/>
+          <rect x="96" y="94" width="148" height="210" rx="9" fill="#e1ebff" transform="rotate(-6 170 199)"/>
+          <path d="M126 81h105l42 42v158q0 10-10 10H126q-10 0-10-10V91q0-10 10-10Z" fill="url(#page)"/>
+          <path d="M231 81v33q0 9 9 9h33Z" fill="#d4e4ff"/>
+        </g>
+        <text x="140" y="181" font-family="Georgia,serif" font-size="82" fill="#204dc5">§</text>
+        <path stroke="#355fc3" stroke-width="4" stroke-linecap="round" d="M144 211h101m-101 15h81"/>
+        <path stroke="#9bb6e9" stroke-width="4" stroke-linecap="round" d="M144 241h101m-101 15h60"/>
+        <g fill="#204dc5">
+          <circle cx="273" cy="195" r="15" stroke="#fbfcfe" stroke-width="4"/><circle cx="273" cy="195" r="4" fill="white"/>
+          <circle cx="306.25" cy="137.5" r="5"/><circle cx="306.25" cy="252.5" r="5"/>
+          <circle cx="353" cy="195" r="5.5" fill="#147d70"/>
+        </g>
+        <g font-family="Arial, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#223f75">
+          <g transform="translate(394 80)">
+            <circle r="35" fill="#e6eeff" stroke="#2455ce" stroke-width="1.7"/>
+            <g stroke="#204dc5" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M0-19v36m-9 0H9M-17-10l34-4M-13-10l-7 14h14Zm26-3L6 1h14Z"/>
+              <path d="M-20 4a7 5 0 0 0 14 0M6 1a7 5 0 0 0 14 0" fill="#a7bef0"/>
+            </g>
+            <text y="58">Kohtulahend</text>
+          </g>
+          <g transform="translate(446 195)">
+            <circle r="35" fill="#dcf4ea" stroke="#147d70" stroke-width="1.7"/>
+            <path stroke="#086c5b" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M-16-6a17 17 0 1 1 0 13M-17-15v10h10M0-10V0l8 5"/>
+            <text y="58" fill="#115f52">Redaktsioon</text>
+          </g>
+          <g transform="translate(394 310)">
+            <circle r="35" fill="#e6eeff" stroke="#2455ce" stroke-width="1.7"/>
+            <g stroke="#204dc5" stroke-width="2.5" fill="none" stroke-linecap="round" transform="rotate(-43)">
+              <path d="M-4-8h-8a8 8 0 0 0 0 16h8M4-8h8a8 8 0 0 1 0 16H4M-10 0H10"/>
+            </g>
+            <text y="58">Ristviide</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <figure class="chart">
+      <figcaption class="figure-title"><span class="kicker">Joonis 01</span>Andmete teekond</figcaption>
+      <div class="diagram" role="img" aria-label="Eesti ja Euroopa Liidu allikatest kogutud andmed salvestatakse JSON-LD failidesse. Pärast seoste lisamist koostab ja kontrollib projekt andmeväljaannet.">
+          <svg id="fig0wide" width="1147.796875" xmlns="http://www.w3.org/2000/svg" class="wide" height="144" viewBox="0 0 1147.796875 144" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:1343px" aria-hidden="true"><g><marker id="fig0wide_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M125.391,32.5L129.891,32.5C134.391,32.5,143.391,32.5,152.82,34.726C162.25,36.951,172.109,41.403,177.039,43.628L181.968,45.854" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path><path d="M119.164,111.5L124.702,111.5C130.24,111.5,141.315,111.5,151.782,109.274C162.25,107.049,172.109,102.597,177.039,100.372L181.968,98.146" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path><path d="M300.367,72L304.867,72C309.367,72,318.367,72,326.701,72C335.034,72,342.701,72,346.534,72L350.367,72" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path><path d="M492.18,72L496.68,72C501.18,72,510.18,72,518.513,72C526.846,72,534.513,72,538.346,72L542.18,72" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path><path d="M691.133,72L695.633,72C700.133,72,709.133,72,717.466,72C725.799,72,733.466,72,737.299,72L741.133,72" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path><path d="M934.57,72L939.07,72C943.57,72,952.57,72,960.904,72C969.237,72,976.904,72,980.737,72L984.57,72" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0wide_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default source" transform="translate(66.6953125, 32.5)"><rect class="basic label-container" rx="5" ry="5" x="-58.6953125" y="-24.5" width="117.390625" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Eesti allikad</tspan></text></g></g></g><g class="node default data" transform="translate(239.87890625, 72)"><rect class="basic label-container" rx="5" ry="5" x="-60.48828125" y="-24.5" width="120.9765625" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Andmehõive</tspan></text></g></g></g><g class="node default source" transform="translate(66.6953125, 111.5)"><rect class="basic label-container" rx="5" ry="5" x="-52.46875" y="-24.5" width="104.9375" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">ELi allikad</tspan></text></g></g></g><g class="node default core" transform="translate(423.2734375, 72)"><rect class="basic label-container" rx="5" ry="5" x="-68.90625" y="-24.5" width="137.8125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD failid</tspan></text></g></g></g><g class="node default data" transform="translate(618.65625, 72)"><rect class="basic label-container" rx="5" ry="5" x="-72.4765625" y="-24.5" width="144.953125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Seoste lisamine</tspan></text></g></g></g><g class="node default data" transform="translate(839.8515625, 72)"><rect class="basic label-container" rx="5" ry="5" x="-94.71875" y="-24.68359375" width="189.4375" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Koostamine ja kontroll</tspan></text></g></g></g><g class="node default result" transform="translate(1064.18359375, 72)"><rect class="basic label-container" rx="5" ry="5" x="-75.61328125" y="-24.68359375" width="151.2265625" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Andmeväljaanne</tspan></text></g></g></g></g></g></g></svg>
+          <svg id="fig0narrow" width="222.328125" xmlns="http://www.w3.org/2000/svg" class="narrow" height="412.734375" viewBox="4 4 222.328125 412.734375" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:260px" aria-hidden="true"><g><marker id="fig0narrow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M61.695,47L61.695,49.833C61.695,52.667,61.695,58.333,65.527,63.639C69.359,68.944,77.023,73.888,80.855,76.36L84.687,78.832" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path><path d="M174.859,47L174.859,49.833C174.859,52.667,174.859,58.333,171.027,63.639C167.195,68.944,159.531,73.888,155.699,76.36L151.867,78.832" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path><path d="M118.277,120L118.277,122.833C118.277,125.667,118.277,131.333,118.277,136.333C118.277,141.333,118.277,145.667,118.277,147.833L118.277,150" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path><path d="M118.277,193L118.277,195.833C118.277,198.667,118.277,204.333,118.277,209.333C118.277,214.333,118.277,218.667,118.277,220.833L118.277,223" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path><path d="M118.277,266L118.277,268.833C118.277,271.667,118.277,277.333,118.277,282.333C118.277,287.333,118.277,291.667,118.277,293.833L118.277,296" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path><path d="M118.277,339.367L118.277,342.201C118.277,345.034,118.277,350.701,118.277,355.701C118.277,360.701,118.277,365.034,118.277,367.201L118.277,369.367" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig0narrow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default source" transform="translate(61.6953125, 27.5)"><rect class="basic label-container" rx="5" ry="5" x="-53.6953125" y="-19.5" width="107.390625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Eesti allikad</tspan></text></g></g></g><g class="node default data" transform="translate(118.27734375, 100.5)"><rect class="basic label-container" rx="5" ry="5" x="-55.48828125" y="-19.5" width="110.9765625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Andmehõive</tspan></text></g></g></g><g class="node default source" transform="translate(174.859375, 27.5)"><rect class="basic label-container" rx="5" ry="5" x="-47.46875" y="-19.5" width="94.9375" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">ELi allikad</tspan></text></g></g></g><g class="node default core" transform="translate(118.27734375, 173.5)"><rect class="basic label-container" rx="5" ry="5" x="-63.90625" y="-19.5" width="127.8125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD failid</tspan></text></g></g></g><g class="node default data" transform="translate(118.27734375, 246.5)"><rect class="basic label-container" rx="5" ry="5" x="-67.4765625" y="-19.5" width="134.953125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Seoste lisamine</tspan></text></g></g></g><g class="node default data" transform="translate(118.27734375, 319.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-89.71875" y="-19.68359375" width="179.4375" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Koostamine ja kontroll</tspan></text></g></g></g><g class="node default result" transform="translate(118.27734375, 393.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-70.61328125" y="-19.68359375" width="141.2265625" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Andmeväljaanne</tspan></text></g></g></g></g></g></g></svg>
+        </div>
+      <p class="chart-note">Iga allikas uueneb omas tempos. Väljaanne koondab andmed, mis olid selle koostamise ajal hoidlas olemas. <a href="#coolify">Kus EstLegi andmed asuvad?</a></p>
+      <details>
+        <summary class="tool"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>Kood</summary>
+        <pre class="mermaid" aria-label="Joonise 1 Mermaid.js-i lähtekood">flowchart LR
+  EE("Eesti allikad") --> I("Andmehõive")
+  EU("ELi allikad") --> I
+  I --> J("JSON-LD failid") --> E("Seoste lisamine")
+  E --> B("Koostamine ja kontroll") --> R("Andmeväljaanne")
+  class EE,EU source
+  class I,E,B data
+  class J core
+  class R result</pre>
+      </details>
+      <button type="button" class="tool expand" aria-label="Suurenda joonist 1"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
+    </figure>
+
+    <section id="allikad" aria-labelledby="allikad-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">01 / Allikad</div>
+          <h2 id="allikad-title">Kust andmed tulevad?</h2>
+        </div>
+        <p>Riigi Teatajast saab sätte teksti. Eelnõude infosüsteem ja Riigikogu kirjeldavad, kuidas ettepanek menetluses liigub. Kohtulahendid aitavad leida juhtumeid, kus kohus on sätet käsitlenud.</p>
+      </div>
+      <table aria-label="Avalikud allikad ja nende roll EstLegis">
+        <thead><tr><th scope="col">Allikas</th><th scope="col">Lähteandmed</th><th scope="col">Kuidas EstLeg neid kasutab</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row"><a href="https://www.riigiteataja.ee/">Riigi Teataja</a></th>
+            <td>Seadused, riigi ja kohalike omavalitsuste määrused, aktide redaktsioonid.</td>
+            <td>Programm leiab aktid otsinguliidese kaudu ning eraldab XML-failidest pealkirjad, paragrahvid, lõiked ja kuupäevad.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://eelnoud.valitsus.ee/">EIS</a> ja <a href="https://api.riigikogu.ee/">Riigikogu</a></th>
+            <td>Eelnõude infosüsteemi avalikud menetlused, varem RSS-ist talletatud sündmused ja Riigikogu avaandmed.</td>
+            <td>EstLeg seob võimaluse korral eelnõu Riigikogu menetlusega ja tuletab sündmustest menetlusetapi. Graaf eristab ettepanekuid jõustunud muudatustest.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://rikos.rik.ee/">Riigikohtu lahendid</a></th>
+            <td>Registrite ja Infosüsteemide Keskuse (RIK) kaudu saadud kohtuasja number, kuupäev, kokkuvõte ja võimaluse korral täistekst.</td>
+            <td>Programm otsib tekstist viiteid seadustele ja sätetele. Alama astme kohtutest on kogus vaid üks Riigi Teatajast pärit näidislahend.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://eur-lex.europa.eu/">EUR-Lex</a> ja <a href="https://curia.europa.eu/">CURIA</a></th>
+            <td>ELi määrused, direktiivid ja otsused, kohtulahendid ning kohtujuristide ettepanekud.</td>
+            <td>EstLeg küsib ELi Väljaannete Talituse andmebaasist CELLAR kohtudokumentide tunnuseid nii klassi kui ka dokumendiliigi järgi. Mõlemast loendist puuduvaid varasemaid tunnuseid kontrollib uuendaja üksikdokumendi XML-ist.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://www.oiguskantsler.ee/">Õiguskantsler</a></th>
+            <td>Avalikud seisukohad, nende pealkirjad ja tekstikatked. Prooviuuendaja jälgib <a href="https://www.oiguskantsler.ee/seisukohad-ja-algatused/seisukohad">loendi</a> esimest lehte.</td>
+            <td>Seisukoht viitab aktile või sättele. Allikast võetud katkend ja projekti koostaja selgitus paiknevad eri väljadel.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://eur-lex.europa.eu/browse/eurovoc.html?locale=et">EuroVoc</a> ja <a href="https://github.com/henrikaavik/estonian-legal-ontology/tree/main/data/ehak">EHAK</a></th>
+            <td>ELi mitmekeelne märksõnastik ja Eesti haldus- ja asustusjaotuse klassifikaator.</td>
+            <td>EuroVoci mõisted aitavad leida sama teema akte. EHAKi koodid ja omavalitsuste järglusseosed aitavad tuvastada määruse väljaandja ka pärast haldusreformi.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note"><strong>Isikuandmed kohtulahendites.</strong> Programm varjab tuvastatud Eesti isikukoodid. Enne avaldamist otsib validaator tekstist allesjäänud isikukoode. Nimed võivad tekstis säilida. <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/DATA_PROTECTION.md">Loe andmekaitse kohta</a></p>
+    </section>
+
+    <section id="tootlus" class="split" aria-labelledby="tootlus-title">
+      <div>
+        <div class="kicker">02 / Töötlus</div>
+        <h2 id="tootlus-title">Kuidas tekstist saab graaf?</h2>
+        <p>Ontoloogia määrab, mis liiki objekte ja seoseid saab kirjeldada. Teadmusgraafis on konkreetne seadus, paragrahv või kohtulahend <strong>sõlm</strong>. Kahe sõlme vaheline <strong>seos</strong> ütleb näiteks, millisesse seadusesse paragrahv kuulub.</p>
+        <p>Töötluse järjekorra määravad etappide sõltuvused. Kui mõni etapp ebaõnnestub, jätab programm sellest sõltuvad etapid vahele.</p>
+        <p>Vaikimisi kasutab töötlus hoidlas olevaid faile. Valik <code>--with-ingest</code> käivitab ka lisapäringud, näiteks sätete redaktsioonide ja eelnõude menetluskäigu kohta.</p>
+        <p><a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/src/estleg/run_all_integration.py">Töötlusetapid lähtekoodis</a></p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Andmete kogumine</h3>
+          <p>Iga andmeallika jaoks on oma lugemisprogramm. Seaduse teksti, ülesehituse, kuupäevad ja allikalingi salvestab programm kataloogi <code>krr_outputs/</code>. Näiteks perekonnaseaduse fail on <code>perekonnaseadus_peep.json</code>.</p>
+        </li>
+        <li>
+          <h3>Püsivate tunnuste andmine</h3>
+          <p>Lingitud andmete vorming JSON-LD võimaldab ühes failis kirjeldatud objektile teisest failist viidata. Sõlme tunnus on väljal <code>@id</code>. Eesliide <code>estleg:</code> tähistab nimeruumi <code>https://w3id.org/estleg/</code>. Ametlikud tunnused, näiteks ELi dokumendi CELEX ja kohtulahendi ECLI, jäävad eraldi väljadele.</p>
+        </li>
+        <li>
+          <h3>Seoste ja märksõnade lisamine</h3>
+          <p>Programm otsib ristviiteid, seob kohtulahendeid sätetega ja pakub tekstile teemad ning sihtrühmad. Osa lisateavet jääb algandmetega samasse faili, osa eraldi lisafaili. Näiteks seob sama akti tunnus seaduse selle EuroVoci märksõnadega.</p>
+        </li>
+        <li>
+          <h3>Koostamine ja uuendamine</h3>
+          <p>Kui sama sõlm on olemas ka uues andmestikus, uuendab programm selle lähteandmeid ja hoiab lisatud seosed alles. Seejärel loob <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/scripts/build_release_artifacts.py">koosteskript</a> uuesti koondgraafi ja registri <code>INDEX.json</code>. Väljaande failidele arvutatakse kontrollsummad.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="naide" aria-labelledby="naide-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">03 / Näide</div>
+          <h2 id="naide-title">Üks paragrahv, mitu seost</h2>
+        </div>
+        <p><a href="https://www.riigiteataja.ee/akt/107052025017#para101">Perekonnaseaduse § 101</a> tunnus on <code>estleg:PKS_Par_101</code>. Lõikel 1 on oma tunnus <code>estleg:PKS_Par_101_Lg_1</code>. Ka varasematel sõnastustel on eraldi tunnused, nii et sama paragrahvi eri redaktsioone saab võrrelda.</p>
+      </div>
+      <figure class="chart">
+        <figcaption class="figure-title"><span class="kicker">Joonis 02</span>Perekonnaseaduse § 101 graafis</figcaption>
+        <div class="diagram" role="img" aria-label="Paragrahvi 102 lõige 2 viitab paragrahvile 101. Paragrahv 101 kuulub perekonnaseadusse, sisaldab lõiget 1 ja on seotud oma 2022. aasta redaktsiooniga.">
+          <svg id="fig1wide" width="723.484375" xmlns="http://www.w3.org/2000/svg" class="wide" height="223.3671875" viewBox="0 0 723.484375 223.3671875" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:846px" aria-hidden="true"><g><marker id="fig1wide_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M146.75,111.684L154.697,111.684C162.643,111.684,178.536,111.684,193.763,111.684C208.99,111.684,223.549,111.684,230.829,111.684L238.109,111.684" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1wide_flowchart-v2-pointEnd)"></path><path d="M338.53,87L354.048,77.917C369.567,68.833,400.604,50.667,432.446,41.583C464.289,32.5,496.938,32.5,513.262,32.5L529.586,32.5" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1wide_flowchart-v2-pointEnd)"></path><path d="M350.609,111.684L364.115,111.684C377.62,111.684,404.63,111.684,436.313,111.684C467.995,111.684,504.349,111.684,522.526,111.684L540.703,111.684" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1wide_flowchart-v2-pointEnd)"></path><path d="M338.53,136.367L354.048,145.451C369.567,154.534,400.604,172.701,428.961,181.784C457.318,190.867,482.995,190.867,495.833,190.867L508.672,190.867" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1wide_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(194.4296875, 111.68359375)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-20.6796875" y="0" width="41.359375" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">viitab</tspan></text></g></g></g><g class="edgeLabel" transform="translate(431.640625, 32.5)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-40.25" y="0" width="80.5" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">kuulub akti</tspan></text></g></g></g><g class="edgeLabel" transform="translate(431.640625, 111.68359375)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-31.3515625" y="0" width="62.703125" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">sisaldab</tspan></text></g></g></g><g class="edgeLabel" transform="translate(431.640625, 190.8671875)"><g class="label" transform="translate(0, -10.68359375)"><g><rect class="background" x="-54.03125" y="0" width="108.0625" height="21.3671875"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">kehtis sel kujul</tspan></text></g></g></g></g><g class="nodes"><g class="node default source" transform="translate(77.375, 111.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-69.375" y="-24.68359375" width="138.75" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS § 102 lg 2</tspan></text></g></g></g><g class="node default core" transform="translate(296.359375, 111.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-54.25" y="-24.68359375" width="108.5" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS § 101</tspan></text></g></g></g><g class="node default data" transform="translate(614.078125, 32.5)"><rect class="basic label-container" rx="5" ry="5" x="-80.4921875" y="-24.5" width="160.984375" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Perekonnaseadus</tspan></text></g></g></g><g class="node default data" transform="translate(614.078125, 111.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-69.375" y="-24.68359375" width="138.75" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS § 101 lg 1</tspan></text></g></g></g><g class="node default result" transform="translate(614.078125, 190.8671875)"><rect class="basic label-container" rx="5" ry="5" x="-101.40625" y="-24.5" width="202.8125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">2022. aasta redaktsioon</tspan></text></g></g></g></g></g></g></svg>
+          <svg id="fig1narrow" width="302.7265625" xmlns="http://www.w3.org/2000/svg" class="narrow" height="236.46875" viewBox="4 4 302.7265625 236.46875" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:354px" aria-hidden="true"><g><marker id="fig1narrow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M139.852,47.367L139.852,51.951C139.852,56.534,139.852,65.701,139.852,74.201C139.852,82.701,139.852,90.534,139.852,94.451L139.852,98.367" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1narrow_flowchart-v2-pointEnd)"></path><path d="M101.786,141.734L92.864,146.348C83.941,150.962,66.095,160.19,57.173,168.782C48.25,177.374,48.25,185.329,48.25,189.307L48.25,193.285" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1narrow_flowchart-v2-pointEnd)"></path><path d="M139.852,141.734L139.852,146.348C139.852,150.962,139.852,160.19,139.852,168.751C139.852,177.313,139.852,185.207,139.852,189.154L139.852,193.102" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1narrow_flowchart-v2-pointEnd)"></path><path d="M183.926,141.734L194.258,146.348C204.589,150.962,225.251,160.19,235.583,168.782C245.914,177.374,245.914,185.329,245.914,189.307L245.914,193.285" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig1narrow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(139.8515625, 74.8671875)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-20.6796875" y="0" width="41.359375" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">viitab</tspan></text></g></g></g><g class="edgeLabel" transform="translate(48.25, 169.41796875)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-40.25" y="0" width="80.5" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">kuulub akti</tspan></text></g></g></g><g class="edgeLabel" transform="translate(139.8515625, 169.41796875)"><g class="label" transform="translate(0, -10.5)"><g><rect class="background" x="-31.3515625" y="0" width="62.703125" height="21"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">sisaldab</tspan></text></g></g></g><g class="edgeLabel" transform="translate(245.9140625, 169.41796875)"><g class="label" transform="translate(0, -10.68359375)"><g><rect class="background" x="-54.03125" y="0" width="108.0625" height="21.3671875"></rect><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle">kehtis sel kujul</tspan></text></g></g></g></g><g class="nodes"><g class="node default source" transform="translate(139.8515625, 27.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-64.375" y="-19.68359375" width="128.75" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS § 102 lg 2</tspan></text></g></g></g><g class="node default core" transform="translate(139.8515625, 122.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-49.25" y="-19.68359375" width="98.5" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS § 101</tspan></text></g></g></g><g class="node default data" transform="translate(48.25, 216.78515625)"><rect class="basic label-container" rx="5" ry="5" x="-27.0078125" y="-19.5" width="54.015625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">PKS</tspan></text></g></g></g><g class="node default data" transform="translate(139.8515625, 216.78515625)"><rect class="basic label-container" rx="5" ry="5" x="-37.25" y="-19.68359375" width="74.5" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Lõige 1</tspan></text></g></g></g><g class="node default result" transform="translate(245.9140625, 216.78515625)"><rect class="basic label-container" rx="5" ry="5" x="-56.8125" y="-19.5" width="113.625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">2022. a tekst</tspan></text></g></g></g></g></g></g></svg>
+        </div>
+        <p class="chart-note">Paragrahvi 102 lõikest 2 viib seos <code>references</code> paragrahvini 101. Sealt viib <code>partOfAct</code> seaduseni ja <code>hasVersion</code> sätte redaktsioonini.</p>
+        <details>
+          <summary class="tool"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>Kood</summary>
+          <pre class="mermaid" aria-label="Joonise 2 Mermaid.js-i lähtekood">flowchart LR
+  R("PKS § 102 lg 2") -->|viitab| P("PKS § 101")
+  P -->|kuulub akti| A("Perekonnaseadus")
+  P -->|sisaldab| L("PKS § 101 lg 1")
+  P -->|kehtis sel kujul| V("2022. aasta redaktsioon")
+  class R source
+  class P core
+  class A,L data
+  class V result</pre>
+        </details>
+        <button type="button" class="tool expand" aria-label="Suurenda joonist 2"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
+      </figure>
+      <div class="example">
+        <div>
+          <h3>Millise redaktsiooni leiab päring 1. juuni 2022 kohta?</h3>
+          <p>Kuupäev jääb teise kirje kehtivusvahemikku. Kataloogist <code>provision_versions/</code> leiab päring redaktsiooni <strong>122122021015</strong>. Lingid viivad Riigi Teatajasse.</p>
+        </div>
+        <ul class="dates" aria-label="Valik paragrahvi 101 redaktsioone versioonifailist">
+          <li><strong>01.07.2010 – 31.12.2021</strong><a class="out" href="https://www.riigiteataja.ee/akt/13330603#para101">PKS_Par_101_v13330603</a></li>
+          <li><strong>01.01.2022 – 31.01.2023</strong><a class="out" href="https://www.riigiteataja.ee/akt/122122021015#para101">PKS_Par_101_v122122021015</a></li>
+        </ul>
+      </div>
+      <p class="note"><strong>Näide EstLegi MCP-ga</strong> &nbsp;<code>get_provision("PKS", "101", as_of="2022-06-01")</code><br>Seda päringut on kontrollitud <a href="#coolify">EstLegi serveris</a>. See leiab 2022. aasta redaktsiooni.</p>
+    </section>
+
+    <section id="kasutus" aria-labelledby="kasutus-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">04 / Kasutus</div>
+          <h2 id="kasutus-title">Kust päring vastuse saab?</h2>
+        </div>
+        <p>Failivalik sõltub küsimusest. Seaduste seoseid saab uurida ühest koondfailist. Kindlal kuupäeval kehtinud sõnastuse leidmiseks läheb vaja ka sätete redaktsioone.</p>
+      </div>
+      <figure class="chart">
+        <figcaption class="figure-title"><span class="kicker">Joonis 03</span>Failidest päringuteni</figcaption>
+        <div class="diagram" role="img" aria-label="MCP loeb üksik- ja lisafaile. Koondgraaf koos täiendavate andmekogudega annab avaliku RDF-graafi SPARQL-päringuteks. Tekstiotsing kasutab eraldi koostatud JSONL-kirjeid.">
+          <svg id="fig2wide" width="840.4609375" xmlns="http://www.w3.org/2000/svg" class="wide" height="303.1015625" viewBox="0 0 840.4609375 303.1015625" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:983px" aria-hidden="true"><g><marker id="fig2wide_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M107.021,126.684L120.801,110.986C134.582,95.289,162.142,63.895,184.231,48.197C206.319,32.5,222.935,32.5,231.243,32.5L239.551,32.5" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M150.259,126.684L156.833,124.184C163.407,121.684,176.555,116.684,193.216,114.184C209.878,111.684,230.052,111.684,240.139,111.684L250.227,111.684" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M150.259,176.051L156.833,178.551C163.407,181.051,176.555,186.051,186.962,188.551C197.37,191.051,205.036,191.051,208.87,191.051L212.703,191.051" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M369.516,111.684L380.27,111.684C391.023,111.684,412.531,111.684,429.217,113.946C445.903,116.208,457.767,120.733,463.698,122.996L469.63,125.258" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M407.039,191.051L411.539,191.051C416.039,191.051,425.039,191.051,435.471,188.788C445.903,186.526,457.767,182.001,463.698,179.739L469.63,177.476" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M615.133,151.367L619.633,151.367C624.133,151.367,633.133,151.367,641.466,151.367C649.799,151.367,657.466,151.367,661.299,151.367L665.133,151.367" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M106.987,176.051L120.773,191.779C134.559,207.507,162.131,238.962,185.017,254.69C207.902,270.418,226.102,270.418,235.201,270.418L244.301,270.418" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path><path d="M375.441,270.418L385.208,270.418C394.974,270.418,414.507,270.418,431.314,270.418C448.122,270.418,462.206,270.418,469.247,270.418L476.289,270.418" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2wide_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default core" transform="translate(85.3515625, 151.3671875)"><rect class="basic label-container" rx="5" ry="5" x="-77.3515625" y="-24.68359375" width="154.703125" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Üksik- ja lisafailid</tspan></text></g></g></g><g class="node default result" transform="translate(311.87109375, 32.5)"><rect class="basic label-container" rx="5" ry="5" x="-68.3203125" y="-24.5" width="136.640625" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">MCP tööriistad</tspan></text></g></g></g><g class="node default data" transform="translate(311.87109375, 111.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-57.64453125" y="-24.68359375" width="115.2890625" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Koondgraaf</tspan></text></g></g></g><g class="node default data" transform="translate(311.87109375, 191.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-95.16796875" y="-24.68359375" width="190.3359375" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Alamkogud ja lisakihid</tspan></text></g></g></g><g class="node default source" transform="translate(538.0859375, 151.3671875)"><rect class="basic label-container" rx="5" ry="5" x="-77.046875" y="-24.68359375" width="154.09375" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Avalik RDF-graaf</tspan></text></g></g></g><g class="node default result" transform="translate(750.796875, 151.3671875)"><rect class="basic label-container" rx="5" ry="5" x="-81.6640625" y="-24.68359375" width="163.328125" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">SPARQL-päringud</tspan></text></g></g></g><g class="node default data" transform="translate(311.87109375, 270.41796875)"><rect class="basic label-container" rx="5" ry="5" x="-63.5703125" y="-24.68359375" width="127.140625" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSONL-kirjed</tspan></text></g></g></g><g class="node default result" transform="translate(538.0859375, 270.41796875)"><rect class="basic label-container" rx="5" ry="5" x="-57.796875" y="-24.68359375" width="115.59375" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Tekstiotsing</tspan></text></g></g></g></g></g></g></svg>
+          <svg id="fig2narrow" width="403.6640625" xmlns="http://www.w3.org/2000/svg" class="narrow" height="267.1015625" viewBox="4 4 403.6640625 267.1015625" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:472px" aria-hidden="true"><g><marker id="fig2narrow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M111.244,45.762L98.834,48.863C86.423,51.963,61.602,58.165,49.192,63.464C36.781,68.762,36.781,73.156,36.781,75.354L36.781,77.551" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M154.949,47.367L150.825,50.201C146.701,53.034,138.454,58.701,134.331,63.701C130.207,68.701,130.207,73.034,130.207,75.201L130.207,77.367" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M212.243,47.367L216.366,50.201C220.49,53.034,228.737,58.701,232.861,63.731C236.984,68.762,236.984,73.156,236.984,75.354L236.984,77.551" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M130.207,120.734L130.207,123.568C130.207,126.401,130.207,132.068,133.781,137.357C137.355,142.646,144.504,147.558,148.078,150.013L151.652,152.469" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M236.984,120.551L236.984,123.415C236.984,126.279,236.984,132.007,233.41,137.326C229.836,142.646,222.688,147.558,219.114,150.013L215.54,152.469" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M183.596,194.102L183.596,196.935C183.596,199.768,183.596,205.435,183.596,210.435C183.596,215.435,183.596,219.768,183.596,221.935L183.596,224.102" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M255.947,43.551L271.767,47.02C287.587,50.49,319.227,57.428,335.047,63.095C350.867,68.762,350.867,73.156,350.867,75.354L350.867,77.551" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path><path d="M350.867,120.551L350.867,123.415C350.867,126.279,350.867,132.007,350.867,137.037C350.867,142.068,350.867,146.401,350.867,148.568L350.867,150.734" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig2narrow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default core" transform="translate(183.595703125, 27.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-72.3515625" y="-19.68359375" width="144.703125" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Üksik- ja lisafailid</tspan></text></g></g></g><g class="node default result" transform="translate(36.78125, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-28.78125" y="-19.5" width="57.5625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">MCP</tspan></text></g></g></g><g class="node default data" transform="translate(130.20703125, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-52.64453125" y="-19.68359375" width="105.2890625" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Koondgraaf</tspan></text></g></g></g><g class="node default data" transform="translate(236.984375, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-42.1328125" y="-19.5" width="84.265625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Lisakihid</tspan></text></g></g></g><g class="node default source" transform="translate(183.595703125, 174.41796875)"><rect class="basic label-container" rx="5" ry="5" x="-72.046875" y="-19.68359375" width="144.09375" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Avalik RDF-graaf</tspan></text></g></g></g><g class="node default result" transform="translate(183.595703125, 247.6015625)"><rect class="basic label-container" rx="5" ry="5" x="-42.8671875" y="-19.5" width="85.734375" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">SPARQL</tspan></text></g></g></g><g class="node default data" transform="translate(350.8671875, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-36.7890625" y="-19.5" width="73.578125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSONL</tspan></text></g></g></g><g class="node default result" transform="translate(350.8671875, 174.41796875)"><rect class="basic label-container" rx="5" ry="5" x="-52.796875" y="-19.68359375" width="105.59375" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Tekstiotsing</tspan></text></g></g></g></g></g></g></svg>
+        </div>
+        <p class="chart-note">Joonis näitab EstLegi väljaande võimalusi. <a href="#coolify">Coolify paigalduses</a> on kasutusel MCP ja SPARQL.</p>
+        <details>
+          <summary class="tool"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>Kood</summary>
+          <pre class="mermaid" aria-label="Joonise 3 Mermaid.js-i lähtekood">flowchart LR
+  F("Üksik- ja lisafailid") --> M("MCP tööriistad")
+  F --> C("Koondgraaf")
+  F --> S("Alamkogud ja lisakihid")
+  C --> G("Avalik RDF-graaf")
+  S --> G
+  G --> Q("SPARQL-päringud")
+  F --> T("JSONL-kirjed") --> H("Tekstiotsing")
+  class F core
+  class C,S,T data
+  class G source
+  class M,Q,H result</pre>
+        </details>
+        <button type="button" class="tool expand" aria-label="Suurenda joonist 3"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
+      </figure>
+      <div class="outputs">
+        <div class="item">
+          <h3>Koondgraaf ühe failina</h3>
+          <p><code>combined_ontology.jsonld</code> sisaldab seadusi ja valitud lisakihte. Viidatud kohtulahendit võib esindada vaid tunnuse ja nimega lühikirje (<code>isStubNode</code>). Sätete redaktsioonid ja <code>hasVersion</code> seosed jäävad koondfailist välja.</p>
+        </div>
+        <div class="item">
+          <h3>Avalik RDF-graaf ja SPARQL</h3>
+          <p>RDF kirjeldab andmeid lausete kujul, näiteks „§ 101 kuulub perekonnaseadusse“. EstLegi täielik avalik graaf ühendab koondgraafi, alamkogud ja ajalooliste omavalitsuste registri. SPARQL võimaldab neid ühe päringuga siduda.</p>
+        </div>
+        <div class="item">
+          <h3>Vestlusabiline ja MCP</h3>
+          <p>MCP on protokoll, mille kaudu vestlusabiline saab kasutada väliseid tööriistu. Sätte teksti küsib ta tööriistaga <code>get_provision</code>. Päringus määrab <code>as_of</code> kuupäeva ning vastus näitab andmete seisu ja seda, kas tööriist lühendas teksti.</p>
+        </div>
+        <div class="item">
+          <h3>Tekstiotsing ja keelemudelid</h3>
+          <p>Faili <code>chunks.jsonl.gz</code> iga rida on eraldi JSON-kirje. Kirjed koondavad sätte teksti, kehtivusaja ja viite allikale. Otsingurakendus saab nii anda keelemudelile päringuga seotud tekstikatke.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="kontroll" aria-labelledby="kontroll-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">05 / Kontroll</div>
+          <h2 id="kontroll-title">Mida saab kontrollida?</h2>
+        </div>
+        <p>Tehnilised kontrollid leiavad puuduvaid välju ja vigaseid viiteid. Automaatselt leitud seos võib siiski olla ekslik. Kui programm viidet ei leia, võib see olla tingitud ka andmete puudulikkusest.</p>
+      </div>
+      <div class="checks">
+        <div>
+          <h3>Failid ja tunnused</h3>
+          <p>Validaator kontrollib JSON-i süntaksit, nimeruume ja tunnuste kordumist. Eraldi võrdlus aitab leida erinevusi lähtefailide ja koondgraafi vahel.</p>
+        </div>
+        <div>
+          <h3>Graafi struktuur</h3>
+          <p>SHACL-reeglid kirjeldavad nõutud välju ja seoseid. Alamkogude kontroll arvestab ka RDFS-i reeglitega tuletatud seoseid.</p>
+        </div>
+        <div>
+          <h3>Päritolu ja värskus</h3>
+          <p>Vaata allikaviidet, sätte kehtivusaega ja andmekogu uuendamise aega eraldi. Kui inimene parandab automaatset liigitust, säilib parandus koos põhjendusega <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/HEURISTIC_OVERRIDES.md">eraldi failis</a>.</p>
+        </div>
+      </div>
+      <aside class="caution"><svg class="icon" aria-hidden="true"><use href="#info"/></svg><p><strong>EstLeg on abivahend.</strong> Enne järelduse tegemist kontrolli sõnastust, kuupäeva ja viidatud seost Riigi Teatajas, EUR-Lexis või kohtulahendi algtekstis.</p></aside>
+    </section>
+
+    <section id="coolify" aria-labelledby="coolify-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">06 / Coolify · <time datetime="2026-12-28">28.12.2026</time></div>
+          <h2 id="coolify-title">Kus EstLegi andmed asuvad?</h2>
+        </div>
+        <p>Hostingeri serveris on EstLegil oma Coolify projekt ja Docker-võrk <code>estleg</code>. Keskkonna <code>production</code> teenus <code>estleg-platform</code> koosneb andmekihi kontrollist, Jena Fusekist ja MCP-serverist. Eraldi teenus <a href="#uuendaja">estleg-updater</a> kontrollib proovirežiimis uusi andmeid.</p>
+      </div>
+      <figure class="chart">
+        <figcaption class="figure-title"><span class="kicker">Joonis 04</span>EstLegi andmed ja teenused Coolifys</figcaption>
+        <div class="diagram" role="img" aria-label="MCP loeb EstLegi JSON-LD faile ja SQLite’i indeksit. Samast väljaandest moodustatud seitse nimega graafi on laaditud N-Quadsi failidest TDB2 andmebaasi. Jena Fuseki vastab SPARQL-päringutele.">
+          <svg xmlns="http://www.w3.org/2000/svg" id="fig3wide" width="851.828125" class="wide" height="177.2917938232422" viewBox="0 0 851.828125 177.2917938232422" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:997px" aria-hidden="true"><g><marker id="fig3wide_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><marker id="fig3wide_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M193.891,60.192L198.391,58.71C202.891,57.228,211.891,54.264,220.224,52.782C228.557,51.3,236.224,51.3,240.057,51.3L243.891,51.3" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M174.923,124.1L182.584,127.549C190.245,130.997,205.568,137.895,218.69,141.343C231.813,144.792,242.734,144.792,248.195,144.792L253.656,144.792" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M348.344,44.796L352.844,44.214C357.344,43.631,366.344,42.465,374.677,41.883C383.01,41.3,390.677,41.3,394.51,41.3L398.344,41.3" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M544.641,41.3L549.141,41.3C553.641,41.3,562.641,41.3,570.974,41.3C579.307,41.3,586.974,41.3,590.807,41.3L594.641,41.3" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M671.547,41.3L676.047,41.3C680.547,41.3,689.547,41.3,697.88,41.3C706.214,41.3,713.88,41.3,717.714,41.3L721.547,41.3" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M341.126,75.8L346.829,79.049C352.532,82.297,363.938,88.795,375.229,94.292C386.521,99.79,397.698,104.288,403.287,106.537L408.875,108.787" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path><path d="M338.578,144.792L344.706,144.792C350.833,144.792,363.089,144.792,374.76,144.227C386.431,143.662,397.519,142.532,403.063,141.968L408.607,141.403" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3wide_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default source" transform="translate(100.9453125, 90.79999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-92.9453125" y="-33.29999923706055" width="185.890625" height="66.5999984741211"></rect><g class="label" transform="translate(0, -17.299999237060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLegi andmekoopia</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">27.12.2026</tspan></text></g></g></g><g class="node default data" transform="translate(298.1171875, 51.29999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-50.2265625" y="-24.5" width="100.453125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD</tspan></text></g></g></g><g class="node default data" transform="translate(298.1171875, 144.79179573059082)"><rect class="basic label-container" rx="5" ry="5" x="-40.4609375" y="-24.5" width="80.921875" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">SQLite</tspan></text></g></g></g><g class="node default result" transform="translate(473.4921875, 41.29999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-71.1484375" y="-33.29999923706055" width="142.296875" height="66.5999984741211"></rect><g class="label" transform="translate(0, -17.299999237060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">7 nimega graafi</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">N-Quads</tspan></text></g></g></g><g class="node default data" transform="translate(635.09375, 41.29999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-36.453125" y="-24.5" width="72.90625" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">TDB2</tspan></text></g></g></g><g class="node default core" transform="translate(784.6875, 41.29999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-59.140625" y="-24.5" width="118.28125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Jena Fuseki</tspan></text></g></g></g><g class="node default core" transform="translate(473.4921875, 134.79179573059082)"><rect class="basic label-container" rx="5" ry="5" x="-60.90625" y="-24.68359375" width="121.8125" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLeg MCP</tspan></text></g></g></g></g></g></g></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" id="fig3narrow" width="229.8515625" class="narrow" height="374.20001220703125" viewBox="4 4 229.8515625 374.20001220703125" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:269px" aria-hidden="true"><g><marker id="fig3narrow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><marker id="fig3narrow_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M89.532,64.6L86.634,67.433C83.735,70.267,77.938,75.933,75.039,80.933C72.141,85.933,72.141,90.267,72.141,92.433L72.141,94.6" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M159.379,64.6L163.474,67.433C167.568,70.267,175.757,75.933,179.851,80.933C183.945,85.933,183.945,90.267,183.945,92.433L183.945,94.6" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M66.798,137.6L66.022,140.433C65.246,143.267,63.693,148.933,62.917,153.933C62.141,158.933,62.141,163.267,62.141,165.433L62.141,167.6" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M62.141,228.2L62.141,231.033C62.141,233.867,62.141,239.533,62.141,244.533C62.141,249.533,62.141,253.867,62.141,256.033L62.141,258.2" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M62.141,301.2L62.141,304.033C62.141,306.867,62.141,312.533,62.141,317.533C62.141,322.533,62.141,326.867,62.141,329.033L62.141,331.2" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M101.77,137.6L106.076,140.433C110.381,143.267,118.991,148.933,127.187,155.57C135.384,162.207,143.166,169.814,147.057,173.617L150.948,177.42" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path><path d="M183.945,137.6L183.945,140.433C183.945,143.267,183.945,148.933,183.147,155.385C182.348,161.837,180.75,169.074,179.951,172.692L179.153,176.31" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig3narrow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default source" transform="translate(118.484375, 36.29999923706055)"><rect class="basic label-container" rx="5" ry="5" x="-87.9453125" y="-28.299999237060547" width="175.890625" height="56.599998474121094"></rect><g class="label" transform="translate(0, -17.299999237060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLegi andmekoopia</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">27.12.2026</tspan></text></g></g></g><g class="node default data" transform="translate(72.140625, 118.0999984741211)"><rect class="basic label-container" rx="5" ry="5" x="-45.2265625" y="-19.5" width="90.453125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD</tspan></text></g></g></g><g class="node default data" transform="translate(183.9453125, 118.0999984741211)"><rect class="basic label-container" rx="5" ry="5" x="-35.4609375" y="-19.5" width="70.921875" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">SQLite</tspan></text></g></g></g><g class="node default result" transform="translate(62.140625, 199.89999771118164)"><rect class="basic label-container" rx="5" ry="5" x="-43.015625" y="-28.299999237060547" width="86.03125" height="56.599998474121094"></rect><g class="label" transform="translate(0, -17.299999237060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">7 graafi</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">N-Quads</tspan></text></g></g></g><g class="node default data" transform="translate(62.140625, 281.6999969482422)"><rect class="basic label-container" rx="5" ry="5" x="-31.453125" y="-19.5" width="62.90625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">TDB2</tspan></text></g></g></g><g class="node default core" transform="translate(62.140625, 354.6999969482422)"><rect class="basic label-container" rx="5" ry="5" x="-54.140625" y="-19.5" width="108.28125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Jena Fuseki</tspan></text></g></g></g><g class="node default core" transform="translate(173.9453125, 199.89999771118164)"><rect class="basic label-container" rx="5" ry="5" x="-55.90625" y="-19.68359375" width="111.8125" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLeg MCP</tspan></text></g></g></g></g></g></g></svg>
+        </div>
+        <p class="chart-note">MCP loeb faile otse. Fuseki kasutab samast andmekoopiast ehitatud graafi. Mõlemad saavad töötada teineteisest sõltumatult.</p>
+        <details>
+          <summary class="tool"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>Kood</summary>
+          <pre class="mermaid" aria-label="Joonise 4 Mermaid.js-i lähtekood">flowchart LR
+  A("EstLegi andmekoopia&lt;br/>27.12.2026") --> J("JSON-LD")
+  A --> S("SQLite")
+  J --> Q("7 nimega graafi&lt;br/>N-Quads")
+  Q --> T("TDB2")
+  T --> F("Jena Fuseki")
+  J --> M("EstLeg MCP")
+  S --> M
+  class A source
+  class J,S,T data
+  class Q result
+  class F,M core</pre>
+          <pre class="portrait-code" aria-label="Joonise 4 kitsa vaate Mermaid.js-i lähtekood">flowchart TB
+  A("EstLegi andmekoopia&lt;br/>27.12.2026") --> J("JSON-LD")
+  A --> S("SQLite")
+  J --> Q("7 graafi&lt;br/>N-Quads")
+  Q --> T("TDB2")
+  T --> F("Jena Fuseki")
+  J --> M("EstLeg MCP")
+  S --> M
+  class A source
+  class J,S,T data
+  class Q result
+  class F,M core</pre>
+        </details>
+        <button type="button" class="tool expand" aria-label="Suurenda joonist 4"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
+      </figure>
+      <p class="note"><strong>Andmete seis.</strong> Serverisse läks 27. detsembri kohaliku töökoopia väljavõte <code>snapshot-20261227-d9f9a4d4f659</code>. Selle lähtekataloog serveris on <code>/srv/estleg/releases/20261227/</code>. Allpool on teed konteinerite sees.</p>
+      <table aria-label="EstLegi teenused, andmete asukohad ja päringud">
+        <thead><tr><th scope="col">Komponent</th><th scope="col">Asukoht</th><th scope="col">Kasutus</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row">Andmekiht<small>estleg-data</small></th>
+            <td><code>/corpus/krr_outputs/</code><br><code>/graphs/</code></td>
+            <td>Üksikfailid, koondgraaf ja seitse tihendatud N-Quadsi faili. Teenus kontrollib käivitamisel ja iga päev failide kontrollsummasid.</td>
+          </tr>
+          <tr>
+            <th scope="row">Allikaindeks<small>SQLite</small></th>
+            <td><code>/corpus/krr_outputs/.cache/sources.sqlite3</code></td>
+            <td>10 allikakogu, 173 253 kirjet ja 201 703 sätte kirjet. Tööriist <code>source_status</code> näitab iga allika kuupäeva ja tekstide katvust.</td>
+          </tr>
+          <tr>
+            <th scope="row">Jena Fuseki 6.4.0<small>estleg-fuseki</small></th>
+            <td><code>/db</code> · TDB2<br><code>:3030/estleg/sparql</code></td>
+            <td>Päringud loevad seitsme graafi ühendit. Üksiku graafi valib <code>GRAPH</code>. Andmebaas asub serveris kataloogis <code>/srv/estleg/tdb2/20261227/</code>.</td>
+          </tr>
+          <tr>
+            <th scope="row">MCP<small>estleg-mcp-http</small></th>
+            <td><code>/corpus/</code> · ainult lugemiseks<br><code>:8000/mcp</code></td>
+            <td>27 tööriista kasutavad JSON-LD faile ja allikaindeksit. <a href="https://mcp.estleg.ee/healthz">Tervisekontroll</a> on avalik.</td>
+          </tr>
+          <tr>
+            <th scope="row">Konto ja taotlused<small>estleg-admin</small></th>
+            <td><code>/accounts/accounts.db</code><br><code>/config/google.json</code></td>
+            <td>Veebiteenus hoiab SQLite’is Google’i kontotunnuse räsi, kinnitatud e-posti aadressi, taotlusi ja otsuseid. Google’i kliendid ja lubatud haldaja on seadistusfailis. MCP-l pole nendele kataloogidele ligipääsu.</td>
+          </tr>
+          <tr>
+            <th scope="row">API-võtmed<small>SQLite</small></th>
+            <td><code>/grants/keys.db</code><br><code>/usage/usage.db</code></td>
+            <td>Veebiteenus kirjutab võtmete registrisse. MCP loeb iga päringu ajal registrist võtme räsi, oleku, tähtaja ja päringupiiri. MCP kirjutab kasutusloendurid eraldi andmebaasi, mida veebiteenus saab lugeda.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="item" id="ligipaas">
+        <h3>Kuidas saab kasutaja EstLegi MCP-le ligipääsu?</h3>
+        <ol class="access-flow" aria-label="API-võtme taotlemine, kinnitamine ja kasutamine">
+          <li><strong><a href="https://estleg.ee/">estleg.ee</a></strong>Kasutaja logib Google’iga sisse ja kirjeldab, milleks ta võtit vajab.</li>
+          <li><strong><a href="https://admin.estleg.ee/#requests">admin.estleg.ee</a></strong>Haldaja otsustab, kas taotlus kinnitada, ning määrab päringupiiri ja soovi korral tähtaja.</li>
+          <li><strong>Minu konto</strong>Taotleja avab kinnitatud võtme avalehel ühe korra ja salvestab selle.</li>
+          <li><strong>mcp.estleg.ee/mcp</strong>Rakendus saadab võtme HTTP-päises. Peatamine ja tühistamine jõustuvad järgmisest päringust.</li>
+        </ol>
+        <p>Avaleht ja haldus töötavad samas veebikonteineris, kummalgi on oma Google’i klient ja seanss. Veebiteenuse andmed asuvad serveris kataloogis <code>/srv/estleg/admin/</code> ning säilivad õigusandmete väljaande vahetamisel. Kontode ja võtmete andmebaasid jäävad GitHubist välja.</p>
+      </div>
+      <div class="outputs">
+        <div class="item">
+          <h3>Mis on graafis?</h3>
+          <p>Seadused, määrused, Riigikohtu lahendid, EUR-Lex, CURIA, eelnõud ja lisakihid. Laadimise sisendis oli 17 219 135 N-Quadsi kirjet. SQLite’i indeksit hoitakse graafist eraldi.</p>
+        </div>
+        <div class="item">
+          <h3>Kuidas andmed uuenevad?</h3>
+          <p>MCP ja Fuseki kasutavad sama 27. detsembri väljaannet. Uuendaja koostab eraldi prooviindeksi ja võrdlusaruande. Töötavate teenuste andmed jäävad proovikäigu ajal samaks.</p>
+        </div>
+      </div>
+      <div class="split" id="uuendaja">
+        <div>
+          <div class="kicker">Coolify · proovirežiim</div>
+          <h3>Kuidas EstLeg muudatused leiab?</h3>
+          <p><code>estleg-updater</code> töötab eraldi konteineris. Sellel pole avalikke porte. Uuendaja loeb aktiivse väljaande faile ja kirjutab üksnes proovikausta.</p>
+          <p><strong>27.12.2026 · 9 allikakogu 10-st</strong><br>Õiguskantsleri esimene leht on taas loetav. CURIA prooviindeksisse lisandus 135 kohtulahendi tunnust. EIS-i puhul säilis eelmine vaatlus. <a href="#proovitulemus">Vaata kontrolli tulemusi</a></p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Allikate kontroll kell 04.15 Eesti aja järgi</h3>
+            <p>Uuendaja kontrollib iga päev Riigi Teataja, Riigikogu ja õiguskantsleri loendeid ning otsib proovikaustast sama päeva EIS-i faili. Riigikohtu, EUR-Lexi ja CURIA kontroll toimub iga seitsme päeva järel. Tõrke korral proovib uuendaja järgmisel käigul uuesti.</p>
+          </li>
+          <li>
+            <h3>Uus prooviindeks</h3>
+            <p>Kui RT akti rühm ja redaktsioon kattuvad, kasutab koostaja uuesti kontrollitud sätteid. Uue redaktsiooni jaoks hangib ta XML-i. Igal allikal säilib oma vaatluskuupäev. Tõrke korral jääb alles viimane kontrollitud seis.</p>
+          </li>
+          <li>
+            <h3>Võrdlus ja aruanne</h3>
+            <p>Uuendaja võrdleb prooviindeksit kasutusel oleva SQLite’i indeksiga ning RT redaktsioone ka JSON-LD ja Fuseki laadimisfailidega. Jooksva katse olek on failis <code>attempt.json</code> ja viimase lõpetatud käigu aruanne failis <code>latest.json</code>.</p>
+          </li>
+        </ol>
+      </div>
+      <p class="note"><strong>Proovikaust serveris</strong> &nbsp;<code>/srv/estleg/updater/state/</code><br>Alles jäävad kaks viimast lõpetatud proovikäiku. Kummagi kaustas on <code>sources.sqlite3</code>, allikate muudatused <code>changes.json</code>, graafide erinevused <code>graph-diff.json</code> ja <code>report.json</code>. Osaline tulemus vajab ülevaatust. Uuendaja ei kirjuta TDB2 andmebaasi.</p>
+      <details class="review" id="proovitulemus">
+        <summary>Kordusproov · 27.12.2026 kell 23.09–23.10 · 9 allikat kontrollitud, EIS ootab uut sisendit</summary>
+        <ul>
+          <li><strong>Õiguskantsler.</strong> Uuendaja tutvustab end EstLegi nime ja projekti aadressiga. Ta kontrollis <a href="https://www.oiguskantsler.ee/seisukohad-ja-algatused/seisukohad">esimese lehe</a> kõiki 20 seisukohta, nende tunnuseid, kuupäevi ja linke. Selle vaatlusega ei saa kinnitada kogu arhiivi ajakohasust.</li>
+          <li><strong>CURIA.</strong> Esimesest loendist puudus 93 varasemat tunnust. Täiendav päring dokumendiliigi järgi leidis ka 135 kohtuotsuse tunnust, mida varasemas indeksis ei olnud. Kõigi 228 dokumendi <a href="https://op.europa.eu/en/web/cellar/cellar-data/metadata/metadata-notices">CELLAR-i XML-kirjetest</a> kontrolliti tunnust, liiki, seost algdokumendiga, keelt ja pealkirja. Kontrollitud koondloendis oli 44 894 tunnust. Võrdluseks leidis eraldi automaatne päring 44 791 tunnust. Päringute erinevuse põhjus jäi lahtiseks.</li>
+          <li><strong>Järgmine CURIA kontroll.</strong> Uuendaja võrdleb kahe päringu koondtulemust viimase kontrollitud loendiga. Kui puudu on kuni 250 tunnust, kontrollib ta neid ükshaaval. Kui kas või üks varasem tunnus jääb kinnituseta, säilib kogu eelmine loend. See kaitseb varasemaid kirjeid, kuid mõni uus lahend võib mõlemast päringust välja jääda.</li>
+          <li><strong>EIS.</strong> <a href="https://eelnoud.valitsus.ee/help/">Kooskõlastamise RSS-voog</a> tagastas HTTP 403. Uuendaja otsib proovikaustast faili <code>inbox/eis/AAAA-KK-PP.json</code>. See on EstLegi impordivorming, mis hõlmab avalikku konsultatsiooni, kooskõlastamist ja valitsusele esitamist. Kuni toetatud andmevoog puudub, säilivad 31 403 varasemat vaatlust koos algse kuupäevaga. Failita on aruande olek <code>partial</code>.</li>
+          <li><strong>KOV-i määrused.</strong> Sama pealkirjaga aktid võivad lehekülje piiril korduda. Korduskatsel muudab uuendaja lehesuurust ning kontrollib kogu vastust algusest peale. 11 088 eri redaktsiooni vastasid 11 086 aktirühmale.</li>
+          <li><strong>Proovi ja aktiivse väljaande erinevus.</strong> Kordusproov kasutas seitsme allika puhul sama päeva salvestatud ja kontrollsummaga kinnitatud sisendeid, sealhulgas CURIA kontrollitud koondloendit. KOV-i ja õiguskantsleri andmed küsiti uuesti. Prooviindeksis oli 173 388 kirjet ja 201 703 sättekirjet. MCP ja Fuseki jaoks jäi kasutusele senine väljaanne.</li>
+        </ul>
+      </details>
+      <details class="review" id="esimene-proov">
+        <summary>Esimene proovikäik · 27.12.2026 kell 22.44 · 7 allikat kontrollitud, 3 varasemast seisust</summary>
+        <ul>
+          <li><strong>Riigi Teataja.</strong> 1003 seadust, 3773 riigi määrust, 11 086 KOV-i määrust ning 706 otsuse ja seadluse kirjet. Uute loendite ja kasutusel oleva allikaindeksi vahel erinevusi ei leitud.</li>
+          <li><strong>Riigikogu, Riigikohus ja EUR-Lex.</strong> Vastavalt 9095, 12 358 ja 59 050 kirjet. Allikaloendid kattusid. Kohtute ja EL-i graafide täielik uuendamine on veel ees.</li>
+          <li><strong>EIS ja õiguskantsler.</strong> Serverist tehtud päringud said vastuseks HTTP 403. Prooviindeksisse jäid 31 403 varasemat EIS-i vaatlust ja 20 õiguskantsleri seisukohta.</li>
+          <li><strong>CURIA.</strong> Päring tagastas 44 666 tunnust, varem oli neid 44 759. Prooviindeksisse jäi varasem loend. Puudunud 93 tunnust salvestati esimesel käigul faili <code>curia-missing.json</code>.</li>
+          <li><strong>Tulemus.</strong> Prooviindeksis oli 173 253 kirjet ja 201 703 sättekirjet. Avaldamist ei toimunud. Eraldi SPARQL-kontrollis kattusid kõik 15 862 RT redaktsiooni ka töötava Fuseki andmetega.</li>
+        </ul>
+      </details>
+      <details class="review" id="hoidlad">
+        <summary>GitHub, andmehoidla ja kettaruumi plaan</summary>
+        <ul>
+          <li><strong>Praegu.</strong> GitHubi haru <code>main</code> sisaldab veel koodi ja varasemaid andmeid. Haru 10. oktoobri versioonis on <code>INDEX.json</code> kuupäevaga 9. oktoober. <a href="https://github.com/henrikaavik/estonian-legal-ontology/commit/08a0ada697cf0228231ca8de8a9c8c42f28b7959">27. detsembri kood</a> ja <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/f734873615390e9804ab40c73bf23f0d6c78e211/docs/UPDATER_TRIAL.md">uuendaja tööjuhend</a> on eraldi harus. Värskem korpus on tööarvutis ja serveris.</li>
+          <li><strong>Siht.</strong> GitHubisse jäävad kood, skeemid, testid ja dokumentatsioon. XML-id, JSON-LD, indeksid, N-Quadsi failid ja väljaannete manifestid lähevad versioonitud andmehoidlasse. Enne koopia eemaldamist GitHubist tuleb proovida taastamist serverivälisest varukoopiast ja viia tarbijad üle uutele andmeviidetele.</li>
+          <li><strong>Maht 27.12.2026.</strong> Serveri 197 GiB kettal oli pärast kordusproovi umbes 33 GiB vaba. Üks väljaanne koos TDB2-ga võtab umbes 10 GiB. Proovikäik eeldab käivitamisel 15 GiB vaba ruumi ja kontrollib allikate vahel 12 GiB piiri. Aktiivse, eelmise ja uue täisversiooni kõrvuti hoidmiseks tasub enne automaatset avaldamist kaaluda 50–100 GiB lisaruumi.</li>
+        </ul>
+      </details>
+      <details class="review" id="andmeuuendus">
+        <summary>Automaatse uuendamise plaan · üks väljaanne MCP ja Fuseki jaoks</summary>
+        <ul>
+          <li><strong>Allikate kontroll.</strong> Hangi EIS-i jaoks toetatud andmevoog ja kontrolli selle katvust kõigis kolmes menetlusetapis. Võrdle iga päev kell 04.15 Eesti aja järgi Riigi Teataja ja eelnõude loendeid eelmise eduka seisuga. Kontrolli kohtute ja EL-i allikaid kord nädalas. Salvesta iga allika vaatluskuupäev, kirjed ja kontrollsummad. Laadi juurde uued ja muutunud dokumendid. Uuri ootamatuid kadumisi enne avaldamist.</li>
+          <li><strong>Ühine sisend.</strong> Koosta eraldi töökeskkonnas samadest salvestatud lähteandmetest JSON-LD, SQLite’i indeks ning seitse nimega graafi. Seo need ühe väljaandetunnusega <code>release_id</code>. Väljaande manifesti lähevad ka koostaja koodiversioon, allikate katvus ja failide SHA-256 kontrollsummad. Hoia allikate viimase kontrolli aeg graafide koostamise ajast eraldi.</li>
+          <li><strong>Proovilaadimine.</strong> Laadi graafid uude kataloogi <code>/srv/estleg/tdb2/&lt;release_id&gt;/</code>. Käivita eraldatud Fuseki ja MCP. MCP loeb faile kataloogist <code>/srv/estleg/releases/&lt;release_id&gt;/</code>. Praegune paar jätkab seni päringutele vastamist.</li>
+          <li><strong>Avaldamise eeltingimused.</strong> Kontrolli allikate värskust ja katvust, koondfaili vastavust üksikfailidele, SHACL-i reegleid, kõigi seitsme graafi sisu ja RT redaktsioone. Proovi muu hulgas perekonnaseaduse § 101 kehtivat ja varasemat teksti. Mõlemad teenused peavad näitama sama väljaandetunnust.</li>
+          <li><strong>Ühine vahetus.</strong> Pärast prooviperioodi peata vahetuse ajaks mõlema teenuse uued päringud, lase pooleliolevatel lõppeda ning ava ühendused alles pärast mõlema uue teenuse kontrolli. Vea korral jäta kasutusele või taasta mõlema eelmine väljaanne ja saada teavitus.</li>
+        </ul>
+      </details>
+      <details class="review" id="redaktsioonikontroll">
+        <summary>27.12.2026 kontroll · 15 862 Riigi Teataja redaktsiooni kattusid</summary>
+        <ul>
+          <li><strong>Kolme kihi võrdlus.</strong> SQLite’i loendi 1003 seaduse, 3773 riigi määruse ja 11 086 KOV-i määruse rühma- ja redaktsioonitunnused kattusid MCP JSON-LD failide ning Fuseki vastustega. 1003 seaduse puhul kattus ka salvestatud XML-i kontrollsumma. Võrdlus ei hõlma kõigi sätete täistekste.</li>
+          <li><strong>Katvuse erinevus.</strong> Määruste graafis oli lisaks 1287 rühmatunnust, mida selle päeva loendis ei leidunud. Loendist puudumise põhjal ei saa otsustada, kas akt on kehtetu. Varasemad viited jäävad alles.</li>
+          <li><strong>Värskuse erinevus.</strong> Riigikohtu, EUR-Lexi ja CURIA allikaloendeid vaadeldi 27. detsembril, kuid nende graafide indeksid pärinesid 3. märtsist 2026. MCP tööriist <code>source_status</code> näitab neid kuupäevi eraldi.</li>
+          <li><strong>Korduskontroll.</strong> Käivita EstLegi sisevõrgus väljaande kuupäevaga <code>python -m estleg.check_rt_release --krr-dir /corpus/krr_outputs --as-of 2026-12-27</code>. Proovikeskkonnas määra <code>--fuseki-host</code> abil sama väljaande Fuseki teenus. Käsk eeldab, et kontrollmoodul on paigaldatud.</li>
+        </ul>
+      </details>
+      <details class="review" id="seadusloome">
+        <summary>Varasema paigalduse ülevaade · 27.12.2026</summary>
+        <p class="note">See kirjeldus kajastab enne EstLegi eraldi paigaldamist tehtud ülevaatust. Allpool nimetatud teenused ja veebiaadressid kuuluvad teise projekti.</p>
+      <table aria-label="Coolify teenused, andmete asukohad konteinerites ja andmevormingud">
+        <thead><tr><th scope="col">Teenus</th><th scope="col">Püsiv asukoht konteineris</th><th scope="col">Mida teenus andmetega teeb</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row">EstLeg MCP<small>estleg-mcp</small></th>
+            <td><code>/data/estonian-legal-ontology/krr_outputs/</code></td>
+            <td><code>estleg.sixtyfour.ee/mcp</code> loeb JSON-LD üksikfaile. Käivitamisel proovib MCP uuendada neid harust <code>main</code> ilma Git LFS-i koondfailideta.</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="https://seadusloome.sixtyfour.ee/">Seadusloome</a><small>seadusloome-app</small></th>
+            <td><code>/var/seadusloome/drafts</code><br><code>/var/seadusloome/exports</code></td>
+            <td><code>seadusloome.sixtyfour.ee</code> hoiab esimeses kataloogis eelnõude krüpteeritud originaale ja teises eksporditud aruandeid.</td>
+          </tr>
+          <tr>
+            <th scope="row">Apache Jena Fuseki<small>seadusloome-jena</small></th>
+            <td><code>/fuseki</code></td>
+            <td>Import asendab avaliku õigusinfoga vaikegraafi. Kasutajate eelnõude seosed jäävad eraldi nimega graafidesse.</td>
+          </tr>
+          <tr>
+            <th scope="row">PostgreSQL 18 ja pgvector<small>seadusloome-postgres</small></th>
+            <td><code>/var/lib/postgresql</code></td>
+            <td>Tabelites on kasutajad, eelnõude metaandmed ja krüpteeritud tekst, vestlused ning impordilogi. Otsingu jaoks saab talletada vektoreid.</td>
+          </tr>
+          <tr>
+            <th scope="row">Apache Tika<small>seadusloome-tika</small></th>
+            <td>Püsiketast pole</td>
+            <td>Tika eraldab dekrüpteeritud PDF- või DOCX-failist teksti. Viidete leidmiseks võib Seadusloome saata tekstilõike välisele keelemudelile.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="outputs">
+        <div class="item">
+          <h3>Mis jõuab Jenasse?</h3>
+          <p>Seadusloome <a href="https://github.com/henrikaavik/Seadusloome/blob/c1078073f407f2c3bdaa3c4897a9f0b6fcb41522/app/sync/converter.py">laadib koondfaili</a> <code>combined_ontology.jsonld</code> ja neli alamkogu (<code>eelnoud</code>, <code>riigikohus</code>, <code>curia</code>, <code>eurlex</code>). Välja jäävad sätete redaktsioonifailid, määruste alamkaustad ja ajalooline EHAK.</p>
+        </div>
+        <div class="item">
+          <h3>Kuidas graaf uueneb?</h3>
+          <p>Seadusloome teeb ajutise Git-koopia, laadib suured failid Git LFS-iga ja teisendab JSON-LD andmed RDF-iks. Rakendus logib SHACL-i leiud ja kontrollib enne vaikegraafi asendamist RDF-lausete arvu ajutises graafis.</p>
+        </div>
+        <div class="item">
+          <h3>Mida näitab versioon?</h3>
+          <p>Varasemas projektis töötasid <a href="https://github.com/henrikaavik/estonian-legal-ontology/tree/1573838339254784746bddd197dcc973aa75da98/mcp_server">MCP 16. juuni versioon</a> ja <a href="https://github.com/henrikaavik/Seadusloome/tree/c1078073f407f2c3bdaa3c4897a9f0b6fcb41522">Seadusloome 14. juuni versioon</a>. Andmed võivad olla uuemad. Viimase eduka Jena impordi aega näeb administraator <a href="https://seadusloome.sixtyfour.ee/admin/sync/history">impordiajaloos</a>.</p>
+        </div>
+      </div>
+      <details class="review">
+        <summary>Mida näitas 27. detsembri kontroll?</summary>
+        <ul>
+          <li><strong>Varasem MCP.</strong> Server vastas tervisekontrollile, kuid ei leidnud perekonnaseaduse § 101. Sama päring leidis sätte EstLegi hoidla versiooniga <code>c2d4a328a0</code>. Uuenduse järel tasub korrata <a href="#naide">§ 101 näidispäringut</a>.</li>
+          <li><strong>Seadusloome.</strong> <a href="https://github.com/henrikaavik/Seadusloome/blob/c1078073f407f2c3bdaa3c4897a9f0b6fcb41522/app/ontology/queries.py">Kategooriate päring</a> kasutab nimeruumi <code>https://data.riik.ee/ontology/estleg#</code>. Kohalikus katses praeguse perekonnaseaduse failiga leidis päring null kategooriat, nimeruumiga <code>https://w3id.org/estleg/</code> seitse. Enne uut importi tuleb kontrollida päringute ühilduvust.</li>
+          <li><strong>Andmete värskus.</strong> Impordi saab käivitada administraator või GitHubi allkirjastatud teavitus. Coolifys ei olnud impordiks ajastatud tööd. Teavituse toimimist ja viimase eduka impordi aega ei saanud kinnitada.</li>
+        </ul>
+      </details>
+      <p class="note"><strong>Taastamine.</strong> Avaliku õigusinfo saab uuesti laadida GitHubist. Coolify teeb PostgreSQL-ist iga päev koopia samasse serverisse. Kasutajate töö taastamiseks on vaja ka eelnõufailide ja Jena privaatsete graafide koopiaid ning eraldi hoitud krüpteerimisvõtmeid.</p>
+
+      </details>
+    </section>
+
+    <section id="plaan" aria-labelledby="plaan-title">
+      <div class="section-heading">
+        <div>
+          <div class="kicker">07 / Tulevikuarhitektuur</div>
+          <h2 id="plaan-title">EstLegi kasutamine MCP kaudu</h2>
+        </div>
+        <p>EstLegi andmed ja päringuteenused töötavad iseseisvalt. Kui mõni teine rakendus vajab näiteks sätte redaktsiooni, saab sellele anda eraldi juurdepääsu MCP tööriistadele.</p>
+      </div>
+      <figure class="chart">
+        <figcaption class="figure-title"><span class="kicker">Joonis 05</span>Milliseid ühendusi saab tulevikus lisada?</figcaption>
+        <div class="diagram" role="img" aria-label="EstLegi MCP võimalikud kliendid on Claude, ChatGPT, Codex ja õigusrakendused. Ka Seadusloome võiks soovi korral kasutada üksnes MCP-d. Jena Fuseki on EstLegi sisemiste päringute jaoks.">
+          <svg xmlns="http://www.w3.org/2000/svg" id="fig4wide" width="579.859375" class="wide" height="356.2687683105469" viewBox="0 0 579.859375 356.2687683105469" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:678px" aria-hidden="true"><g><marker id="fig4wide_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><marker id="fig4wide_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M178.719,129.651L183.219,129.651C187.719,129.651,196.719,129.651,205.052,129.651C213.385,129.651,221.052,129.651,224.885,129.651L228.719,129.651" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path><path d="M318.236,104.967L328.785,94.387C339.334,83.806,360.433,62.645,375.235,52.064C390.036,41.484,398.542,41.484,402.794,41.484L407.047,41.484" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path><path d="M354.531,129.651L359.031,129.651C363.531,129.651,372.531,129.651,381.357,129.651C390.182,129.651,398.833,129.651,403.159,129.651L407.484,129.651" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path><path d="M318.236,154.334L328.785,164.915C339.334,175.496,360.433,196.657,376.568,207.237C392.703,217.818,403.875,217.818,409.461,217.818L415.047,217.818" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path><path d="M129.813,314.785L142.464,314.785C155.115,314.785,180.417,314.785,197.195,314.785C213.974,314.785,222.229,314.785,226.357,314.785L230.484,314.785" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path><path d="M352.766,314.785L357.56,314.785C362.354,314.785,371.943,314.785,380.57,314.785C389.198,314.785,396.865,314.785,400.698,314.785L404.531,314.785" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4wide_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default data" transform="translate(93.359375, 129.6507797241211)"><rect class="basic label-container" rx="5" ry="5" x="-85.359375" y="-24.68359375" width="170.71875" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD ja SQLite</tspan></text></g></g></g><g class="node default core" transform="translate(293.625, 129.6507797241211)"><rect class="basic label-container" rx="5" ry="5" x="-60.90625" y="-24.68359375" width="121.8125" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLeg MCP</tspan></text></g></g></g><g class="node default source" transform="translate(490.1953125, 41.48359298706055)"><rect class="basic label-container" rx="5" ry="5" x="-79.1484375" y="-33.48359298706055" width="158.296875" height="66.9671859741211"></rect><g class="label" transform="translate(0, -17.483592987060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Claude, ChatGPT</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">ja Codex</tspan></text></g></g></g><g class="node default source" transform="translate(490.1953125, 129.6507797241211)"><rect class="basic label-container" rx="5" ry="5" x="-78.7109375" y="-24.68359375" width="157.421875" height="49.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Õigusrakendused</tspan></text></g></g></g><g class="node default source" transform="translate(490.1953125, 217.81796646118164)"><rect class="basic label-container" rx="5" ry="5" x="-71.1484375" y="-33.48359298706055" width="142.296875" height="66.9671859741211"></rect><g class="label" transform="translate(0, -17.483592987060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Seadusloome</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">ainult vajadusel</tspan></text></g></g></g><g class="node default data" transform="translate(93.359375, 314.78515243530273)"><rect class="basic label-container" rx="5" ry="5" x="-36.453125" y="-24.5" width="72.90625" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">TDB2</tspan></text></g></g></g><g class="node default core" transform="translate(293.625, 314.78515243530273)"><rect class="basic label-container" rx="5" ry="5" x="-59.140625" y="-24.5" width="118.28125" height="49"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Jena Fuseki</tspan></text></g></g></g><g class="node default result" transform="translate(490.1953125, 314.78515243530273)"><rect class="basic label-container" rx="5" ry="5" x="-81.6640625" y="-33.48359298706055" width="163.328125" height="66.9671859741211"></rect><g class="label" transform="translate(0, -17.483592987060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLegi sisemised</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">SPARQL-päringud</tspan></text></g></g></g></g></g></g></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" id="fig4narrow" width="361.5078125" class="narrow" height="211.70156860351562" viewBox="4 4 361.5078125 211.70156860351562" role="graphics-document document" aria-roledescription="flowchart-v2" style="--size:423px" aria-hidden="true"><g><marker id="fig4narrow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath"></path></marker><marker id="fig4narrow_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M123.18,47.367L123.18,50.201C123.18,53.034,123.18,58.701,123.18,63.701C123.18,68.701,123.18,73.034,123.18,75.201L123.18,77.367" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4narrow_flowchart-v2-pointEnd)"></path><path d="M89.715,120.734L84.898,123.568C80.081,126.401,70.447,132.068,65.63,137.098C60.813,142.129,60.813,146.523,60.813,148.721L60.813,150.918" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4narrow_flowchart-v2-pointEnd)"></path><path d="M156.645,120.734L161.462,123.568C166.279,126.401,175.913,132.068,180.73,137.068C185.547,142.068,185.547,146.401,185.547,148.568L185.547,150.734" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4narrow_flowchart-v2-pointEnd)"></path><path d="M307.367,47.184L307.367,50.048C307.367,52.911,307.367,58.639,307.367,63.701C307.367,68.762,307.367,73.156,307.367,75.354L307.367,77.551" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4narrow_flowchart-v2-pointEnd)"></path><path d="M307.367,120.551L307.367,123.415C307.367,126.279,307.367,132.007,307.367,137.037C307.367,142.068,307.367,146.401,307.367,148.568L307.367,150.734" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" marker-end="url(#fig4narrow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g><g class="edgeLabel"><g class="label" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g></g></g><g class="nodes"><g class="node default data" transform="translate(123.1796875, 27.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-80.359375" y="-19.68359375" width="160.71875" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">JSON-LD ja SQLite</tspan></text></g></g></g><g class="node default core" transform="translate(123.1796875, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-55.90625" y="-19.68359375" width="111.8125" height="39.3671875"></rect><g class="label" transform="translate(0, -8.68359375)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">EstLeg MCP</tspan></text></g></g></g><g class="node default source" transform="translate(60.8125, 183.21796798706055)"><rect class="basic label-container" rx="5" ry="5" x="-52.8125" y="-28.299999237060547" width="105.625" height="56.599998474121094"></rect><g class="label" transform="translate(0, -17.299999237060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Tehisaru ja</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">rakendused</tspan></text></g></g></g><g class="node default source" transform="translate(185.546875, 183.21796798706055)"><rect class="basic label-container" rx="5" ry="5" x="-59.921875" y="-28.483592987060547" width="119.84375" height="56.967185974121094"></rect><g class="label" transform="translate(0, -17.483592987060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Seadusloome</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">vajadusel</tspan></text></g></g></g><g class="node default data" transform="translate(307.3671875, 27.68359375)"><rect class="basic label-container" rx="5" ry="5" x="-31.453125" y="-19.5" width="62.90625" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">TDB2</tspan></text></g></g></g><g class="node default core" transform="translate(307.3671875, 101.05078125)"><rect class="basic label-container" rx="5" ry="5" x="-54.140625" y="-19.5" width="108.28125" height="39"></rect><g class="label" transform="translate(0, -8.5)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Jena Fuseki</tspan></text></g></g></g><g class="node default result" transform="translate(307.3671875, 183.21796798706055)"><rect class="basic label-container" rx="5" ry="5" x="-47.90625" y="-28.483592987060547" width="95.8125" height="56.967185974121094"></rect><g class="label" transform="translate(0, -17.483592987060547)"><g><text y="-10.1"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em">Sisemised</tspan><tspan class="text-outer-tspan row" x="0" y="1em" dy="1.1em">päringud</tspan></text></g></g></g></g></g></g></svg>
+        </div>
+        <p class="chart-note">Pidev nool näitab olemasolevat andmevoogu. Katkendlik nool tähistab võimalikku MCP klienti. Ühtegi neist kliendiühendustest pole selle paigaldusega loodud.</p>
+        <details>
+          <summary class="tool"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>Kood</summary>
+          <pre class="mermaid" aria-label="Joonise 5 Mermaid.js-i lähtekood">flowchart LR
+  D("JSON-LD ja SQLite") --> M("EstLeg MCP")
+  M -.-> A("Claude, ChatGPT&lt;br/>ja Codex")
+  M -.-> B("Õigusrakendused")
+  M -.-> C("Seadusloome&lt;br/>ainult vajadusel")
+  T("TDB2") --> F("Jena Fuseki")
+  F --> H("EstLegi sisemised&lt;br/>SPARQL-päringud")
+  class D,T data
+  class M,F core
+  class A,B,C source
+  class H result</pre>
+          <pre class="portrait-code" aria-label="Joonise 5 kitsa vaate Mermaid.js-i lähtekood">flowchart TB
+  D("JSON-LD ja SQLite") --> M("EstLeg MCP")
+  M -.-> A("Tehisaru ja&lt;br/>rakendused")
+  M -.-> C("Seadusloome&lt;br/>vajadusel")
+  T("TDB2") --> F("Jena Fuseki")
+  F --> H("Sisemised&lt;br/>päringud")
+  class D,T data
+  class M,F core
+  class A,C source
+  class H result</pre>
+        </details>
+        <button type="button" class="tool expand" aria-label="Suurenda joonist 5"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
+      </figure>
+      <div class="outputs">
+        <div class="item">
+          <h3>Praegune ligipääs</h3>
+          <p>MCP klient ühendub aadressil <code>https://mcp.estleg.ee/mcp</code> ja saadab päringuga oma <a href="#ligipaas">API-võtme</a>. Fuseki jääb sisevõrku.</p>
+        </div>
+        <div class="item">
+          <h3>Võimalik välisklient</h3>
+          <p>Seadusloome jääb eraldi projektiks. Vajaduse korral võib see olla üks MCP klientidest. Otseühendust EstLegi Fuseki, SQLite’i, failide ega Docker-võrguga ei ole ega kavandata.</p>
+        </div>
+      </div>
+      <p class="note"><strong>Näidispäring.</strong> MCP tööriist <code>get_provision("PKS", "101", as_of="2022-06-01")</code> tagastab 1. jaanuarist 2022 kuni 31. jaanuarini 2023 kehtinud redaktsiooni. Vastuses on ka andmekoopia tunnus.</p>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <strong>EstLeg · Eesti õigusontoloogia</strong>
+      <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/ANDMED.et.md">Andmekirjeldus</a>
+      <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/ARCHITECTURE.md">Arhitektuur</a>
+      <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/SCHEMA_REFERENCE.md">Andmemudel</a>
+      <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/RELEASE.md">Väljaande koostamine</a>
+      <a href="#algus">Üles ↑</a>
+      <small>EstLegi <a href="https://github.com/henrikaavik/estonian-legal-ontology/tree/c2d4a328a06e9067d14d6304baa3393448803a15">põhiharu seis c2d4a328a0</a> · 10. oktoober 2026 · Õigusandmete väljaanne 27. detsembril 2026 · Coolify ja ligipääs 28. detsembril 2026 · Andmeskeemid on koostatud Mermaid.js-iga.</small>
+    </div>
+  </footer>
+  <dialog aria-labelledby="modal-heading">
+    <div class="toolbar">
+      <h3 id="modal-heading">Joonis</h3>
+      <button type="button" class="tool" aria-label="Vähenda" id="minus">−</button>
+      <button type="button" class="tool" aria-label="Suurenda" id="plus">+</button>
+      <button type="button" class="tool" aria-label="Sulge" id="close" autofocus>×</button>
+    </div>
+    <div class="diagram" tabindex="0"></div>
+  </dialog>
+  <script>
+    function showReview() {
+      const review = document.getElementById(location.hash.slice(1));
+      if (review?.matches("details.review")) review.open = true;
+    }
+    showReview();
+    window.addEventListener("hashchange", showReview);
+    const links = Array.from(document.querySelectorAll("nav a"));
+    function updateNavigation() {
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const threshold = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 10;
+      const current = atEnd ? links.at(-1) : links.filter(a => document.querySelector(a.hash).getBoundingClientRect().top < threshold).pop();
+      for (const link of links) {
+        if (link === current) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+    updateNavigation();
+    window.addEventListener("scroll", updateNavigation, { passive: true });
+    window.addEventListener("resize", updateNavigation);
+
+    const dialog = document.querySelector("dialog");
+    const viewport = dialog.querySelector(".diagram");
+    let zoom;
+    function setZoom(value) {
+      zoom = Math.min(550, Math.max(50, value));
+      viewport.style.setProperty("--zoom", zoom + "%");
+      document.getElementById("minus").disabled = zoom === 50;
+      document.getElementById("plus").disabled = zoom === 550;
+    }
+    document.getElementById("minus").onclick = () => setZoom(zoom - 25);
+    document.getElementById("plus").onclick = () => setZoom(zoom + 25);
+    document.getElementById("close").onclick = () => dialog.close();
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.onclose = () => viewport.replaceChildren();
+    for (const button of document.querySelectorAll(".expand")) {
+      button.onclick = () => {
+        const figure = button.closest("figure");
+        const diagram = figure.querySelector(".diagram");
+        const original = diagram.querySelector(".wide");
+        if (!original) return;
+        const copy = original.cloneNode(true);
+        // Keep SVG arrow markers local to the enlarged copy.
+        copy.removeAttribute("id");
+        for (const marker of copy.querySelectorAll("marker")) {
+          const end = marker.id.endsWith("pointStart") ? "start" : "end";
+          marker.id = "zoom-" + end;
+          for (const path of copy.querySelectorAll("[marker-" + end + "]")) {
+            path.setAttribute("marker-" + end, "url(#" + marker.id + ")");
+          }
+        }
+        viewport.replaceChildren(copy);
+        document.getElementById("modal-heading").textContent = figure.querySelector(".figure-title").lastChild.textContent;
+        dialog.showModal();
+        setZoom(Math.max(125, Math.ceil(original.viewBox.baseVal.width / (viewport.clientWidth - 50) * 4) * 25));
+        viewport.scrollTo(0, 0);
+      };
+    }
+
+    // Shorten the longest labels in the vertical diagrams without splitting words.
+    function portrait(code) {
+      return code.replace("flowchart LR", "flowchart TB")
+        .replace("Perekonnaseadus", "PKS").replace("PKS § 101 lg 1", "Lõige 1")
+        .replace("2022. aasta redaktsioon", "2022. a tekst")
+        .replace("MCP tööriistad", "MCP").replace("Alamkogud ja lisakihid", "Lisakihid")
+        .replace("SPARQL-päringud", "SPARQL").replace("JSONL-kirjed", "JSONL");
+    }
+
+    // The .mermaid blocks are the sources. The inline SVGs are the offline and
+    // print copies. After editing a diagram, empty its .diagram div and reload.
+    // Copy the generated SVGs back into the div to refresh both offline layouts.
+    async function renderCharts() {
+      for (const narrow of [false, true]) {
+        mermaid.initialize({
+          startOnLoad: false, securityLevel: "strict", theme: "base", htmlLabels: false,
+          themeVariables: { fontFamily: "Arial, sans-serif", fontSize: "16px" },
+          flowchart: {
+            htmlLabels: false, useMaxWidth: false, curve: "basis",
+            rankSpacing: narrow ? 34 : 54, nodeSpacing: narrow ? 12 : 30,
+            padding: narrow ? 11 : 16, wrappingWidth: 220, diagramPadding: narrow ? 4 : 8
+          }
+        });
+        const layout = narrow ? "narrow" : "wide";
+        for (const [index, block] of document.querySelectorAll(".chart").entries()) {
+          const diagram = block.querySelector(".diagram");
+          const code = block.querySelector(".mermaid").textContent;
+          const source = narrow ? (block.querySelector(".portrait-code")?.textContent ?? portrait(code)) : code;
+          const { svg } = await mermaid.render("fig" + index + layout, source);
+          const template = document.createElement("template");
+          template.innerHTML = svg;
+          const graph = template.content.querySelector("svg");
+          graph.setAttribute("class", layout);
+          graph.setAttribute("style", "--size:" + Math.round(graph.viewBox.baseVal.width * 1.17) + "px");
+          graph.setAttribute("aria-hidden", "true");
+          // Use one stylesheet for all graphs and remove Mermaid editor metadata.
+          graph.querySelectorAll("style, defs, linearGradient, marker:not([id$=pointEnd],[id$=pointStart]), rect:not([width]), .edgeLabel:not(:has(text))")
+            .forEach(element => element.remove());
+          for (const el of graph.querySelectorAll("*")) {
+            for (const name of el.getAttributeNames()) {
+              if (name.startsWith("data-") || name === "style" || (name === "id" && el.localName !== "marker")) el.removeAttribute(name);
+            }
+          }
+          for (const row of graph.querySelectorAll(".text-outer-tspan")) row.textContent = row.textContent;
+          const cached = diagram.querySelector("." + layout);
+          if (cached) cached.replaceWith(graph);
+          else diagram.append(graph);
+        }
+      }
+    }
+    // Reading the saved HTML needs no network. Use ?render=1 to rebuild all
+    // diagrams with Mermaid.js, including the vertical layouts for small screens.
+    if (document.querySelector("figure .diagram:not(:has(svg))") || new URLSearchParams(location.search).has("render")) {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js";
+      script.integrity = "sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2";
+      script.crossOrigin = "anonymous";
+      script.onload = renderCharts;
+      document.head.append(script);
+    }
+  </script>
+</body>
+</html>
