@@ -137,7 +137,12 @@ def fetch_rt(source: str, day: str) -> list[dict]:
 
 
 def fetch_listings(folder: Path) -> None:
-    from estleg.generate_annotations import SEISUKOHAD_LISTING_URL, _fetch_url, parse_listing_html
+    fetch_resolutions(folder)
+    fetch_eis(folder)
+    fetch_opinions(folder)
+
+
+def fetch_resolutions(folder: Path):
     from estleg.generate_rt_act_kinds import KINDS
 
     for kind, config in KINDS.items():
@@ -146,7 +151,15 @@ def fetch_listings(folder: Path) -> None:
         )
         save_json(folder / f"res-{kind}.json", rows)
         time.sleep(0.5)
+
+
+def fetch_eis(folder: Path):
     save_json(folder / "eis.json", eis_listings.fetch_all())
+
+
+def fetch_opinions(folder: Path):
+    from estleg.generate_annotations import SEISUKOHAD_LISTING_URL, _fetch_url, parse_listing_html
+
     listing = _fetch_url(SEISUKOHAD_LISTING_URL, cache_dir=None)
     if not listing:
         raise ValueError("Missing Chancellor of Justice listing")
@@ -160,6 +173,12 @@ def fetch_listings(folder: Path) -> None:
 
 
 def index_listings(db, folder: Path, day: str) -> None:
+    index_resolutions(db, folder, day)
+    index_eis(db, folder, day)
+    index_opinions(db, folder, day)
+
+
+def index_resolutions(db, folder: Path, day: str):
     for kind in ("otsus", "seadlus"):
         rows = _read(folder / f"res-{kind}.json")
         if not rows:
@@ -182,6 +201,9 @@ def index_listings(db, folder: Path, day: str) -> None:
                 rt_url=rt.build_act_page_url(gid),
             )
     _mark(db, "resolutions", day, "metadata")
+
+
+def index_eis(db, folder: Path, day: str):
     # Repeated stages and even two observations on the same day are possible.
     items = eis_listings.verified_rows(_read(folder / "eis.json"))
     seen = Counter()
@@ -193,6 +215,9 @@ def index_listings(db, folder: Path, day: str) -> None:
         identifier = key if seen[key] == 1 else f"{key}/{seen[key]}"
         _record(db, "eis", identifier, title, code, number=code, url=eis_listings.EIS_HOME, **row)
     _mark(db, "eis", day, "public_lists")
+
+
+def index_opinions(db, folder: Path, day: str):
     for row in _read(folder / "opinions.json"):
         _record(
             db,
@@ -208,18 +233,29 @@ def index_listings(db, folder: Path, day: str) -> None:
 
 def fetch_lists(folder: Path, day: str) -> None:
     """Collect all pages before marking the inventory ready for an offline build."""
-    from estleg.generate_court_decisions import RATE_DELAY, fetch_year
-    from estleg.generate_riigikogu_proceedings import RiigikoguClient, load_draft_listing
-
     for source in RT_KINDS:
         save_json(folder / f"{source}.json", fetch_rt(source, day))
     fetch_listings(folder)
+    fetch_parliament(folder)
+    fetch_court(folder, day)
+    fetch_eurlex(folder)
+    fetch_curia(folder)
+
+
+def fetch_parliament(folder: Path):
+    from estleg.generate_riigikogu_proceedings import RiigikoguClient, load_draft_listing
+
     drafts, skipped = load_draft_listing(
         RiigikoguClient(cache_dir=folder / "parliament"), refresh=True
     )
     if skipped or not drafts:
         raise ValueError("Incomplete Riigikogu listing")
     save_json(folder / "parliament.json", drafts)
+
+
+def fetch_court(folder: Path, day: str) -> None:
+    from estleg.generate_court_decisions import RATE_DELAY, fetch_year
+
     for year in range(1993, date.fromisoformat(day).year + 1):
         # No names, summaries or full-text fields in the source lookup.
         rows = [
@@ -228,9 +264,15 @@ def fetch_lists(folder: Path, day: str) -> None:
         ]
         save_json(folder / f"rk{year}.json", rows)
         time.sleep(RATE_DELAY)
+
+
+def fetch_eurlex(folder: Path):
     for kind in _EU_TYPES:
         save_json(folder / f"{kind}-titles.json", _cellar(legislation=kind))
         time.sleep(1)
+
+
+def fetch_curia(folder: Path):
     ids = set(
         _cellar(classes=("case-law", "opinion_advocate-general", "order_cjeu", "opinion_cjeu"))
     )
@@ -373,29 +415,47 @@ def _mark(db, source, day, coverage):
     )
 
 
-def index_rt(db, source, rows, day, cache, laws, *, fetch=False, allow_gaps=False):
+def index_rt(db, source, rows, day, cache, laws, *, fetch=False, allow_gaps=False, reuse=None):
+    """Optionally reuse verified sections for the same source, TID and GID.
+
+    The callback copies matching sections into this build and returns their
+    original XML evidence. Metadata is always derived from today's listing.
+    """
     counts = Counter()
     proofs = proof.load_evidence()
     for tid, row in sorted(inventory(rows, day).items()):
         gid = str(row["globaalID"])
-        try:
-            root, info = _xml(row, source, laws, cache, fetch, proofs)
-        except (ValueError, ET.ParseError, rt.RTFormatError, RequestException, TimeoutError) as exc:
-            if not allow_gaps:
-                raise
-            print(f"{source} {gid}: {exc}")
-            root, info = None, "xml_rejected"
-        if root is None and not allow_gaps:
-            raise ValueError(f"{gid}: {info}")
-        sections = list(_paragraphs(root)) if root is not None else []
-        # Never choose arbitrarily between two identically numbered sections.
-        keys = Counter(p[0] for p in sections)
-        unique = [p for p in sections if keys[p[0]] == 1 and p[0] != "Unknown"]
-        db.executemany("INSERT INTO sections VALUES (?,?,?,?,?,?)", ((gid, *p) for p in unique))
-        state = info if root is None else ("indexed" if unique else "no_sections")
+        cached = reuse(db, source, tid, gid) if reuse else None
+        if cached is not None:
+            sha, state, count, excluded = cached
+            counts["reused"] += 1
+        else:
+            try:
+                root, info = _xml(row, source, laws, cache, fetch, proofs)
+            except (
+                ValueError,
+                ET.ParseError,
+                rt.RTFormatError,
+                RequestException,
+                TimeoutError,
+            ) as exc:
+                if not allow_gaps:
+                    raise
+                print(f"{source} {gid}: {exc}")
+                root, info = None, "xml_rejected"
+            if root is None and not allow_gaps:
+                raise ValueError(f"{gid}: {info}")
+            sections = list(_paragraphs(root)) if root is not None else []
+            # Never choose arbitrarily between two identically numbered sections.
+            keys = Counter(p[0] for p in sections)
+            unique = [p for p in sections if keys[p[0]] == 1 and p[0] != "Unknown"]
+            db.executemany("INSERT INTO sections VALUES (?,?,?,?,?,?)", ((gid, *p) for p in unique))
+            state = info if root is None else ("indexed" if unique else "no_sections")
+            sha = info if root is not None else None
+            count, excluded = len(unique), len(sections) - len(unique)
         counts[state] += 1
-        counts["sections"] += len(unique)
-        counts["ambiguous"] += len(sections) - len(unique)
+        counts["sections"] += count
+        counts["ambiguous"] += excluded
         window = row.get("kehtivus") or {}
         _record(
             db,
@@ -409,10 +469,10 @@ def index_rt(db, source, rows, day, cache, laws, *, fetch=False, allow_gaps=Fals
             valid_from=window.get("algus"),
             valid_to=window.get("lopp"),
             rt_url=rt.build_act_page_url(gid),
-            xml_sha256=info if root is not None else None,
+            xml_sha256=sha,
             text_status=state,
-            sections=len(unique),
-            excluded_sections=len(sections) - len(unique),
+            sections=count,
+            excluded_sections=excluded,
         )
     if not counts["indexed"] and not counts["no_sections"]:
         raise ValueError(f"No verified XML for {source}")
@@ -426,6 +486,13 @@ def _read(path):
 
 def index_metadata(db, folder: Path, day: str):
     index_listings(db, folder, day)
+    index_court(db, folder, day)
+    index_parliament(db, folder, day)
+    index_eurlex(db, folder, day)
+    index_curia(db, folder, day)
+
+
+def index_court(db, folder: Path, day: str):
     for year in range(1993, date.fromisoformat(day).year + 1):
         for row in _read(folder / f"rk{year}.json"):
             oid = str(row["object_id"])
@@ -442,6 +509,9 @@ def index_metadata(db, folder: Path, day: str):
                 url=rikos_url_from_object_id(oid),
             )
     _mark(db, "riigikohus", day, "metadata")
+
+
+def index_parliament(db, folder: Path, day: str):
     from estleg.generate_riigikogu_proceedings import draft_volume_url
 
     drafts = {}
@@ -467,7 +537,21 @@ def index_metadata(db, folder: Path, day: str):
             url=draft_volume_url(uid),
         )
     _mark(db, "riigikogu", day, "metadata")
-    for kind in ("regulation", "directive", "decision", "curia"):
+
+
+def index_eurlex(db, folder: Path, day: str):
+    _index_celex(db, folder, _EU_TYPES)
+    _mark(db, "eurlex", day, "titles")
+
+
+def index_curia(db, folder: Path, day: str):
+    _index_celex(db, folder, ("curia",))
+    _mark(db, "curia", day, "identifiers")
+
+
+def _index_celex(db, folder: Path, kinds):
+    # No inference about legal force from the presence/absence of a CELEX.
+    for kind in kinds:
         if kind == "curia":
             items = {celex: celex for celex in _read(folder / "curia.json")}
         else:
@@ -480,9 +564,6 @@ def index_metadata(db, folder: Path, day: str):
                 celex, safe=""
             )
             _record(db, source, celex, title, celex, url=url, category=kind)
-    # No inference about legal force from the presence/absence of a CELEX.
-    _mark(db, "eurlex", day, "titles")
-    _mark(db, "curia", day, "identifiers")
 
 
 def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, allow_gaps=False):
