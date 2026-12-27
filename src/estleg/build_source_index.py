@@ -124,15 +124,31 @@ def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) ->
     return result
 
 
+def _retry_page_size(rows: list[dict], tried: set[int]) -> int:
+    """Avoid splitting groups of equally titled acts across page boundaries."""
+    titles = [_key(row.get("pealkiri") or "") for row in rows]
+
+    def rank(size):
+        split = sum(titles[i - 1] == titles[i] for i in range(size, len(titles), size))
+        return split, -size
+
+    return min(set(range(300, 501)) - tried, key=rank)
+
+
 def fetch_rt(source: str, day: str) -> list[dict]:
     kind, kov = RT_KINDS[source]
     # The API can return the same GID twice at a page boundary. Retry
-    # with a different page size, never union two incomplete lists.
-    for size in (500, 400, 300):
+    # a whole search with fewer tied titles at the edges, never union pages
+    # from different searches. Only a complete, validated batch can pass.
+    size = 500
+    tried = set()
+    for _ in range(3):
+        tried.add(size)
         rows = list(rt.fetch_acts(kind, kov=kov, kehtiv=day, limiit=size, require_total=True))
         if len({str(r.get("globaalID")) for r in rows}) == len(rows):
             inventory(rows, day)
             return rows
+        size = _retry_page_size(rows, tried)
     raise ValueError(f"Duplicate redactions in {source} after three attempts")
 
 

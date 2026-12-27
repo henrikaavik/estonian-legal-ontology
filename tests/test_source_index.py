@@ -516,3 +516,31 @@ def test_future_heading_requires_date_and_no_body(tmp_path):
     assert missing() == []
     act["estleg:kehtiv"] = "2029-03-01"
     assert missing() == ["estleg:X_Par_1"]
+
+
+def test_rt_retries_avoid_splitting_equal_titles(monkeypatch):
+    sizes = []
+    complete = [dict(_row(n, n), pealkiri=f"Title {n}") for n in range(1, 502)]
+    duplicate = [*complete[:498], complete[498], complete[498], complete[498]]
+
+    def fetch(*args, **kwargs):
+        assert kwargs["require_total"]
+        sizes.append(kwargs["limiit"])
+        return duplicate if len(sizes) == 1 else complete
+
+    monkeypatch.setattr(rt, "fetch_acts", fetch)
+    assert builder.fetch_rt("kov", DAY) == complete
+    assert sizes == [500, 498]
+
+
+def test_rt_never_combines_incomplete_pages(monkeypatch):
+    sizes = []
+
+    def fetch(*args, **kwargs):
+        sizes.append(kwargs["limiit"])
+        return [_row(1, 1), _row(len(sizes), len(sizes)), _row(1, 1)]
+
+    monkeypatch.setattr(rt, "fetch_acts", fetch)
+    with pytest.raises(ValueError, match="Duplicate redactions"):
+        builder.fetch_rt("kov", DAY)
+    assert len(set(sizes)) == len(sizes) == 3
