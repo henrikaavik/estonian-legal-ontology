@@ -136,3 +136,32 @@ def verified_rows(payload: dict) -> list[dict]:
     ):
         raise ValueError("Incomplete EIS lists")
     return rows
+
+
+def import_snapshot(path, day: str) -> dict:
+    """Load a trusted operator's complete EIS export for one observation day.
+
+    This is an EstLeg interchange format. Never infer freshness from the
+    filename, an email, the portal front page or a partial RSS window.
+    """
+    import json
+
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 64_000_000:
+        raise ValueError("Missing or invalid EIS snapshot")
+    payload = json.loads(path.read_bytes())
+    if payload.get("as_of") != day or payload.get("source") != EIS_HOME:
+        raise ValueError("Unexpected EIS observation date or provenance")
+    rows = verified_rows(payload)
+    if any(type(n) is not int or not 1 <= n <= 100000 for n in payload["totals"].values()):
+        raise ValueError("Invalid EIS totals")
+    fields = {"code", "title", "phase", "stage", "kind", "date", "deadline"}
+    for row in rows:
+        if set(row) != fields or not all(isinstance(row[k], str) for k in fields - {"deadline"}):
+            raise ValueError("Invalid EIS fields")
+        if not all(row[k].strip() for k in ("code", "title", "stage")) or not (
+            row["deadline"] is None or isinstance(row["deadline"], str)
+        ):
+            raise ValueError("Incomplete EIS row")
+        if datetime.strptime(row["date"], "%Y-%m-%d").date().isoformat() != row["date"]:
+            raise ValueError("Invalid EIS date")
+    return {"rows": rows, "totals": payload["totals"], "as_of": day, "source": EIS_HOME}

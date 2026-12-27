@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from estleg import build_source_index as builder
 from estleg import check_rt_release as checks
+from estleg import curia_notices, eis_listings
 from estleg.estleg_common import save_json
 
 TALLINN = ZoneInfo("Europe/Tallinn")
@@ -36,7 +37,7 @@ WEEKLY = {"riigikohus", "eurlex", "curia"}
 LISTS = {
     "resolutions": (builder.fetch_resolutions, builder.index_resolutions),
     "riigikogu": (builder.fetch_parliament, builder.index_parliament),
-    "eis": (builder.fetch_eis, builder.index_eis),
+    "eis": (None, builder.index_eis),
     "oiguskantsler": (builder.fetch_opinions, builder.index_opinions),
     "riigikohus": (builder.fetch_court, builder.index_court),
     "eurlex": (builder.fetch_eurlex, builder.index_eurlex),
@@ -96,6 +97,31 @@ def carry_forward(db, source):
         raise ValueError(f"Corrupt previous {source} inventory")
 
 
+class EisExportRequired(ValueError):
+    """The portal has no usable complete machine feed for this deployment."""
+
+
+def complete_curia(db, folder):
+    """Require independent primary-source evidence before restoring gaps."""
+    previous = {
+        i for (i,) in db.execute("SELECT identifier FROM prior.records WHERE source='curia'")
+    }
+    by_class = set(builder._read(folder / "curia.json"))
+    by_type = curia_notices.discover_by_type()
+    current = by_class | by_type
+    missing = previous - current
+    save_json(folder / "curia-by-class.json", sorted(by_class))
+    save_json(folder / "curia-by-type.json", sorted(by_type))
+    verified = curia_notices.reconcile(folder, missing) if missing else {}
+    save_json(folder / "curia.json", sorted(current | (missing & verified.keys())))
+    return {
+        "class_records": len(by_class),
+        "additional_by_type": len(by_type - by_class),
+        "sparql_missing": len(missing),
+        "confirmed_by_notice": len(verified),
+    }
+
+
 def fetch_one(db, source, folder, day, cache, staged):
     if source in builder.RT_KINDS:
         path = folder / f"{source}.json"
@@ -105,13 +131,26 @@ def fetch_one(db, source, folder, day, cache, staged):
             db, source, builder._read(path), day, cache, {}, fetch=True, reuse=reuse_sections
         )
     fetch, index = LISTS[source]
-    if not staged:
+    extra = {}
+    if source == "eis":
+        # Never crawl the portal from the scheduled worker. A local
+        # operator can supply a dated full inventory via the inbox.
+        path = cache.parent.parent / "inbox" / "eis" / f"{day}.json"
+        if not path.is_file():
+            raise EisExportRequired()
+        payload = eis_listings.import_snapshot(path, day)
+        save_json(folder / "eis.json", payload)
+        extra["input_sha256"] = sha(folder / "eis.json")
+        extra["method"] = "verified_export"
+    elif not staged:
         if source == "riigikohus":
             fetch(folder, day)
         else:
             fetch(folder)
+        if source == "curia":
+            extra = complete_curia(db, folder)
     index(db, folder, day)
-    return {}
+    return extra
 
 
 def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
@@ -122,7 +161,7 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
     db.execute("SAVEPOINT one_source")
     try:
         extra = fetch_one(db, source, folder, day, cache, staged)
-        if source in WEEKLY:
+        if source in WEEKLY or source == "eis":
             # Search backends sometimes return truncated lists with HTTP 200.
             rejected = [
                 row[0]
@@ -135,7 +174,7 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
                 )
             ]
             if rejected:
-                raise ValueError("Weekly identifier loss requires review")
+                raise ValueError("Identifier loss requires review")
     except (OSError, sqlite3.OperationalError) as exc:
         # Requests exceptions may subclass OSError. Let disk errors abort the run.
         if isinstance(exc, sqlite3.OperationalError) or exc.errno is not None:
@@ -152,6 +191,8 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
     # No response bodies or server-generated URLs in public logs.
     code = getattr(getattr(failure, "response", None), "status_code", None)
     reason = f"HTTP {code}" if code else type(failure).__name__
+    if isinstance(failure, EisExportRequired):
+        reason = "awaiting_authorized_export"
     print(f"{source}: {reason}, retaining the last verified observation", flush=True)
     if rejected:
         save_json(cache.parent / f"{source}-missing.json", rejected)
@@ -339,7 +380,7 @@ def first_inputs(state, day):
     for name, digest in meta["sha256"].items():
         if Path(name).name != name or sha(folder / name) != digest:
             raise ValueError("Invalid bootstrap input")
-    return {key: folder for key in meta["sources"]}
+    return {key: folder for key in meta["sources"] if key != "eis"}
 
 
 def previous_run(state):

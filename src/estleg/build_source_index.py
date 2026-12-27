@@ -31,7 +31,7 @@ from estleg import (
     rt_source_evidence as proof,
 )
 from estleg.eurlex_common import sparql_query_with_retry
-from estleg.estleg_common import KRR_DIR, save_json
+from estleg.estleg_common import KRR_DIR, allowed_get, save_json
 from estleg.generate_court_decisions import rikos_url_from_object_id
 from estleg.generate_regulations import html_paragraph_id_suffix
 
@@ -158,16 +158,45 @@ def fetch_eis(folder: Path):
 
 
 def fetch_opinions(folder: Path):
-    from estleg.generate_annotations import SEISUKOHAD_LISTING_URL, _fetch_url, parse_listing_html
+    from bs4 import BeautifulSoup
+    from estleg.generate_annotations import SEISUKOHAD_LISTING_URL, parse_listing_html
 
-    listing = _fetch_url(SEISUKOHAD_LISTING_URL, cache_dir=None)
-    if not listing:
-        raise ValueError("Missing Chancellor of Justice listing")
+    response = allowed_get(
+        SEISUKOHAD_LISTING_URL,
+        headers={
+            "User-Agent": "EstLeg/0.3 (+https://github.com/henrikaavik/estonian-legal-ontology)"
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    if (
+        response.status_code != 200
+        or "text/html" not in response.headers.get("Content-Type", "").lower()
+    ):
+        raise ValueError("Unexpected Chancellor of Justice response")
+    listing = response.content.decode("utf-8")
+    page = " ".join(BeautifulSoup(listing, "html.parser").stripped_strings)
+    window = re.search(r"Leitud vasteid:\s*1\s*[-–]\s*([0-9]+)\s*/\s*([0-9]+)", page)
+    rows = parse_listing_html(listing)
+    if (
+        not window
+        or int(window[1]) != min(20, int(window[2]))
+        or not rows
+        or len(rows) != int(window[1])
+        or len({r.opinion_id for r in rows}) != len(rows)
+        or any(
+            not r.opinion_id
+            or not r.date_iso
+            or not r.url.startswith("https://www.oiguskantsler.ee/")
+            for r in rows
+        )
+    ):
+        raise ValueError("Invalid Chancellor of Justice first page")
     save_json(
         folder / "opinions.json",
         [
             {key: getattr(row, key) for key in ("opinion_id", "title", "url", "date_iso")}
-            for row in parse_listing_html(listing)
+            for row in rows
         ],
     )
 

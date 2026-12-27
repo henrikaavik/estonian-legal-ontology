@@ -37,7 +37,8 @@ A partial result is operationally healthy and **requires review**.
 - The report lists each source's original observation date, row count, digest,
   changes, and status. First-run `staged` batches are complete source downloads
   collected on the same day and pinned by `bootstrap/ready.json`. Later runs
-  fetch seven sources daily. Court and EU inventories refresh every seven days,
+  check six sources online plus the EIS inbox daily. The Supreme Court and EU
+  inventories refresh every seven days,
   or on the next run after a failure.
 - Unchanged RT revisions reuse indexed sections with the same source, TID,
   GID and verified XML digest. New revisions require valid XML. A failed
@@ -55,3 +56,45 @@ A partial result is operationally healthy and **requires review**.
   the graphs from the same frozen inputs, verify freshness, run corpus parity
   and SHACL checks, and test the staged MCP and Fuseki together. Do not use
   the trial database as a standalone replacement for the active database.
+
+## Handling incomplete sources
+
+**EIS.** The scheduled worker never crawls the portal. Until a supported
+feed is available, a trusted operator can supply a complete UTF-8 snapshot
+at `/state/inbox/eis/YYYY-MM-DD.json` before the scheduled run. Copy to a
+temporary name, then rename it into place on the same filesystem. Grant the
+worker read access. Retain the original source and retrieval record outside
+Git. The following schema belongs to EstLeg. It does not imply the availability
+of an EIS export service.
+
+- `source` must be `https://eelnoud.valitsus.ee/main`. The top-level `as_of`
+  and filename must equal the actual Tallinn observation date of this run.
+- `totals` contains positive integer counts for `publicConsult`, `review`
+  and `submission`. `rows` contains all three sets, including repeated stages.
+- Each row contains exactly `code`, `title`, `phase`, `stage`, `kind`,
+  `date` (YYYY-MM-DD) and `deadline`. Values are strings, with null also
+  allowed for a missing deadline. The file limit is 64 MB.
+- The worker checks these declarations, counts and previous identifiers.
+  It cannot authenticate the origin of a supplied file. Never redate an old
+  snapshot or substitute an RSS window. A missing file produces
+  `awaiting_authorized_export`. Missing or rejected input retains the
+  previous observation and marks the report partial.
+
+**Chancellor of Justice.** The [public listing](https://www.oiguskantsler.ee/seisukohad-ja-algatused/seisukohad)
+is a rolling first-page sample. The identified EstLeg client checks HTTP
+status, HTML, the displayed range, row count (up to 20), unique keys, dates
+and official links. Entries leaving this window are not confirmed deletions.
+
+**CURIA.** Each weekly run queries the Publications Office
+[knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)
+by CDM class and by explicit resource type. Each path requires a titled
+Estonian expression. The two inventories in `inputs/curia-by-class.json`
+and `inputs/curia-by-type.json` support review of the combined list.
+If older identifiers are absent from both, the worker can check up to 250
+[branch notices](https://op.europa.eu/en/web/cellar/cellar-data/metadata/metadata-notices).
+It validates the CELEX, document type, work link, language and title and
+records the XML digest in `inputs/curia-notices.json`. It waits one second
+between checks and stops on HTTP 401, 403, 429 or five failed checks.
+Any unconfirmed loss retains the previous entire inventory. Review
+`curia-missing.json` before considering a removal. The list records
+identifiers only. It cannot prove full coverage of newly issued decisions.
