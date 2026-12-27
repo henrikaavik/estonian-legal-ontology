@@ -14,6 +14,7 @@ import fcntl
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -459,6 +460,10 @@ def main():
     parser.add_argument("command", choices=("run", "serve", "health"))
     command = parser.parse_args().command
     state = Path("/state")
+    # SQLite may spill a statement journal or a sort even with a writable
+    # target DB. The container has no writable /tmp or working directory.
+    os.environ["SQLITE_TMPDIR"] = os.environ["TMPDIR"] = str(state)
+    os.umask(0o077)
     if command == "run":
         return 0 if execute(state) else 1
     if command == "health":
@@ -467,6 +472,18 @@ def main():
         limit = timedelta(hours=3 if attempt["status"] == "running" else 28)
         return int(attempt["status"] == "failed" or not timedelta(0) <= age < limit)
     print("EstLeg trial scheduler active — 04:15 Europe/Tallinn, no publication", flush=True)
+    previous = previous_run(state)
+    if previous:
+        print(
+            "Last trial",
+            previous["run_id"],
+            previous["status"],
+            "retained sources",
+            previous["fallback"],
+            "published",
+            previous["published"],
+            flush=True,
+        )
     while True:
         marker = state / "attempt.json"
         last = (

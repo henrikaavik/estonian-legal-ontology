@@ -165,3 +165,20 @@ def test_failed_build_preserves_completed_report(tmp_path, monkeypatch):
     assert not trial.execute(tmp_path)
     assert trial.previous_run(tmp_path) == prior
     assert builder._read(tmp_path / "attempt.json")["status"] == "failed"
+
+
+def test_read_only_container_uses_its_state_directory_for_sqlite(monkeypatch):
+    import os
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["trial_updater", "run"])
+    monkeypatch.setattr(os, "umask", lambda mask: None)
+    monkeypatch.setenv("TMPDIR", "/tmp")
+    monkeypatch.delenv("SQLITE_TMPDIR", raising=False)
+
+    def run(state):
+        assert str(state) == os.environ["SQLITE_TMPDIR"] == os.environ["TMPDIR"] == "/state"
+        return True
+
+    monkeypatch.setattr(trial, "execute", run)
+    assert trial.main() == 0
