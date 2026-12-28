@@ -19,6 +19,11 @@ import requests
 SPARQL_ENDPOINT = "https://publications.europa.eu/webapi/rdf/sparql"
 
 
+def graph_act_title(title: str) -> str:
+    """Render a CELLAR act title in the graph's bounded display form."""
+    return title.strip()[:500]
+
+
 def sanitize_celex(celex: str) -> str:
     """Create a safe ID from a CELEX number."""
     return re.sub(r"[^0-9A-Za-z]", "", celex)[:40] or "Unknown"

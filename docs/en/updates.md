@@ -56,6 +56,10 @@ python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$
 
 A partial graph, count mismatch or inconsistent RIK inventory leaves the previous index intact. Other sources retain their observation dates. Use the MCP tools `source_status` and `search_source_records` to check dates and `graph_id`. In EUR-Lex results, `in_force: null` means the source supplied no statement of legal force.
 
+If the RIK inventory directory contains a `date` file, its date must match `--as-of`. When RIK replaces a document with a new file ID, fetch the full text again and rebuild citations before indexing.
+
+The graph refresh stops if the existing index has a newer observation for any of the three sources. Both the graph refresh and a full index rebuild keep the previous index intact if a RIK or CELEX identifier disappears. Investigate missing identifiers even when the record count stays the same.
+
 ## Before publication
 
 Check input provenance and dates. Build JSON-LD, SQLite and N-Quads from the same input and load a separate TDB2. Check artifact parity, SHACL constraints and matching sample queries against both staged services. Replacing SQLite alone would create version skew.

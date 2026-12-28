@@ -2883,16 +2883,11 @@ _EURLEX_DIRECTIVES_REL = ("eurlex", "eurlex_directives_peep.json")
 
 def _json_bool(value: Any) -> bool | None:
     """xsd:boolean JSON-LD value -> bool, or ``None`` when absent / unparseable."""
-    if isinstance(value, bool):
-        return value
     raw = value.get("@value") if isinstance(value, dict) else value
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, str):
-        if raw.strip().lower() == "true":
-            return True
-        if raw.strip().lower() == "false":
-            return False
+        return {"true": True, "false": False, "1": True, "0": False}.get(raw.strip().casefold())
     return None
 
 

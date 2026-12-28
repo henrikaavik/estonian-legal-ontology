@@ -56,6 +56,10 @@ python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$
 
 Osalise graafi, kirjete arvu lahknevuse või sobimatu RIK-i loendi korral jääb senine indeks alles. Teiste allikate vaatluskuupäevad ei muutu. Kontrolli MCP tööriistadega `source_status` ja `search_source_records` kuupäevi ning välja `graph_id`. EUR-Lexi märge `in_force: null` tähendab, et allikas ei andnud kehtivuse kohta vastust.
 
+Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama parameetrile `--as-of`. Kui RIK asendab dokumendi uue failitunnusega, laadi täistekst uuesti ja loo viited uuesti enne indekseerimist.
+
+Graafist uuendamine peatub, kui mõne allika kuupäev on olemasolevas indeksis uuem. Nii graafist uuendamine kui ka indeksi täisehitus jätavad senise indeksi alles, kui mõni varasem RIK-i või CELEX-i tunnus puudub. Kontrolli puuduvaid tunnuseid ka siis, kui kirjete koguarv on sama.
+
 ## Enne avaldamist
 
 Kontrolli lähtefailide päritolu ja kuupäevi, loo ühest sisendist JSON-LD, SQLite ja N-Quads ning ehita eraldi TDB2. Kontrolli failide vastavust, SHACL-i piiranguid ja samu näidispäringuid mõlema teenuse proovikoopias. Üksiku SQLite’i faili vahetamine tekitaks versioonierinevuse.

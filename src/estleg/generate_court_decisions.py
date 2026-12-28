@@ -1728,6 +1728,36 @@ def build_year_doc(
     return {"@context": CONTEXT, "@graph": graph}, emitted, skipped
 
 
+def _without_replaced_documents(doc: dict, existing: dict) -> dict:
+    """An IRI can survive an object replacement, its text and citations cannot."""
+    new_oids = {
+        node["@id"]: _unwrap_literal(node["estleg:rikObjectId"])
+        for node in doc["@graph"]
+        if "estleg:rikObjectId" in node
+    }
+    previous = existing.get("@graph", [])
+    replaced = {
+        node["@id"]
+        for node in previous
+        if isinstance(node, dict)
+        and node.get("@id") in new_oids
+        and _unwrap_literal(node.get("estleg:rikObjectId")) != new_oids[node["@id"]]
+    }
+    if not replaced:
+        return existing
+
+    def keep(node):
+        if not isinstance(node, dict):
+            return True
+        if node.get("@id") in replaced:
+            return False
+        sources = _jsonld_id_values(node.get("estleg:citationSource"))
+        return replaced.isdisjoint(sources)
+
+    logger.warning("RIK replaced %d files. Rebuild text and citations for them.", len(replaced))
+    return {**existing, "@graph": [node for node in previous if keep(node)]}
+
+
 def write_year_peep(
     out_path: Path,
     doc: dict,
@@ -1735,7 +1765,11 @@ def write_year_peep(
     replace_overlays: bool = False,
     existing_doc: dict | None = None,
 ) -> dict:
-    """Persist a year peep, keeping the existing overlay unless told not to."""
+    """Keep overlays only for the same RIK document."""
+    if existing_doc is None:
+        existing_doc = load_existing_doc(out_path)
+    if existing_doc and not replace_overlays:
+        existing_doc = _without_replaced_documents(doc, existing_doc)
     merged, report = prepare_write(
         out_path,
         doc,

@@ -553,3 +553,31 @@ def test_explicit_false_is_not_unknown():
     assert mod._node_in_force(node) is False
     item["in_force"] = "unspecified"
     assert mod._node_in_force(mod.legislation_to_node(item, "Decision")) is None
+
+
+def test_duplicate_binding_can_supply_missing_force_without_changing_deadline(monkeypatch):
+    empty = _celex_binding("32026L0001", deadline="1001-01-01")
+    supplied = {**empty, "inforce": {"value": "false"}}
+    for rows in ([empty, supplied], [supplied, empty]):
+        monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: rows)
+        items, _ = mod.fetch_legislation_type("cdm:directive")
+        assert items[0]["in_force"] == "false"
+        assert not items[0]["transposition_deadline"]
+
+
+def test_conflicting_force_cannot_be_chosen_by_binding_order(monkeypatch):
+    import pytest
+
+    bindings = [
+        {**_celex_binding("32026L0001"), "inforce": {"value": value}}
+        for value in ("false", "true")
+    ]
+    monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: bindings)
+    with pytest.raises(ValueError, match="Conflicting CELLAR"):
+        mod.fetch_legislation_type("cdm:directive")
+
+
+def test_force_status_in_graph_supports_json_ld_boolean_and_lexical_forms():
+    for value, expected in ((True, True), (False, False), ("1", True), ("0", False), ("?", None)):
+        assert mod._node_in_force({"estleg:inForce": value}) is expected
+        assert mod._node_in_force({"estleg:inForce": {"@value": value}}) is expected

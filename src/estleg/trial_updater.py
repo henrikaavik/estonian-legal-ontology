@@ -28,8 +28,9 @@ from zoneinfo import ZoneInfo
 
 from estleg import build_source_index as builder
 from estleg import check_rt_release as checks
-from estleg import curia_notices, eis_listings
+from estleg import cellar_inventory, curia_notices, eis_listings
 from estleg.estleg_common import save_json
+from estleg.eurlex_common import graph_act_title
 
 TALLINN = ZoneInfo("Europe/Tallinn")
 DAILY = time(4, 15)
@@ -112,7 +113,7 @@ def complete_curia(db, folder):
     missing = previous - current
     save_json(folder / "curia-by-class.json", sorted(by_class))
     save_json(folder / "curia-by-type.json", sorted(by_type))
-    confirmed = builder.cellar_inventory.confirm_titles(missing)
+    confirmed = cellar_inventory.confirm_titles(missing)
     current.update(confirmed)
     missing = previous - current
     verified = curia_notices.reconcile(folder, missing) if missing else {}
@@ -170,16 +171,7 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
         extra = fetch_one(db, source, folder, day, cache, staged)
         if source in WEEKLY or source == "eis":
             # Search backends sometimes return truncated lists with HTTP 200.
-            rejected = [
-                row[0]
-                for row in db.execute(
-                    """
-                SELECT identifier FROM prior.records WHERE source=?
-                EXCEPT SELECT identifier FROM records WHERE source=?
-                ORDER BY identifier""",
-                    (source, source),
-                )
-            ]
+            rejected = builder.missing_identifiers(db, source)
             if rejected:
                 raise ValueError("Identifier loss requires review")
     except (OSError, sqlite3.OperationalError) as exc:
@@ -226,6 +218,15 @@ def differences(db, source):
         )
 
     old, new = rows("live"), rows("main")
+    if source == "eurlex":
+        # Only the graph representation has a length limit. A comparison
+        # between two complete title lists must still detect suffix edits.
+        coverage = db.execute(
+            "SELECT coverage FROM live.inventory WHERE source='eurlex'"
+        ).fetchone()
+        if coverage and coverage[0] == "graph_metadata":
+            old = {key: title.strip() for key, title in old.items()}
+            new = {key: graph_act_title(title).strip() for key, title in new.items()}
     return {
         "added": sorted(new.keys() - old.keys()),
         "missing": sorted(old.keys() - new.keys()),

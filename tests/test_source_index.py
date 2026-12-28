@@ -289,6 +289,11 @@ def test_complete_offline_replay_is_stable_and_fails_closed(tmp_path, monkeypatc
     previous = target.read_bytes()
     builder.build(*args)
     assert previous == target.read_bytes()
+    # Replacing a lost CELEX with a new one preserves the count but loses data.
+    put("curia", ["61993CJ0002"])
+    with pytest.raises(ValueError, match="identifier"):
+        builder.build(*args, allow_gaps=True)
+    assert previous == target.read_bytes()
     put("curia", [])
     with pytest.raises(ValueError, match="Empty CELLAR"):
         builder.build(*args, allow_gaps=True)

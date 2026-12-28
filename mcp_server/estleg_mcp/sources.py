@@ -221,9 +221,9 @@ def search(source: str, query: str, limit: int) -> dict[str, Any]:
                 return _unavailable()
             # A complete CELEX reference has priority over mentions of the
             # same act in other titles. Use the composite primary key.
-            if source in {"eurlex", "curia"} and re.fullmatch(
-                r"[36e][0-9]{4}[a-z]+[0-9]+(?:\([0-9]+\))?", key
-            ):
+            # Suffixes such as (01)_EXT and sector 8 identifiers need
+            # the same exact lookup when the alias holds an ECLI.
+            if source in {"eurlex", "curia"}:
                 exact = db.execute(
                     "SELECT identifier, label, details FROM records WHERE source=? AND identifier=?",
                     (source, key.upper()),

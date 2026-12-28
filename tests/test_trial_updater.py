@@ -188,3 +188,20 @@ def test_read_only_container_uses_its_state_directory_for_sqlite(monkeypatch):
 
     monkeypatch.setattr(trial, "execute", run)
     assert trial.main() == 0
+
+
+def test_eurlex_graph_title_limit_does_not_create_spurious_changes(tmp_path):
+    before = tmp_path / "graph.db"
+    label = "A" * 500
+    with closing(sqlite3.connect(before)) as live, live:
+        live.executescript(builder.SCHEMA)
+        for key in ("no_change", "edit", "short"):
+            builder._record(live, "eurlex", key, "Short" if key == "short" else label, key)
+        builder._mark(live, "eurlex", "2026-12-28", "graph_metadata")
+    with closing(sqlite3.connect(":memory:", uri=True)) as db:
+        db.executescript(builder.SCHEMA)
+        trial.attach(db, "live", before)
+        builder._record(db, "eurlex", "no_change", "\t\n" + label + " more", "x")
+        builder._record(db, "eurlex", "edit", "B" + label, "y")
+        builder._record(db, "eurlex", "short", "Short with addition", "z")
+        assert trial.differences(db, "eurlex")["changed"] == ["edit", "short"]

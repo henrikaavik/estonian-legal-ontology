@@ -1337,3 +1337,32 @@ def test_replacement_object_keeps_only_an_unambiguous_short_iri():
     reserved.seed_from_graph([node])
     reserved.plan([replacement])
     assert reserved.mint(case, "8") == short + "_8"
+
+
+def test_replaced_file_cannot_inherit_text_or_citations_from_old_oid(tmp_path):
+    old = dict(case_nr="1-26-123/1", date="01.02.2026", decision_type="Kohtuotsus", object_id="7")
+    other = {**old, "case_nr": "1-26-456/1", "object_id": "9"}
+    previous, _, _ = gcd.build_year_doc(2026, [old, other], gcd.RkIriScheme())
+    for n in previous["@graph"][1:]:
+        n.update({
+            "estleg:legalText": "old text",
+            "estleg:judge": "Previous bench",
+            "estleg:interpretsLaw": {"@id": "estleg:Example_Par_1"},
+        })
+        previous["@graph"].append({
+            "@id": "estleg:Citation_" + n["estleg:rikObjectId"],
+            "@type": ["estleg:Citation"],
+            "estleg:citationSource": {"@id": n["@id"]},
+            "estleg:citationText": "old quote",
+        })
+    scheme = gcd.RkIriScheme()
+    scheme.seed_from_graph(previous["@graph"])
+    current, _, _ = gcd.build_year_doc(2026, [{**old, "object_id": "8"}, other], scheme)
+    result = gcd.write_year_peep(tmp_path / "year.json", current, existing_doc=previous)
+    by_id = {n["@id"]: n for n in result["@graph"]}
+    changed = by_id[gcd.rk_short_iri(old["case_nr"])]
+    assert changed["estleg:rikObjectId"] == "8"
+    assert not {"estleg:legalText", "estleg:judge", "estleg:interpretsLaw"} & changed.keys()
+    assert "estleg:Citation_7" not in by_id
+    assert "estleg:Citation_9" in by_id
+    assert by_id[gcd.rk_short_iri(other["case_nr"])]["estleg:legalText"] == "old text"

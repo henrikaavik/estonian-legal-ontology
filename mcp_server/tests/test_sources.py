@@ -243,3 +243,16 @@ def test_graph_metadata_reaches_mcp_without_copying_full_text(database, source, 
     reply = server.search_source_records(source, identifier)
     assert reply["inventory"]["as_of"] == "2026-12-28"
     assert reply["results"] == [{"identifier": identifier, "label": "Sample", **fields}]
+
+
+@pytest.mark.parametrize("celex", ["62026TJ0001(01)_EXT", "82026EE0001(01)"])
+def test_curia_exact_celex_works_even_with_ecli_alias(database, celex):
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("INSERT INTO inventory VALUES('curia','2026-12-28','graph_metadata',1,'digest')")
+        db.execute(
+            "INSERT INTO records VALUES('curia', ?, 'Sample', 'ecli:eu:t:2026:1', 'sample', '{}')",
+            (celex,),
+        )
+    for key in (celex, celex.lower(), "ECLI:EU:T:2026:1"):
+        rows = server.search_source_records("curia", key)["results"]
+        assert [row["identifier"] for row in rows] == [celex]

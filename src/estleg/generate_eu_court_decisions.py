@@ -190,6 +190,14 @@ AUTHOR_CODES = {
 }
 
 
+# Some EFTA administrative notices use calendar dates in the J field
+# (e.g. E2005J1013(01), composition of the court). Their digits are not
+# evidence of a case number or a judgment.
+_EFTA_CALENDAR_NOTICE = re.compile(
+    r"E[0-9]{4}J(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])\([0-9]+\)"
+)
+
+
 def classify_from_celex(celex: str) -> tuple[str, str, str, str]:
     """
     Classify decision type and court from CELEX number.
@@ -213,6 +221,8 @@ def classify_from_celex(celex: str) -> tuple[str, str, str, str]:
 
         if sector == "E":
             court_id = "EFTACourt"
+            if _EFTA_CALENDAR_NOTICE.fullmatch(celex):
+                return "Other", "Muu", court_id, "other"
             # Prefer the single-letter EFTA map, then the shared two-letter
             # map (so ``E2024CB0001`` → ``CB`` → Order still resolves).
             type_info = CELEX_EFTA_TYPE_MAP.get(code) or CELEX_TYPE_MAP.get(
@@ -294,7 +304,7 @@ def cellar_ecli_iri(ecli: str) -> str:
 
 
 def derive_case_number_from_celex(celex: str) -> str | None:
-    """Derive a ``C-n/yy`` / ``T-n/yy`` / ``F-n/yy`` case number from CELEX.
+    """Derive a C, T, F or E case number from an unambiguous CELEX identifier.
 
     Accepts the case-law shape ``6YYYYXXNNNN`` and the EFTA twin ``EYYYYXXNNNN``.
     ``XX`` is mapped through :data:`CELEX_CASE_LETTER`; ``NNNN`` is the integer
@@ -306,6 +316,8 @@ def derive_case_number_from_celex(celex: str) -> str | None:
         return None
     efta = re.fullmatch(r"E(\d{4})[JOP](\d{4})(?:\(\d+\))?", celex)
     if efta:
+        if _EFTA_CALENDAR_NOTICE.fullmatch(celex) or not int(efta[2]):
+            return None
         return f"E-{int(efta[2])}/{efta[1][2:]}"
     match = re.match(r"[6E](\d{4})([A-Z]{2})(\d{4})", celex)
     if not match:
@@ -856,12 +868,8 @@ def decision_to_node(item: dict) -> dict:
     node["owl:sameAs"] = same_as
 
     # Case number(s). Joined cases (#606) may carry several, so emit them all;
-    # a single case stays a one-element list (JSON-LD-equivalent to the prior
-    # scalar). NOTE (deferred): the SHACL ``EUCourtDecisionShape`` still pins
-    # ``estleg:euCaseNumber`` to ``sh:maxCount 1``; a multi-valued list needs a
-    # follow-up maxCount relaxation before the corpus is regenerated (no regen
-    # happens here, so nothing breaks today). When the title has no C/T/F/P/E
-    # token, derive one from the CELEX so court opinions are not left blank.
+    # a single case stays a one-element list. Fall back to the CELEX
+    # only if its number identifies a case.
     if case_numbers:
         node["estleg:euCaseNumber"] = case_numbers
     else:

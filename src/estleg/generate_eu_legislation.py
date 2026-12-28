@@ -40,6 +40,7 @@ from estleg.estleg_common import (
 )
 from estleg.eurlex_common import (
     SPARQL_ENDPOINT,
+    graph_act_title,
     sanitize_celex,
     sparql_query,
 )
@@ -321,6 +322,10 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
             if not celex:
                 continue
 
+            deadline = b.get("deadline", {}).get("value", "")
+            if not _is_valid_iso_date(deadline):
+                deadline = ""
+            force = b.get("inforce", {}).get("value", "")
             # Deduplicate: a work can have multiple authors → multiple rows.
             # ``by_celex`` maps CELEX -> its item dict so both merges below are
             # O(1) lookups (the prior list scan was O(n^2) over the growing
@@ -337,11 +342,18 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
                 # A directive may carry several ``directive_date_transposition``
                 # values (corrigenda). Keep the earliest so the node has a
                 # single deterministic deadline.
-                deadline = b.get("deadline", {}).get("value", "")
-                if _is_valid_iso_date(deadline):
-                    cur = item.get("transposition_deadline", "")
-                    if not _is_valid_iso_date(cur) or deadline < cur:
-                        item["transposition_deadline"] = deadline
+                current_deadline = item["transposition_deadline"]
+                if deadline and (not current_deadline or deadline < current_deadline):
+                    item["transposition_deadline"] = deadline
+                # A missing statement on the first row cannot overrule
+                # explicit evidence from another author or expression.
+                previous = _force_status(item["in_force"])
+                status = _force_status(force)
+                if status is not None:
+                    if previous is not None and previous != status:
+                        raise ValueError(f"Conflicting CELLAR legal force for {celex}")
+                    if previous is None:
+                        item["in_force"] = force
                 title_en = b.get("title_en", {}).get("value", "")
                 if title_en and not item.get("title_en"):
                     item["title_en"] = title_en
@@ -359,10 +371,10 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
                 "title": b.get("title", {}).get("value", ""),
                 "title_en": b.get("title_en", {}).get("value", ""),
                 "date": b.get("date", {}).get("value", ""),
-                "in_force": b.get("inforce", {}).get("value", ""),
+                "in_force": force,
                 "eli": b.get("eli", {}).get("value", ""),
                 "authors": [author_code] if author_code else [],
-                "transposition_deadline": b.get("deadline", {}).get("value", ""),
+                "transposition_deadline": deadline,
             }
 
         if len(bindings) < PAGE_SIZE:
@@ -540,6 +552,15 @@ def generate_schema_nodes() -> list[dict]:
     return nodes
 
 
+def _force_status(value: object) -> bool | None:
+    token = str(value).strip().casefold()
+    if token in {"0", "false", "no", "n"}:
+        return False
+    if token in {"1", "true", "yes", "y"}:
+        return True
+    return None
+
+
 def is_in_force_value(value: object) -> bool:
     """Best-effort coercion of EUR-Lex ``in_force`` payloads to a Python bool.
 
@@ -552,11 +573,7 @@ def is_in_force_value(value: object) -> bool:
     ``False`` only because ``"none" not in {"1", "true"}``. Make the
     semantics explicit so callers can rely on them.
     """
-    if value is None:
-        return False
-    if isinstance(value, bool):
-        return value
-    return str(value).strip().casefold() in {"1", "true", "yes", "y"}
+    return _force_status(value) is True
 
 
 def _is_valid_iso_date(value: object) -> bool:
@@ -628,8 +645,8 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
         return None
 
     safe_celex = sanitize_celex(item["celex"])
-    title_et = item["title"][:500]
-    title_en = (item.get("title_en") or "")[:500]
+    title_et = graph_act_title(item["title"])
+    title_en = graph_act_title(item.get("title_en") or "")
     # #697: every published EUR-Lex node carries its Estonian-only title as
     # a plain string, so that stays the form. Language tags are emitted when
     # an English title is present to tell the two apart (#510).
@@ -716,10 +733,9 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
             )
 
     # In-force status
-    if str(item.get("in_force")).strip().casefold() in {
-        "0", "1", "true", "false", "yes", "no", "y", "n"
-    }:
-        in_force_bool = "true" if is_in_force_value(item["in_force"]) else "false"
+    force = _force_status(item.get("in_force"))
+    if force is not None:
+        in_force_bool = "true" if force else "false"
         node["estleg:inForce"] = {"@value": in_force_bool, "@type": "xsd:boolean"}
 
     if item.get("estonia_relevant"):
@@ -837,11 +853,12 @@ def _node_doc_type_id(node: dict) -> str | None:
 def _node_in_force(node: dict) -> bool | None:
     """Preserve the distinction between an explicit false and no CELLAR statement."""
     ref = node.get("estleg:inForce")
-    if not isinstance(ref, dict):
-        return None
-    return {"true": True, "false": False, "1": True, "0": False}.get(
-        str(ref.get("@value")).strip().casefold()
-    )
+    raw = ref.get("@value") if isinstance(ref, dict) else ref
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        return {"true": True, "false": False, "1": True, "0": False}.get(raw.strip().casefold())
+    return None
 
 
 def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]]:

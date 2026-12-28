@@ -25,12 +25,12 @@ from xml.etree import ElementTree as ET
 from requests import RequestException
 
 from estleg import (
+    cellar_inventory,
     eis_listings,
     law_structure,
     riigiteataja_common as rt,
     rt_source_evidence as proof,
 )
-from estleg import cellar_inventory
 from estleg.eurlex_common import sparql_query_with_retry
 from estleg.estleg_common import KRR_DIR, allowed_get, save_json
 from estleg.generate_court_decisions import rikos_url_from_object_id
@@ -637,6 +637,28 @@ def _index_celex(db, folder: Path, kinds):
             _record(db, source, celex, title, celex, url=url, category=kind)
 
 
+def missing_identifiers(db, source: str) -> list[str]:
+    return [
+        row[0]
+        for row in db.execute(
+            """
+            SELECT identifier FROM prior.records WHERE source=?
+            EXCEPT SELECT identifier FROM main.records WHERE source=?
+            ORDER BY identifier""",
+            (source, source),
+        )
+    ]
+
+
+def require_court_eu_identifiers(db, target: Path) -> None:
+    """Reject silent losses during a full rebuild or a graph-only refresh."""
+    uri = target.resolve().as_uri() + "?mode=ro"
+    db.execute("ATTACH DATABASE ? AS prior", (uri,))
+    for source in ("riigikohus", "eurlex", "curia"):
+        if missing_identifiers(db, source):
+            raise ValueError(f"Unconfirmed {source} identifier loss")
+
+
 def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, allow_gaps=False):
     if (folder / "date").read_text().strip() != day:
         raise ValueError("The inventory date differs from the requested snapshot")
@@ -644,7 +666,7 @@ def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, all
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         pending = Path(tmp) / "pending.db"
-        with closing(sqlite3.connect(pending)) as db:
+        with closing(sqlite3.connect(pending, uri=True)) as db:
             db.executescript(SCHEMA)
             with db:
                 for source in RT_KINDS:
@@ -660,6 +682,8 @@ def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, all
                     )
                     print(source, stats, flush=True)
                 index_metadata(db, folder, day)
+                if target.is_file():
+                    require_court_eu_identifiers(db, target)
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("SQLite integrity check failed")
         pending.replace(target)

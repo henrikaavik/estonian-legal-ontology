@@ -17,6 +17,7 @@ import tempfile
 from estleg import build_source_index as index
 from estleg import generate_court_decisions as rk
 from estleg.estleg_common import KRR_DIR
+from estleg.eurlex_common import sanitize_celex
 from estleg.generate_eu_legislation import _node_in_force
 
 
@@ -33,26 +34,45 @@ def _refs(node, name):
 def _nodes(root, source, day):
     folder = root / source
     info = json.loads((folder / f"{source.upper()}_INDEX.json").read_bytes())
-    if info["generated"] != day or info.get("partial"):
+    partial_type = any(
+        entry.get("partial")
+        for entry in info.get("by_type", {}).values()
+        if isinstance(entry, dict)
+    )
+    if info["generated"] != day or info.get("partial") or info.get("partial_years") or partial_type:
         raise ValueError(f"{source} graph is partial or dated differently")
-    count = 0
+    seen = set()
     kind = {"eurlex": "EULegislation", "curia": "EUCourtDecision", "riigikohus": "CourtDecision"}
     for path in sorted(folder.glob("*_peep.json")):
         for node in json.loads(path.read_bytes())["@graph"]:
-            if "estleg:" + kind[source] in node.get("@type", []):
-                count += 1
-                yield node
-    if not count or count != info.get("total_acts", info.get("total_decisions")):
+            types = node.get("@type", [])
+            if "estleg:" + kind[source] not in ([types] if isinstance(types, str) else types):
+                continue
+            graph_id = node.get("@id")
+            if not graph_id or graph_id in seen:
+                raise ValueError(f"Missing or duplicate {source} graph identity")
+            seen.add(graph_id)
+            yield node
+    total_key = "total_acts" if source == "eurlex" else "total_decisions"
+    if not seen or len(seen) != info[total_key]:
         raise ValueError(f"Incorrect {source} graph count")
 
 
 def _add_eu(db, source, node):
     celex = _value(node, "celexNumber")
+    prefix = "estleg:EUCJ_" if source == "curia" else "estleg:EU_"
+    if not celex or node["@id"] != prefix + sanitize_celex(celex):
+        raise ValueError(f"{source} graph identity does not match CELEX")
     label = node["dcterms:title"]
     if isinstance(label, list):
-        label = next(t["@value"] for t in label if t.get("@language") == "et")
+        label = next(
+            (t.get("@value") for t in label if isinstance(t, dict) and t.get("@language") == "et"),
+            None,
+        )
     elif isinstance(label, dict):
-        label = label["@value"]
+        label = label.get("@value") if label.get("@language", "et") == "et" else None
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError(f"Missing Estonian title for {celex}")
     details = dict(
         graph_id=node["@id"], date=_value(node, "documentDate"), url=_value(node, "eurLexLink")
     )
@@ -85,6 +105,12 @@ def _add_rk(db, nodes, folder, day):
         key = rk.court_decision_content_key_from_node(node)
         if key is None or key in by_key:
             raise ValueError("Missing or repeated Riigikohus document key")
+        oid = _value(node, "rikObjectId")
+        if not oid or node["@id"] not in (
+            rk.rk_short_iri(key[0]),
+            rk.rk_collision_iri(key[0], oid),
+        ):
+            raise ValueError("Riigikohus graph identity does not match the document")
         by_key[key] = node
     matched = set()
     for year in range(1993, date.fromisoformat(day).year + 1):
@@ -99,6 +125,8 @@ def _add_rk(db, nodes, folder, day):
                 issued.isoformat(),
                 f"estleg:DecisionType_{kind[0]}" if kind else "",
             )
+            if key not in by_key:
+                raise ValueError(f"Unmatched RIK source row in {year}")
             node = by_key[key]
             if _value(node, "rikObjectId") == oid:
                 matched.add(key)
@@ -122,16 +150,27 @@ def _add_rk(db, nodes, folder, day):
 
 
 def refresh(root: Path, folder: Path, day: str) -> None:
+    snapshot_date = date.fromisoformat(day)
+    if snapshot_date.isoformat() != day:
+        raise ValueError("Expected an ISO date (YYYY-MM-DD)")
+    marker = folder / "date"
+    if marker.is_file() and marker.read_text().strip() != day:
+        raise ValueError("RIK inventory date differs from the graph date")
     target = root / ".cache" / "sources.sqlite3"
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         pending = Path(tmp) / "pending.db"
-        with closing(sqlite3.connect(pending)) as db:
+        with closing(sqlite3.connect(pending, uri=True)) as db:
             with closing(sqlite3.connect(target.resolve().as_uri() + "?mode=ro", uri=True)) as src:
                 src.backup(db)
             if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                 raise ValueError("Unsupported source index")
             with db:
                 for source in ("riigikohus", "curia", "eurlex"):
+                    old = db.execute(
+                        "SELECT as_of FROM inventory WHERE source=?", (source,)
+                    ).fetchone()
+                    if old and date.fromisoformat(old[0]) > snapshot_date:
+                        raise ValueError(f"Existing {source} inventory is newer than {day}")
                     db.execute("DELETE FROM records WHERE source=?", (source,))
                     db.execute("DELETE FROM inventory WHERE source=?", (source,))
                     nodes = _nodes(root, source, day)
@@ -141,6 +180,7 @@ def refresh(root: Path, folder: Path, day: str) -> None:
                         for node in nodes:
                             _add_eu(db, source, node)
                     index._mark(db, source, day, "graph_metadata")
+                index.require_court_eu_identifiers(db, target)
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("SQLite integrity check failed")
         pending.replace(target)

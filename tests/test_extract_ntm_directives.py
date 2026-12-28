@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -264,7 +265,8 @@ def test_stale_cached_redaction_never_overwrites_the_current_one(tmp_path):
             assert root[ntm.PROPERTY] == expected, (order, name)
 
 
-def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
+@pytest.mark.parametrize("group", ["", "5"])
+def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path, group):
     """Some RT XML carries a UUID globaalID while the root has the numeric
     API id; the fetch_content_hashes.json attestation bridges the two."""
     krr = tmp_path / "krr"
@@ -273,8 +275,6 @@ def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
     _write(krr / "INDEX.json", {"laws": [{"name": "leping", "files": ["leping_peep.json"]}]})
     _write(krr / "eurlex" / "eurlex_directives_peep.json", {"@graph": [
         {"@id": "estleg:EU_32001L0029", "estleg:celexNumber": "32001L0029"}]})
-    _write(krr / "fetch_content_hashes.json", {"leping": {
-        "globalId": "204112010005", "cacheFile": "data/riigiteataja/leping__tid5.xml"}})
     rt = tmp_path / "rt"
     rt.mkdir()
     (rt / "leping__tid5.xml").write_text(
@@ -284,10 +284,27 @@ def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
         "</normtehnmarkusTekst></normtehnmarkus></akt>",
         encoding="utf-8",
     )
+    cache = rt / "leping__tid5.xml"
+    if group:
+        cache.write_text(cache.read_text().replace(
+            "</metaandmed>", f"<terviktekstiGrupiID>{group}</terviktekstiGrupiID></metaandmed>"
+        ))
+    _write(krr / "fetch_content_hashes.json", {"leping": {
+        "globalId": "204112010005", "terviktekstId": "5",
+        "cacheFile": "data/riigiteataja/leping__tid5.xml",
+        "sha256": hashlib.sha256(cache.read_bytes()).hexdigest(),
+    }})
     stats = ntm.apply_ntm([rt], krr_dir=krr)
     assert stats["xml_other_redaction"] == []
     root = json.loads((krr / "leping_peep.json").read_text(encoding="utf-8"))["@graph"][0]
     assert root[ntm.PROPERTY] == [{"@id": "estleg:EU_32001L0029"}]
+
+    # A different revision stored under the attested name must not clear the link.
+    before = (krr / "leping_peep.json").read_bytes()
+    cache.write_text(cache.read_text().replace("2001/29/EÜ", "2005/10/EÜ"))
+    stats = ntm.apply_ntm([rt], krr_dir=krr)
+    assert (krr / "leping_peep.json").read_bytes() == before
+    assert stats["xml_rejected"] == [cache.name]
 
 
 def test_old_cached_redaction_cannot_replace_current_assertions(tmp_path):
@@ -303,8 +320,6 @@ def test_old_cached_redaction_cannot_replace_current_assertions(tmp_path):
 
 
 def test_ntm_oversized_attachment_requires_reviewed_xml(tmp_path, monkeypatch):
-    import hashlib
-
     proof = ntm.rt_source_evidence
     monkeypatch.setattr(proof, "_XML_MAX_BYTES", 512)
     path = tmp_path / "reg_123.xml"

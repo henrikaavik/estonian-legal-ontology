@@ -96,7 +96,9 @@ checks up to 2,000 gaps in batches of 80, retrying only unresolved IDs.
 For EUR-Lex the extra titles, including corrections, go into
 `inputs/supplement-titles.json`. A remaining gap triggers the fallback
 to the previous observation. A missing legal force statement stays
-unknown in the graph and MCP index.
+unknown in the graph and MCP index. When the baseline comes from the
+graph, the EUR-Lex title comparison uses the graph’s 500-character limit.
+Comparisons between two full title lists include the entire title.
 
 **CURIA.** Each weekly run queries the Publications Office
 [knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)

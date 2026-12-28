@@ -188,3 +188,12 @@ def test_court_opinions_corpus_has_cellar_sameas_and_case_numbers() -> None:
     )
     assert "C-1/91" in _case_numbers(sample.get("estleg:euCaseNumber"))
     assert "estleg:curiaLink" not in json.dumps(graph)
+
+
+def test_efta_calendar_notices_do_not_generate_fictitious_case_numbers():
+    assert mod.derive_case_number_from_celex("E2005J1013(01)") is None
+    assert mod.derive_case_number_from_celex("E2006J0427(01)") is None
+    assert mod.derive_case_number_from_celex("E2010J0014(01)") == "E-14/10"
+    node = mod.decision_to_node({"celex": "E2005J1013(01)", "title": "EFTA kohtu koosseis"})
+    assert "estleg:euCaseNumber" not in node
+    assert node["estleg:euCourtDecisionType"] == {"@id": "estleg:EUDecType_Other"}
