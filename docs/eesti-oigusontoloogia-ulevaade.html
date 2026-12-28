@@ -481,14 +481,15 @@
 <main>
   <header>
     <h1>Eesti õigusontoloogia ülevaade</h1>
+    <p><a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/README.md">Käsiraamat</a> · <a lang="en" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/ANDMED.en.md">English overview</a></p>
     <p class="lead">
-      See dokument selgitab, mis on selles repos olev Eesti õigusontoloogia, millistest avalikest andmeallikatest see koosneb,
+      See dokument selgitab, mis on Eesti õigusontoloogia, millistest avalikest andmeallikatest see koosneb,
       kuidas andmeid uuendada, kuidas ontoloogia sisemine struktuur töötab ning milliseid praktilisi kasutusjuhte see avab
       ministeeriumidele. Lühike õiguslik andmekirjeldus (katvus, allikad, värskus, isikuandmed, õigused, viitamine ja kontakt)
       on dokumendis <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/ANDMED.et.md">ANDMED.et.md</a>.
     </p>
     <div class="meta">
-      <span class="pill">Seis: 8. oktoober 2026</span>
+      <span class="pill">Dokument kontrollitud 28.12.2026</span>
       <span class="pill">Versioon: 1.0.0</span>
       <span class="pill">Teksti seisukuupäev: aktipõhine</span>
       <span class="pill">Formaat: JSON-LD / RDF</span>
@@ -505,15 +506,15 @@
       <div class="stat"><b>28 572</b><span>valideeritavat faili 28 624-st</span></div>
     </div>
     <p class="small">
-      Arvud on mõõdetud 8. oktoobril 2026 hoidla indeksitest (<code>krr_outputs/INDEX.json</code> ja alamkorpuste
+      Arvud on kontrollitud 28.12.2026 GitHubi põhiharu indeksitest (<code>krr_outputs/INDEX.json</code> ja alamkorpuste
       <code>*_INDEX.json</code>). Kuupäevad on korpuste koostamise templid, mitte õigusteksti kehtivuskuupäevad.
     </p>
     <p class="note warning">
-      Korpus ei läbi veel värskuse väravat. JSON-i ja korpuse tervikluse kontrollis on 0 viga ja 2 hoiatust;
+      Põhiharu andmed ei läbi värskuskontrolli. JSON-i ja korpuse tervikluse aruandes on 0 viga ja 1 hoiatus.
       SHACL ja tarbija sünkroonimine on eraldi kontrollid. Täpsed tulemused on
       <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/VALIDATION_REPORT.md">valideerimisraportis</a>.
       Viimane väljalase on 19. augusti <code>v1.0.0</code>; hilisemate parandustega uut väljalaset veel ei ole.
-      8. oktoobri seisuga ei täida ükski korpus oma värskuse eesmärki: seaduste tekst on 137 ja määrused 160 päeva vanad.
+      28.12.2026 kontrollis ületasid kõik jälgitavad rühmad lubatud vanuse. Töötava teenuse allikate seisu näitab <code>source_status()</code>.
       Andmestik ei ole ametlik õigusallikas; kehtiv tekst on Riigi Teatajas ja EUR-Lexis.
     </p>
   </header>
@@ -532,7 +533,7 @@
       või millised KOV määrused on sama sisulise teemaga seotud.
     </p>
     <div class="note">
-      Repo ei ole ainult ontoloogiafailide kogum. See sisaldab ka generaator- ja rikastusskripte, SHACL-kujusid,
+      Hoidla sisaldab lisaks ontoloogiafailidele generaator- ja rikastusskripte, SHACL-kujusid,
       valideerimist, indeksifaile ning dokumentatsiooni. Täielik allikatest taastootmine ja kõigi väljundite
       ühtne väljalase vajavad veel tööd (#697, #704, #705); skriptide olemasolu üksi ei tõenda taastoodetavust.
     </div>
@@ -599,8 +600,8 @@
         <tr>
           <td>EIS ehk eelnõude infosüsteem</td>
           <td>Eelnõud faaside kaupa: avalik konsultatsioon, kooskõlastamine, Vabariigi Valitsusele esitamine.</td>
-          <td><code>publicConsult.rss</code>, <code>review.rss</code>, <code>submission.rss</code> aadressil <code>https://eelnoud.valitsus.ee</code></td>
-          <td><code>python3 scripts/generate_draft_legislation.py</code></td>
+          <td>Prooviuuendaja vajab kõigi kolme etapi lubatud täisväljavõtet. RSS-i automaatne lugemine on piiratud.</td>
+          <td>Kohalike kirjete menetluskäigu taastamine <code>python3 scripts/generate_draft_legislation.py --lifecycle-from-peeps</code>. See ei laadi uusi andmeid.</td>
         </tr>
         <tr>
           <td>RIK / Riigikohus</td>
@@ -653,14 +654,14 @@
       aadressilt <code>/public-api/api/v1/akt/{id}/xml</code> (töö #691); HTML-vastus katkestab töö
       selge veaga. Allolev järjekord kirjeldab operaatori töövoogu. Täpsed käsud ja lipud on
       <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/OPERATOR_RUNBOOK.md">käitaja juhendis</a> (inglise keeles); Python 3.11+ keskkonna seadistus on
-      <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/README.md#setup">paigaldusjuhendis</a>.
+      <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/et/local.md#eeldused">paigaldusjuhendis</a>.
     </p>
     <h3>Täisuuenduse töövoog</h3>
     <div class="flow">
-      <div class="step"><strong>1. Snapshot</strong><span>Vali õigusandmete kuupäev, nt <code>2026-05-01</code>, et väljund oleks korratav.</span></div>
-      <div class="step"><strong>2. Allikate tõmme</strong><span>Käivita seaduste, määruste, eelnõude, Riigikohtu ja EUR-Lexi generaatorid.</span></div>
+      <div class="step"><strong>1. Väljavõte</strong><span>Vali õigusandmete kuupäev, nt <code>2026-05-01</code>, et väljund oleks korratav.</span></div>
+      <div class="step"><strong>2. Andmete kogumine</strong><span>Kontrolli iga allika ligipääsu ja kuupäeva. EIS vajab lubatud täisväljavõtet.</span></div>
       <div class="step"><strong>3. KOV register</strong><span>Kui KOV määrused muutusid, uuenda väljaandjate ja EHAK seosed.</span></div>
-      <div class="step"><strong>4. Rikastuskihid</strong><span>Käivita <code>run_all_integration.py --validate-each</code>; 29-sammuline sõltuvusgraaf hoiab järjekorra.</span></div>
+      <div class="step"><strong>4. Rikastuskihid</strong><span>Käivita <code>run_all_integration.py --validate-each</code>; 36-sammuline sõltuvusgraaf hoiab järjekorra.</span></div>
       <div class="step"><strong>5. Kontroll</strong><span>Käivita testid, SHACL ja <code>validate_all.py</code>; uuenda <code>metadata.jsonld</code>.</span></div>
     </div>
 
@@ -669,7 +670,7 @@
 python3 scripts/generate_all_laws.py --refresh --kehtiv 2026-05-01
 python3 scripts/generate_regulations.py --refresh --kehtiv 2026-05-01
 python3 scripts/generate_regulations.py --refresh --kehtiv 2026-05-01 --kov
-python3 scripts/generate_draft_legislation.py
+python3 scripts/generate_draft_legislation.py --lifecycle-from-peeps
 python3 scripts/generate_court_decisions.py
 python3 scripts/screen_court_personal_data.py
 python3 scripts/generate_eu_legislation.py
@@ -810,7 +811,7 @@ python3 scripts/generate_duplicate_ids_report.py</code></pre>
       </div>
       <div class="legend">
         <div><strong>Allikas</strong><br>Avalikud registrid ja kontrollsõnastikud.</div>
-        <div><strong>ETL</strong><br>Python skriptid teisendavad XML/RSS/SPARQL tulemused JSON-LD-ks.</div>
+        <div><strong>ETL</strong><br>Python skriptid teisendavad XML-i, menetlusandmed ja SPARQL-i tulemused JSON-LD-ks.</div>
         <div><strong>Kvaliteedivärav</strong><br>Valideerimine katkestab vigase või osalise väljalaske.</div>
         <div><strong>Graaf</strong><br>Aktid, sätted ja analüüsisõlmed on päringutavad RDF mudelina.</div>
       </div>
@@ -839,30 +840,30 @@ python3 scripts/generate_duplicate_ids_report.py</code></pre>
   </section>
 
   <section class="band page-break">
-    <h2>6. Tulevikuvisioon</h2>
+    <h2>6. Kasutusel olevad lahendused ja plaanid</h2>
     <div class="cards">
       <div class="card">
         <h3>Versioneeritud õigusajaloo mudel — juurutatud</h3>
-        <p>Sätte- ja lõikepõhine redaktsioonimudel on juurutatud. <code>provision_versions/</code> sisaldab 4 422 ajaloo kõrvalfaili seadustele ja riigi määrustele. Ajaloolise teksti päring vajab neid faile või MCP ajalootööriistu; üksnes koondgraafist ei piisa. Katvus ei hõlma kõiki akte.</p>
+        <p>Sätte- ja lõikepõhine redaktsioonimudel on juurutatud. <code>provision_versions/</code> sisaldab redaktsioonide ajalugu kirjeldavaid lisafaile seadustele ja riigi määrustele. Ajaloolise teksti päring vajab neid faile või MCP ajalootööriistu; üksnes koondgraafist ei piisa. Katvus ei hõlma kõiki akte.</p>
       </div>
       <div class="card">
-        <h3>Täisteksti sügavam kasutamine</h3>
+        <h3>Plaan · täisteksti sügavam kasutamine</h3>
         <p>Ühtlustada kõikide sätete ja kohtulahendite täisteksti kiht, et semantilised seosed ei sõltuks kokkuvõtetest ega heuristilistest väljavõtetest.</p>
       </div>
       <div class="card">
-        <h3>Graafi-API ja kasutajaliides</h3>
+        <h3>Kasutusel · MCP ja kontoportaal</h3>
         <p>EstLegi avalikus MCP-teenuses on 27 tööriista. Logi <a href="https://estleg.ee/">estleg.ee avalehel</a> Google’iga sisse ja esita võtmetaotlus. Pärast kinnitamist salvesta võti ning ühenda oma rakendus aadressiga <code>https://mcp.estleg.ee/mcp</code>. <a href="https://estleg.ee/kasutamine">Ühendamise juhend</a></p>
       </div>
       <div class="card">
-        <h3>Kvaliteedi- ja usaldusmudel</h3>
+        <h3>Plaan · kvaliteedi- ja usaldusmudel</h3>
         <p>Iga automaatselt tuvastatud seose juurde lisada meetod, tõenäosus, lähtekatkend ja inimkinnituse olek.</p>
       </div>
       <div class="card">
-        <h3>Automaatne väljalasketsükkel</h3>
-        <p>Olemasolev 18-sammuline DAG rikastab kohalikke andmeid, ehitab koondfaili ja käivitab väljalaskekontrollid. Allikate tõmme toimub eraldi; kõigi väljundite taastootmine ja avaldamine vajavad veel ühendamist (#704/#705).</p>
+        <h3>Proovirežiimis · andmeuuendus</h3>
+        <p>Kohalik koostaja töötleb andmeid 36 sammuga. EstLegi prooviuuendaja koostab eraldi indeksi ja võrdlusaruande. MCP ja Fuseki aktiivse väljaande vahetamine vajab eraldi otsust.</p>
       </div>
       <div class="card">
-        <h3>Valdkonnapõhine eksperthooldus</h3>
+        <h3>Plaan · valdkonnapõhine eksperthooldus</h3>
         <p>Luua ministeeriumide ja juristide ülevaatusvoog, kus nad kinnitavad mõisteid, pädevusseoseid, EL ülevõttu ja sanktsioonide tõlgendust.</p>
       </div>
     </div>
@@ -995,7 +996,7 @@ https://w3id.org/estleg/1.0.0</code></pre>
       <tbody>
         <tr><td>Valideeritud failid</td><td>28 572</td></tr>
         <tr><td>JSON/JSON-LD vead</td><td>0</td></tr>
-        <tr><td>Hoiatused</td><td>2</td></tr>
+        <tr><td>Hoiatused</td><td>1</td></tr>
         <tr><td>SHACL alamkorpused</td><td>Vaata konkreetse haru viimast <a href="https://github.com/henrikaavik/estonian-legal-ontology/actions/workflows/validate.yml">CI käivitust</a>; JSON-kontrolli edu ei kinnita SHACL-i tulemust.</td></tr>
         <tr><td>Seadusloome sünkroonimise värav</td><td>Eraldi CI-kontroll; nõutav on null hoiatust ja rikkumist.</td></tr>
         <tr><td>Heuristiliste kihtide täpsus</td><td>Katvusraportid on olemas, kuid õigusliku täpsuse mõõdetud lävendid ja kuldandmestikud on veel töö #698.</td></tr>
@@ -1024,7 +1025,7 @@ https://w3id.org/estleg/1.0.0</code></pre>
   </section>
 
   <div class="footer">
-    Koostatud repo <code>https://github.com/henrikaavik/estonian-legal-ontology</code> failide põhjal, seis 8. oktoober 2026.
+    Koostatud repo <code>https://github.com/henrikaavik/estonian-legal-ontology</code> failide põhjal, kontrollitud 28.12.2026.
     Andmekirjeldus: <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/ANDMED.et.md">ANDMED.et.md</a>. Isikuandmed ja õigused (inglise keeles):
     <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/DATA_PROTECTION.md">DATA_PROTECTION.md</a>, <a href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/DATA_RIGHTS.md">DATA_RIGHTS.md</a>. Image 2.0 pildipõhjad:
     <code>docs/assets/ontology-overview/data-pipeline-image2.png</code> ja

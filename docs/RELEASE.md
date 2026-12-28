@@ -1,5 +1,7 @@
 # Release build DAG
 
+[Eestikeelne juhend](et/updates.md) · [English guide](en/updates.md) · [Handbook](README.en.md)
+
 `scripts/run_all_integration.py` owns the enrichment pipeline **and** the
 release build. Its 36 steps form an explicit, declarative directed acyclic
 graph (DAG) in four tiers: ingest (network fetches), enrichment (offline
@@ -160,24 +162,22 @@ URLs) are #473 and are not produced by this in-repo record.
 
 ## Current Release Snapshot
 
-As of **2026-09-07**, the latest published tag is
+On 2026-12-28 the latest published tag was
 [v1.0.0](https://github.com/henrikaavik/estonian-legal-ontology/releases/tag/v1.0.0)
-(2026-08-19). The September Tier 0 and #702 fixes are merged to `main`
-at `0cb9ac91bc`; there is no newer tagged release containing those fixes.
+(2026-08-19). Check its asset list before downloading. For example, that
+release lacks `estleg_all.nq.gz`. See the [local SPARQL guide](en/local.md)
+for the sample profile and full build.
 
-The reviewed tree indexes 1,122 enacted laws (1,195 law files) and advertises
-27,008 JSON/JSON-LD files. Its generated JSON validation report records
-**26,961 files / 122 errors / 2 warnings**. CURIA and EUR-Lex pass their
-bucket checks, while the broader corpus and consumer-sync gates still fail.
-See [VALIDATION_REPORT.md](VALIDATION_REPORT.md) for measured evidence and
-remaining work. The old 2026-05-26 all-green statement is not a conformance
-claim for the current corpus.
+The [default branch counts](ANDMED.en.md) and [generated validation
+summary](VALIDATION_REPORT.md) refer to a later tree. The freshness check
+on 2026-12-28 exceeded the age limits in every monitored group.
+Check [service source dates](en/updates.md) separately.
 
 The required merge checks are `lint`, `pytest`, and `estleg-mcp tests`.
 They are distinct from the full release gates below. Passing them permits
 reviewed incremental fixes; it does not make a data release SHACL-conformant.
 Bulk `.nt`/`.nq`/`.ttl` dumps and the other release assets are rebuilt by
-the last DAG step, `build_release_assets.py` (#705). Step 30,
+the last DAG step, `build_release_assets.py` (#705). Step 35,
 `emit_release_changes.py`, writes the provision-level delta against the
 latest `v*` tag first, so the asset catalogue sees the fresh record (#713). See
 [Release assets](#release-assets).
@@ -240,75 +240,64 @@ phase order is preserved exactly.
 | 3 | ingest | `generate_annotations.py` (`--scrape --limit 0`) | — | `annotations/oiguskantsler_seisukohad.jsonld`, `reports/kov/extract_annotations_coverage.json` |
 | 4 | ingest | `generate_draft_legislation.py` (#717) | — | `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json`, `eelnoud/eelnoud_combined.jsonld` |
 | 5 | ingest | `generate_riigikogu_proceedings.py` (#717) | 4 | `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json` |
-| 6 | enrichment | `extract_cross_references.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/cross_references_report.json` |
-| 7 | enrichment | `generate_inverse_references.py` | 6 | `*_peep.json`, `regulations/**/*_peep.json`, `reports/inverse_references_report.json` |
-| 8 | enrichment | `extract_ntm_directives.py` (#711) | — | `*_peep.json`, `regulations/riik/*_peep.json`, `reports/ntm_directives.json` |
-| 9 | enrichment | `generate_transposition_mapping.py` | 8 | `*_peep.json`, `reports/transposition_mapping.json`, `eurlex/eurlex_combined.jsonld`, `regulations/riik/*_peep.json`, `eurlex/eurlex_directives_peep.json`, `eurlex/*_peep.json`, `eurlex/EURLEX_INDEX.json`, `reports/transposition_measures.json`, `exports/transposition_gap.csv`, `transposition_schema.json` |
-| 10 | enrichment | `rebuild_eurlex_combined` (`--rebuild-combined-from-peeps`) | 9 | `eurlex/eurlex_combined.jsonld` |
-| 11 | enrichment | `link_curia_eu_legislation.py` | 10 | `curia/*_peep.json`, `curia/curia_combined.jsonld`, `curia/curia_eu_link_report.json` |
-| 12 | enrichment | `rebuild_curia_combined` (`--subcorpus curia`) | 11 | `curia/curia_combined.jsonld` |
-| 13 | enrichment | `generate_harmonisation_links.py` | 9 | `*_peep.json`, `harmonisation/harmonisation_report.json` |
-| 14 | enrichment | `extract_court_provision_links.py` | — | `riigikohus/*_peep.json`, `*_peep.json`, `reports/court_provision_links_report.json` |
-| 15 | enrichment | `classify_eurovoc.py` | — | `eurovoc/eurovoc_overlay.jsonld`, `reports/eurovoc_classification.json`, `eurovoc_concept_scheme.jsonld` |
-| 16 | enrichment | `extract_temporal_data.py` (`--evaluation-date <BUILD_EVALUATION_DATE>`) | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/temporal_data_report.json` |
-| 17 | enrichment | `derive_act_temporal_status.py` (`--all --recompute --evaluation-date <BUILD_EVALUATION_DATE>`) | 16, 1, 2 | `*_peep.json` |
-| 18 | enrichment | `generate_act_expressions_608.py` (`--apply`) | 1, 2 | `act_expressions_combined.jsonld` |
-| 19 | enrichment | `extract_legal_concepts.py` | — | `concepts/**/*.json`, `*_peep.json` |
-| 20 | enrichment | `classify_deontic.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/deontic_classification_report.json` |
-| 21 | enrichment | `classify_target_group.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/target_group_report.json` |
-| 22 | enrichment | `extract_institutional_competence.py` | — | `institutions/**/*.json`, `*_peep.json`, `reports/institutional_competence_report.json` |
-| 23 | enrichment | `generate_draft_lifecycle` (`--lifecycle-from-peeps`) (#717) | 4, 5, 22 | `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json` |
-| 24 | enrichment | `rebuild_eelnoud_combined` (`--subcorpus eelnoud`) | 5, 23 | `eelnoud/eelnoud_combined.jsonld` |
-| 25 | enrichment | `extract_sanctions.py` | — | `sanctions/**/*.json`, `*_peep.json`, `reports/sanctions_report.json` |
-| 26 | enrichment | `extract_draft_impact.py` | 24 | `*_peep.json`, `reports/draft_impact_report.json`, `eelnoud/eelnoud_combined.jsonld`, `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json` |
-| 27 | enrichment | `generate_amendment_history.py` (runs the #429 version join, #713) | 1, 2, 24, 26 | `amendments/**/*.json`, `*_peep.json`, `reports/amendment_history_report.json`, `reports/kov/generate_amendment_history_coverage.json` |
-| 28 | enrichment | `link_amendment_versions.py` | 27, 1, 2 | `amendments/**/*.json`, `*_peep.json` |
-| 29 | enrichment | `derive_court_interpretation_staleness.py` (`--apply`) | 14, 1, 2 | `riigikohus/*_peep.json` |
-| 30 | enrichment | `derive_kov_enabling_staleness.py` (`--apply`) (#712) | 6, 1, 2 | `regulations/kov/*/*_peep.json`, `reports/kov/derive_kov_enabling_staleness_coverage.json` |
-| 31 | enrichment | `generate_similarity_index.py` | the 21 enrichment steps listed in `STEPS` | `reports/similarity_index.json`, `reports/similarity_report.json`, `similarity/kov_similarity_index.json` (git-ignored, #539), `similarity/kov_state_similarity_index.json` (#729), `regulations/**/*_peep.json` |
-| 32 | build | `build_release_artifacts.py` (embeds `materialize_combined_inverses` #520 and the #521 analytical stamps) | every non-package step | `combined_ontology.jsonld`, `INDEX.json` |
-| 33 | package | `generate_analytical_overlay.py` (`--write`) | 32, 31 | `analytical/analytical_overlay.jsonld` |
-| 34 | package | `emit_release_changes.py` (#713) | 32 | `changes-*.jsonld`, `changes-*.jsonl`, `reports/release_changes_report.json` |
-| 35 | package | `build_release_assets.py` | 32, 33, 34 | `../metadata.jsonld`, `../release/*` (incl. `release/rdf/combined_ontology.{nt,nq,ttl}`) |
+| 6 | enrichment | `enrich_kov_layer1.py` | — | `regulations/kov/*/*_peep.json`, `regulations/riik/*_peep.json`, `*_peep.json`, `municipalities_peep.json`, `issuers_kov_peep.json` |
+| 7 | enrichment | `extract_cross_references.py` | 6 | `*_peep.json`, `regulations/**/*_peep.json`, `reports/cross_references_report.json` |
+| 8 | enrichment | `generate_inverse_references.py` | 7 | `*_peep.json`, `regulations/**/*_peep.json`, `reports/inverse_references_report.json` |
+| 9 | enrichment | `extract_ntm_directives.py` (#711) | — | `*_peep.json`, `regulations/riik/*_peep.json`, `reports/ntm_directives.json` |
+| 10 | enrichment | `generate_transposition_mapping.py` | 9 | `*_peep.json`, `reports/transposition_mapping.json`, `eurlex/eurlex_combined.jsonld`, `regulations/riik/*_peep.json`, `eurlex/eurlex_directives_peep.json`, `eurlex/*_peep.json`, `eurlex/EURLEX_INDEX.json`, `reports/transposition_measures.json`, `exports/transposition_gap.csv`, `transposition_schema.json` |
+| 11 | enrichment | `rebuild_eurlex_combined` (`--rebuild-combined-from-peeps`) | 10 | `eurlex/eurlex_combined.jsonld` |
+| 12 | enrichment | `link_curia_eu_legislation.py` | 11 | `curia/*_peep.json`, `curia/curia_combined.jsonld`, `curia/curia_eu_link_report.json` |
+| 13 | enrichment | `rebuild_curia_combined` (`--subcorpus curia`) | 12 | `curia/curia_combined.jsonld` |
+| 14 | enrichment | `generate_harmonisation_links.py` | 10 | `*_peep.json`, `harmonisation/harmonisation_report.json` |
+| 15 | enrichment | `extract_court_provision_links.py` | — | `riigikohus/*_peep.json`, `*_peep.json`, `reports/court_provision_links_report.json` |
+| 16 | enrichment | `classify_eurovoc.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `eurovoc/eurovoc_overlay.jsonld`, `reports/eurovoc_classification.json`, `eurovoc_concept_scheme.jsonld` |
+| 17 | enrichment | `extract_temporal_data.py` (`--evaluation-date <BUILD_EVALUATION_DATE>`) | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/temporal_data_report.json` |
+| 18 | enrichment | `derive_act_temporal_status.py` (`--all --recompute --evaluation-date <BUILD_EVALUATION_DATE>`) | 1, 2, 17 | `*_peep.json` |
+| 19 | enrichment | `generate_act_expressions_608.py` (`--apply`) | 1, 2 | `act_expressions_combined.jsonld` |
+| 20 | enrichment | `extract_legal_concepts.py` | — | `concepts/**/*.json`, `*_peep.json` |
+| 21 | enrichment | `classify_deontic.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/deontic_classification_report.json` |
+| 22 | enrichment | `classify_target_group.py` | — | `*_peep.json`, `regulations/**/*_peep.json`, `reports/target_group_report.json` |
+| 23 | enrichment | `extract_institutional_competence.py` | 6 | `institutions/**/*.json`, `*_peep.json`, `reports/institutional_competence_report.json` |
+| 24 | enrichment | `generate_draft_lifecycle` (`--lifecycle-from-peeps`) (#717) | 4, 5, 23 | `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json` |
+| 25 | enrichment | `rebuild_eelnoud_combined` (`--subcorpus eelnoud`) | 5, 24 | `eelnoud/eelnoud_combined.jsonld` |
+| 26 | enrichment | `extract_sanctions.py` | — | `sanctions/**/*.json`, `*_peep.json`, `reports/sanctions_report.json` |
+| 27 | enrichment | `extract_draft_impact.py` | 25 | `*_peep.json`, `reports/draft_impact_report.json`, `eelnoud/eelnoud_combined.jsonld`, `eelnoud/*_peep.json`, `eelnoud/EELNOUD_INDEX.json` |
+| 28 | enrichment | `generate_amendment_history.py` (runs the #429 version join, #713) | 1, 2, 25, 27 | `amendments/**/*.json`, `*_peep.json`, `reports/amendment_history_report.json`, `reports/kov/generate_amendment_history_coverage.json` |
+| 29 | enrichment | `link_amendment_versions.py` | 1, 2, 28 | `amendments/**/*.json`, `*_peep.json` |
+| 30 | enrichment | `derive_court_interpretation_staleness.py` (`--apply`) | 1, 2, 15 | `riigikohus/*_peep.json` |
+| 31 | enrichment | `derive_kov_enabling_staleness.py` (`--apply`) (#712) | 1, 2, 6, 7 | `regulations/kov/*/*_peep.json`, `reports/kov/derive_kov_enabling_staleness_coverage.json` |
+| 32 | enrichment | `generate_similarity_index.py` | 7, 8, 9, 10, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31 | `reports/similarity_index.json`, `reports/similarity_report.json`, `similarity/kov_similarity_index.json`, `similarity/kov_state_similarity_index.json`, `regulations/**/*_peep.json` |
+| 33 | build | `build_release_artifacts.py` (embeds `materialize_combined_inverses` #520 and the #521 analytical stamps) | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 | `combined_ontology.jsonld`, `INDEX.json` |
+| 34 | package | `generate_analytical_overlay.py` (`--write`) | 32, 33 | `analytical/analytical_overlay.jsonld` |
+| 35 | package | `emit_release_changes.py` (#713) | 33 | `changes-*.jsonld`, `changes-*.jsonl`, `reports/release_changes_report.json` |
+| 36 | package | `build_release_assets.py` | 33, 34, 35 | `../metadata.jsonld`, `../release/*` |
 
-**Ingest tier.** Steps 1-5 fetch from Riigi Teataja, oiguskantsler.ee, the
-EIS draft feeds or api.riigikogu.ee (step 5 only on a `data/riigikogu/` cache
-miss).
-They are declared so every produced layer has a producer and declared inputs.
-The runner records them as `skipped_ingest` and uses their committed outputs,
-unless `--with-ingest` is given. Step 2 is offline, but it rewrites the same
-coverage report as step 1 (`generate_provision_versions.COVERAGE_PATH`), so it
-stays with the law run until the generator writes its own report. An ingest
-step may not depend on an enrichment step (#704), so step 4 does not declare
-its existence-only read of `institutions/*.json`. Step 23, the offline draft
-lifecycle pass, runs after `extract_institutional_competence.py` and after
-both draft ingest steps (#717). The EIS feeds have answered HTTP 403 since
-2026-10-01, so step 4 currently fetches nothing.
+**Ingest.** Steps 1–5 handle provision versions, annotations, EIS drafts
+and parliamentary proceedings. By default the runner records `skipped_ingest`
+and uses existing inputs. `--with-ingest` enables these steps. The regulation
+version step runs offline and shares a coverage report with step 1. EIS RSS
+access is restricted. An offline lifecycle rebuild can use previous observations.
 
-**Transposition (#711).** Step 8 reads the cached RT XML offline and writes
-`estleg:transposesDirectiveAsserted`; step 9 derives the transposition status
-from it. `reports/transposition_measures.json`, the CELLAR implementing-measure
-cache that step 9 reads under `--offline` and refreshes on a default run, is
-listed in `COMMITTED_INPUTS`.
+**Municipal regulations.** Step 6 adds issuer, municipality and provision
+information before cross-references are resolved.
 
-**Draft impact (#717).** Step 26 reads the rebuilt `eelnoud_combined.jsonld`
-(step 24) and rewrites it, so `generate_amendment_history.py` (step 27), which
-reads the same aggregate, depends on step 26.
+**Transposition.** Step 9 extracts `estleg:transposesDirectiveAsserted` from
+cached RT XML. Step 10 derives the transposition status. The offline path reads
+`reports/transposition_measures.json` from `COMMITTED_INPUTS`.
 
-**Version layer.** `generate_amendment_history.py` runs the #429 version
-join itself (#713), so step 27 depends on the version sidecars (steps 1, 2) and
-writes provision-level `estleg:amends`. Step 28 re-runs the same join, so a
-sidecar-only rerun is repaired. After a chain rerun it is a no-op, which CI
-checks with `scripts/link_amendment_versions.py --check`. Steps 17, 18, 29
-and 30 derive act `temporalStatus`, the act expressions, court staleness and
-KOV enabling-provision staleness (#712) from the same sidecars.
+**Draft impact.** Step 24 derives the lifecycle after the draft inputs and
+institution pass. Step 25 assembles the draft aggregate. Step 27 applies impact
+links before amendment history reads the aggregate.
 
-**Combined is the last enrichment step, not the last step.** Step 32 depends
-on every ingest and enrichment step. Only package-tier steps may follow it.
-They read the built corpus and must never write a file the build read; the
-ordering check above enforces this. `materialize_combined_inverses` (#520)
-and the analytical counts/flags (#521) run inside step 32 on the in-memory
-graph, which `embeds` declares. They are never scheduled as separate passes.
+**Version layer.** Step 28 joins the version sidecars to amendment history
+and writes provision-level `estleg:amends` links. Step 29 can repeat the join
+after a sidecar-only update. Check idempotence with
+`python3 scripts/link_amendment_versions.py --check`. Steps 18, 19, 30 and 31
+use versions to derive temporal status, expressions and stale links.
+
+**Build and packaging.** Step 33 assembles the combined graph, including
+`materialize_combined_inverses` and analytical stamps. The three packaging
+steps follow it. Their outputs must leave the build inputs intact.
 
 `rebuild_eurlex_combined` invokes `generate_eu_legislation.py` with
 `--rebuild-combined-from-peeps`, which delegates to
@@ -779,7 +768,7 @@ python3 scripts/regulation_iri_rename_map.py --scan-references --output /tmp/reg
 python3 scripts/regulation_iri_rename_map.py --source xml   # authoritative, needs the XML cache
 ```
 
-The dry run on this branch (offline, peep-derived) gave these totals:
+The historical offline dry run used 14,871 regulations. For current coverage see the [data statement](ANDMED.en.md).
 
 | | riik | KOV | total |
 |---|---|---|---|

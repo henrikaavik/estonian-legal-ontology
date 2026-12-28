@@ -1,5 +1,7 @@
 # Contributing
 
+[Eestikeelne juhend](docs/et/project.md) · [English guide](docs/en/project.md) · [Handbook](docs/README.en.md)
+
 Thanks for helping improve the Estonian Legal Ontology. This file covers the
 contribution flow and the **validation gates** every change must pass. For the
 deeper working conventions (the node `@id` scheme, the integration pipeline, the
@@ -70,9 +72,8 @@ If your change regenerates `combined_ontology.jsonld`, also run the
 python3 -m pytest -q -m corpus
 ```
 
-The current JSON, corpus-invariant, and broader SHACL failures are recorded in
-[docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md). Keep those failures
-visible; green required merge checks do not certify a release.
+See the [measured validation report](docs/VALIDATION_REPORT.md) for dated results.
+Check freshness, corpus invariants and SHACL separately before a release.
 
 When corpus measurements change, regenerate and verify both reports:
 
@@ -86,7 +87,8 @@ python3 scripts/generate_duplicate_ids_report.py --check
 Documentation changes should pass the CI-pinned Markdown check:
 
 ```bash
-npx --yes markdownlint-cli@0.41.0 'docs/*.md' README.md
+npx --yes markdownlint-cli@0.41.0 'docs/*.md' 'docs/et/*.md' 'docs/en/*.md' 'README*.md'
+python3 -m pytest -q tests/test_handbook.py tests/test_public_surface_docs.py
 ```
 
 ## Mandatory legal-correctness review for safety-critical data

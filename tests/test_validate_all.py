@@ -1485,60 +1485,29 @@ def test_distribution_count_keys_cover_riigikohus_and_kov():
 
 
 def test_readme_counts_match_metadata():
-    """README's status line agrees with metadata.jsonld's estleg:statistics (#110).
-
-    The README hard-codes corpus counts in its status header; this test
-    pins them to the single source of truth so the two cannot drift
-    independently again.
-    """
+    """Check both coverage tables against the catalogue, including the row labels."""
     import json
-    import re
 
     repo_root = Path(__file__).resolve().parent.parent
-    metadata = json.loads((repo_root / "metadata.jsonld").read_text(encoding="utf-8"))
-    stats = metadata["estleg:statistics"]
-    readme = (repo_root / "README.md").read_text(encoding="utf-8")
-
-    # Find the status header line.
-    status_line = next(
-        (ln for ln in readme.splitlines() if ln.startswith("**Status:")), None
-    )
-    assert status_line is not None, "README is missing its **Status:** header"
-
-    def _ints(text: str) -> list[int]:
-        return [int(m.replace(",", "")) for m in re.findall(r"\d[\d,]*", text)]
-
-    docs_readme = (repo_root / "docs" / "README.md").read_text(encoding="utf-8")
-    docs_status = next(
-        (ln for ln in docs_readme.splitlines() if ln.startswith("**Status:")), None
-    )
-    assert docs_status is not None, "docs/README.md is missing its **Status:** header"
-    docs_nums = set(_ints(docs_status))
-    for key in (
-        "estleg:enactedLawCount",
-        "estleg:draftLegislationCount",
-        "estleg:totalFiles",
-    ):
-        assert stats[key] in docs_nums, (
-            f"docs/README.md status line stale for {key}={stats[key]}"
-        )
-
-    nums = set(_ints(status_line))
-    for key in (
-        "estleg:enactedLawCount",
-        "estleg:enactedLawFileCount",
-        "estleg:domesticRegulationCount",
-        "estleg:municipalRegulationCount",
-        "estleg:draftLegislationCount",
-        "estleg:courtDecisionCount",
-        "estleg:euLegislationCount",
-        "estleg:euCourtDecisionCount",
-        "estleg:totalFiles",
-    ):
-        assert stats[key] in nums, (
-            f"README status line is missing/stale for {key}={stats[key]}; "
-            f"line numbers seen: {sorted(nums)}"
-        )
+    stats = json.loads((repo_root / "metadata.jsonld").read_text())["estleg:statistics"]
+    labels = {
+        "enactedLawCount": ("Seadused", "Laws"),
+        "domesticRegulationCount": ("Riigi määrused", "National regulations"),
+        "municipalRegulationCount": ("Kohaliku omavalitsuse määrused", "Municipal regulations"),
+        "draftLegislationCount": ("Eelnõud", "Drafts"),
+        "courtDecisionCount": ("Riigikohtu lahendid", "Supreme Court decisions"),
+        "euLegislationCount": ("ELi õigusaktid", "EU acts"),
+        "euCourtDecisionCount": ("ELi kohtulahendid", "EU decisions"),
+    }
+    for i, lang in enumerate(("et", "en")):
+        text = (repo_root / "docs" / f"ANDMED.{lang}.md").read_text(encoding="utf-8")
+        coverage = text.split("<details>", 1)[0]
+        sep = " " if lang == "et" else ","
+        for key, names in labels.items():
+            value = format(stats["estleg:" + key], ",").replace(",", sep)
+            assert f"| {names[i]} | {value} |" in coverage
+        for key in ("estleg:enactedLawFileCount", "estleg:totalFiles"):
+            assert format(stats[key], ",").replace(",", sep) in coverage
 
 
 def test_discover_validation_files_skips_combined_and_index_files(tmp_path):
@@ -3035,7 +3004,7 @@ def test_iter_node_estleg_refs_canonicalizes_and_attributes_nested_predicate():
 def test_riigikohus_case_type_tables_match_index():
     """Both Riigikohus case-type tables agree with RIIGIKOHUS_INDEX.json (#686).
 
-    README.md and docs/README.md each carry a case-type breakdown that used to
+    The two data statements each carry a case-type breakdown that used to
     be hand-maintained and disagreed with each other and with the index. Pin
     every row to ``case_type_counts`` in the committed index, and require the
     index rows to sum to ``total_decisions``, so a regenerated index cannot
@@ -3055,38 +3024,22 @@ def test_riigikohus_case_type_tables_match_index():
         "RIIGIKOHUS_INDEX.json case_type_counts do not sum to total_decisions"
     )
 
-    # Table row label (parenthetical Estonian gloss stripped) -> index key.
     labels = {
-        "Civil": "Civil",
-        "Criminal": "Criminal",
-        "Administrative": "Administrative",
-        "Constitutional Review": "ConstitutionalReview",
-        "Misdemeanor": "Misdemeanor",
-        "Other": "Other",
+        "Civil": ("Tsiviilasi", "Civil"),
+        "Criminal": ("Kriminaalasi", "Criminal"),
+        "Administrative": ("Haldusasi", "Administrative"),
+        "ConstitutionalReview": ("Põhiseaduslikkuse järelevalve", "Constitutional Review"),
+        "Misdemeanor": ("Väärteoasi", "Misdemeanor"),
+        "Other": ("Muu", "Other"),
     }
-    marker = (
-        "<!-- case types: keep in sync with "
-        "krr_outputs/riigikohus/RIIGIKOHUS_INDEX.json case_type_counts"
-    )
-
-    def _table_after_marker(text: str, rel: str) -> dict[str, int]:
-        assert marker in text, f"{rel} lost its case-type sync marker"
-        rows: dict[str, int] = {}
-        in_table = False
-        for line in text.split(marker, 1)[1].splitlines():
-            if line.startswith("|"):
-                in_table = True
-                cells = [c.strip() for c in line.strip().strip("|").split("|")]
-                label = re.sub(r"\s*\([^)]*\)\s*$", "", cells[0])
-                if label in labels and re.fullmatch(r"\d[\d,]*", cells[-1]):
-                    rows[labels[label]] = int(cells[-1].replace(",", ""))
-            elif in_table:
-                break
-        return rows
-
-    for rel in ("README.md", "docs/README.md"):
-        rows = _table_after_marker((repo_root / rel).read_text(encoding="utf-8"), rel)
-        assert rows == counts, f"{rel} case-type table {rows} != index {counts}"
+    for i, lang in enumerate(("et", "en")):
+        doc = repo_root / "docs" / f"ANDMED.{lang}.md"
+        table = doc.read_text(encoding="utf-8").split("### ", 1)[1].split("<details>", 1)[0]
+        rows = re.findall(r"^\| ([^|]+) \| ([\d, ]+) \|$", table, re.MULTILINE)
+        assert len(rows) == len(counts)
+        assert {k: int(v.replace(",", "").replace(" ", "")) for k, v in rows} == {
+            labels[key][i]: value for key, value in counts.items()
+        }
 
 
 class TestValidatorShapeRules:

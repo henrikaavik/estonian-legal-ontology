@@ -17,7 +17,7 @@ from estleg import check_rt_staleness as crs
 REPO = Path(__file__).resolve().parent.parent
 METADATA = REPO / "metadata.jsonld"
 VALIDATE_YML = REPO / ".github" / "workflows" / "validate.yml"
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 RELEASE = REPO / "docs" / "RELEASE.md"
 
 
@@ -193,7 +193,7 @@ def test_metadata_accrual_periodicity_is_monthly() -> None:
 
 
 def test_release_and_readme_publish_monthly_sla() -> None:
-    readme = README.read_text(encoding="utf-8")
+    readme = GUIDE.read_text(encoding="utf-8")
     release = RELEASE.read_text(encoding="utf-8")
     combined = readme + "\n" + release
     assert "monthly" in combined.lower()

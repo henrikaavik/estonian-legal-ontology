@@ -1,9 +1,11 @@
 # Operator runbook
 
+[Eestikeelne juhend](et/operations.md) · [English guide](en/operations.md) · [Handbook](README.en.md)
+
 How to refresh the corpus from its sources, rebuild the derived layers, run
 the gates and package a release. These commands change `krr_outputs/` and
 most of them call external services. Readers who only load or query the data
-need the [root README](../README.md), [API_GUIDE.md](API_GUIDE.md) or the
+need the [root README](../README.en.md), [API_GUIDE.md](API_GUIDE.md) or the
 [MCP server](../mcp_server/README.md) instead.
 
 The step DAG, the release manifest and the asset policy are specified in
@@ -97,8 +99,8 @@ python3 scripts/enrich_kov_layer1.py
 # Riigikogu otsused and presidential seadlused (title index + capped bodies)
 python3 scripts/generate_rt_act_kinds.py --ingest-limit 12
 
-# Draft legislation from the EIS RSS feeds
-python3 scripts/generate_draft_legislation.py
+# Rebuild existing draft history offline. This does not refresh EIS.
+python3 scripts/generate_draft_legislation.py --lifecycle-from-peeps
 
 # Riigikohus decisions from rikos.rik.ee, then full text (cached, resumable)
 python3 scripts/generate_court_decisions.py
@@ -111,6 +113,10 @@ python3 -m estleg.generate_lower_court_decisions --fetch --year 2026 --limit 50 
 python3 scripts/generate_eu_legislation.py
 python3 scripts/generate_eu_court_decisions.py
 ```
+
+EIS RSS access is restricted. The [trial updater](en/updates.md) expects an
+authorized complete export for the observation date. Retain the previous
+observation when it is unavailable.
 
 After a Riigikohus refresh, run its personal-code screening before committing.
 This command targets the Riigikohus decision type and directory; it is not a
@@ -125,7 +131,7 @@ Personal-data handling is described in [DATA_PROTECTION.md](DATA_PROTECTION.md).
 
 ## 2. Rebuild the derived layers
 
-`scripts/run_all_integration.py` runs the 29-step DAG in
+`scripts/run_all_integration.py` runs the 36-step DAG in
 `src/estleg/run_all_integration.py`: ingest-tier sidecars, cross-references,
 EU transposition, enrichment classifiers, the combined build
 (`build_release_artifacts.py`), the analytical overlay and the release assets
@@ -140,7 +146,7 @@ python3 scripts/run_all_integration.py --resume-from classify_eurovoc.py
 ```
 
 Ingest-tier steps (`generate_provision_versions.py`, the regulation version
-sidecars, `generate_annotations.py`) are skipped unless `--with-ingest` is
+sidecars, `generate_annotations.py`, EIS and parliamentary proceedings) are skipped unless `--with-ingest` is
 given; their committed outputs are used instead. `--parallel N` with N > 1 is
 rejected for the current DAG because steps share `*_peep.json` writes.
 
@@ -174,8 +180,8 @@ python3 scripts/generate_duplicate_ids_report.py --check
 ```
 
 If headline counts changed, update `metadata.jsonld` (`estleg:statistics`),
-the README status line and the counts block in [ANDMED.et.md](ANDMED.et.md).
-Tests compare all three against the corpus.
+the [Estonian](ANDMED.et.md) and [English](ANDMED.en.md) data statements, and
+the HTML overview. Tests check both tables against the corpus indexes.
 
 ## 4. Release build and assets
 

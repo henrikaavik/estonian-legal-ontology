@@ -24,7 +24,7 @@ def test_target_countries_are_neighbors_not_estonia() -> None:
 
 def test_schema_or_readme_says_comparative_neighbor_not_estonian_article() -> None:
     schema = (REPO / "docs" / "SCHEMA_REFERENCE.md").read_text(encoding="utf-8")
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    readme = (REPO / "docs" / "en" / "model.md").read_text(encoding="utf-8")
     blob = f"{schema}\n{readme}"
     lower = blob.lower()
     assert "comparative" in lower

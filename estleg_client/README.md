@@ -1,5 +1,7 @@
 # estleg-client
 
+[Eestikeelne juhend](../docs/et/local.md) · [English guide](../docs/en/local.md) · [Handbook](../docs/README.en.md)
+
 Read-only Python client for the [Estonian Legal Ontology](https://github.com/henrikaavik/estonian-legal-ontology):
 enacted laws, state and municipal (KOV) regulations, Riigikohus decisions,
 EIS drafts and EUR-Lex acts as `rdflib` graphs and as typed rows ready for CSV,
@@ -44,8 +46,8 @@ already present with the right hash are skipped.
 | `eurlex_combined.jsonld.gz` | required | EU acts (`load_eu_act`, `iter_eu_acts`) |
 | `INDEX.json`, `LICENSE`, `NOTICE`, `DATA_RIGHTS.md`, `DATA_PROTECTION.md`, `controlled_vocabulary.jsonld` | fetched when the release lists them | slug lookup, licence and personal-data notices |
 
-A release carries regulations and Riigikohus decisions only inside the
-`estleg_all.nq.gz` N-Quads dump. Their loaders need a git checkout, which has
+The `v1.0.0` release lacks `estleg_all.nq.gz`. The regulation and Supreme Court
+loaders require a checkout with
 the per-act peep files, and raise `CorpusUnavailableError` on a release
 download. The same CLI command is `estleg-load download [--dest DIR] [--version v1.0.0]`.
 

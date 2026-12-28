@@ -31,7 +31,7 @@ from estleg.serialize_named_graphs import (
 )
 
 REPO = Path(__file__).resolve().parent.parent
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 COMPOSE = REPO / "docker-compose.yml"
 API_GUIDE = REPO / "docs" / "API_GUIDE.md"
 EXPECTED_GRAPHS = {
@@ -205,7 +205,7 @@ def test_compose_and_readme_document_oxigraph_7878() -> None:
     assert "7878:7878" in compose
     assert "estleg_all_sample.nq.gz" in compose
     assert "ESTLEG_DUMP" in compose
-    readme = README.read_text(encoding="utf-8")
+    readme = GUIDE.read_text(encoding="utf-8")
     assert "docker compose up" in readme
     assert "http://localhost:7878" in readme
     assert "estleg_all.nq.gz" in readme

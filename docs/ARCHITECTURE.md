@@ -1,5 +1,7 @@
 # Architecture — Estonian Legal Ontology
 
+[Eestikeelne juhend](et/architecture.md) · [English guide](en/architecture.md) · [Handbook](README.en.md)
+
 ## Hosted EstLeg service
 
 Apply for an API key on [estleg.ee](https://estleg.ee/). Connect a Streamable HTTP client to `https://mcp.estleg.ee/mcp` using the issued key as a Bearer credential. See [request and connection instructions](../mcp_server/KEYS.md) and the [Estonian architecture diagrams](eesti-oigusontoloogia-arhitektuur.html). Download the HTML and open it in a browser to view the diagrams.
@@ -141,31 +143,19 @@ build as-is and logs, per file, the overlay it discards. Laws keep
 
 ## Pipeline
 
-`scripts/run_all_integration.py` is the **enrich + combine + package +
-validate** DAG (#704, #705): 29 declared steps in four tiers, serial by
-default. Every layer that ships has a declared producer step with its reads and
-writes, and `validate_dag` rejects a derived read whose writer is not one of
-the reader's dependencies.
+The [release pipeline](RELEASE.md#steps-dependencies-and-outputs) has 36 steps
+in four tiers. Inspect the order with `python3 scripts/run_all_integration.py --dry-run`.
 
-- **Ingest** (3 steps): the provision-version layer from Riigi Teataja
-  redactions, the state-regulation version snapshots and the oiguskantsler
-  annotations. They need the network, so the runner records them and uses
-  the committed outputs unless `--with-ingest` is given. The bulk ingest
-  generators (`generate_all_laws.py`, regulations, courts, drafts, EU) remain
-  a prior stage outside the DAG.
-- **Enrichment** (23 steps): the offline corpus passes, the sub-corpus
-  aggregate rebuilds, and the version-derived layers. These are the #429
-  amendment/version join, act `temporalStatus`, act expressions and court
-  interpretation staleness.
-- **Build** (1 step): `build_release_artifacts.py` rebuilds
-  `combined_ontology.jsonld` and `INDEX.json`. The #520 inverse/closure edges
-  and #521 analytical stamps run inside it. It is the last enrichment-side
-  step.
-- **Package** (2 steps): the analytical overlay file, then
-  `build_release_assets.py`. It writes the gzipped combined dumps, the
-  streamed `.nt`/`.nq`/`.ttl`, the seven-graph `estleg_all.nq.gz`,
-  `chunks.jsonl.gz`, `SHA256SUMS` and the catalogue's per-asset
-  `dcat:byteSize` / `spdx:checksum` into the repo-root `release/` directory.
+- **Ingest** covers five optional steps for provision versions, annotations,
+  draft legislation and parliamentary proceedings. The default uses existing
+  inputs. `--with-ingest` enables collection. Bulk law, regulation, court and
+  EU imports run separately.
+- **Enrichment** runs 27 steps from municipal issuer links to similarity,
+  including cross-references, version joins and rebuilt subcorpora.
+- **Build** assembles `combined_ontology.jsonld` and `INDEX.json`.
+- **Package** writes the analytical overlay, release changes and release
+  assets, including serialized dumps, retrieval chunks and checksums.
+  Check the selected tag for actual availability.
 
 `--release` validates whatever peeps are on disk after the DAG runs, and the
 release manifest re-hashes every asset in `release/SHA256SUMS`. CI installs
@@ -192,10 +182,10 @@ not expose as tools.
 
 ## Release status and follow-ups
 
-`v1.0.0` was published on 2026-08-19. September Tier 0 and #702 fixes are
-merged to `main`, but are not a new tagged release. Required checks pass on
-the reviewed PRs; full corpus/SHACL conformance remains unresolved. See
-[project status](README.md#project-status) and [validation evidence](VALIDATION_REPORT.md).
+See [project status](README.en.md#project-status), the [repository data
+statement](ANDMED.en.md) and [validation evidence](VALIDATION_REPORT.md)
+for the difference between tagged assets, later repository changes and the
+hosted dataset.
 
 - `#473` Zenodo DOI — GitHub Release exists; no DOI yet.
 - `#516` w3id.org PURL — **done**. PR

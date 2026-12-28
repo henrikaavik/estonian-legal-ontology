@@ -1,5 +1,7 @@
 # Security policy
 
+[Eestikeelne juhend](docs/et/project.md) · [English guide](docs/en/project.md) · [Handbook](docs/README.en.md)
+
 This is the private contact route for the Estonian Legal Ontology project. It
 covers security vulnerabilities, integrity problems in published data, and
 personal data that should not be in the corpus. Other documents, including

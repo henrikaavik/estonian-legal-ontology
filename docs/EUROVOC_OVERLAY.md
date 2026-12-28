@@ -1,5 +1,7 @@
 # EuroVoc overlay (issue #463 pilot)
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 Heuristic EuroVoc subjects used to be written into `*_peep.json` act
 nodes. A `generate_all_laws` regen then wiped them and forced a full
 enrichment re-run.

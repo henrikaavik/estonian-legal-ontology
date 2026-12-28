@@ -1,4 +1,4 @@
-"""#542: README 5-minute start + examples/quickstart.py answer real SPARQL facts.
+"""#542: handbook 5-minute start + examples/quickstart.py answer real SPARQL facts.
 
 The default (non-corpus) suite must not parse the 265 MB combined graph.
 Helpers are imported from the example; SPARQL is not reimplemented here.
@@ -18,7 +18,7 @@ quickstart = load_script("examples/quickstart.py")
 
 REPO = Path(__file__).resolve().parent.parent
 EXAMPLES = REPO / "examples"
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 
 ESTLEG = "https://w3id.org/estleg/"
 
@@ -100,7 +100,7 @@ def test_query_helpers_answer_fixture_facts() -> None:
 
 
 def test_readme_has_three_command_five_minute_start() -> None:
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     assert "## Quick Start" in text
     assert "examples/quickstart.py" in text
 

@@ -1,5 +1,7 @@
 # Draft lifecycle: EIS to Riigikogu (#717)
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 This page is the operator and consumer contract for the draft lifecycle layer
 in `krr_outputs/eelnoud/`. It covers the dated process steps, how the current
 phase is derived, the Riigikogu join, the `estleg:derivationMethod`

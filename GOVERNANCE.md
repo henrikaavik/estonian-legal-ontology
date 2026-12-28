@@ -1,5 +1,7 @@
 # Governance
 
+[Eestikeelne juhend](docs/et/project.md) · [English guide](docs/en/project.md) · [Handbook](docs/README.en.md)
+
 This document says who decides what in the Estonian Legal Ontology project,
 how a release is supported, how legal-correctness review is routed, and what
 happens to the project and its identifiers if the maintainer becomes

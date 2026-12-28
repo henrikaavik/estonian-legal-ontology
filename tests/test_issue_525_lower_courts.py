@@ -29,7 +29,7 @@ SAMPLE = REPO / "krr_outputs" / "kohtud" / "kohtud_sample_peep.json"
 INDEX = REPO / "krr_outputs" / "kohtud" / "KOHTUD_INDEX.json"
 VOCAB = REPO / "krr_outputs" / "controlled_vocabulary.jsonld"
 SCHEMA = REPO / "docs" / "SCHEMA_REFERENCE.md"
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 
 # #689: ids minted for a hand-written fixture, never real RT objektId values.
 SYNTHETIC_ID_PREFIX = "estleg:Kohtuasi_2000000"
@@ -201,6 +201,6 @@ def test_committed_sample_and_docs() -> None:
     text = SCHEMA.read_text(encoding="utf-8")
     assert "courtLevel" in text
     assert "maakohus" in text
-    readme = README.read_text(encoding="utf-8")
+    readme = GUIDE.read_text(encoding="utf-8")
     assert "kohtud" in readme
     assert "generate_lower_court_decisions" in readme

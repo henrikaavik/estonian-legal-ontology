@@ -135,7 +135,10 @@ def test_public_file_counts_match_metadata_and_generated_report() -> None:
         assert _et_number(total) in text, f"{path.name}: total file count is stale"
         assert _et_number(validated) in text, f"{path.name}: validated file count is stale"
     noun = "warning" if warnings == 1 else "warnings"
-    assert f"**{errors} errors / {warnings} {noun}**" in _read(README)
+    assert f"**{errors} errors / {warnings} {noun}**" in _read(DOCS / "ANDMED.en.md")
+    noun_et = "hoiatus" if warnings == 1 else "hoiatust"
+    assert f"**{errors} viga ja {warnings} {noun_et}**" in _read(ANDMED)
+    assert f"<td>Hoiatused</td><td>{warnings}</td>" in _read(OVERVIEW)
     assert f"<td>JSON/JSON-LD vead</td><td>{errors}</td>" in _read(OVERVIEW)
 
 
@@ -223,27 +226,31 @@ def test_overview_carries_measured_counts() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_readme_starts_with_audience_router() -> None:
-    lines = _read(README).splitlines()
-    assert lines[0] == "# Estonian Legal Ontology"
-    head = "\n".join(lines[:15])
-    first_prose = next(i for i, ln in enumerate(lines) if ln.startswith("A comprehensive"))
-    router = "\n".join(lines[:first_prose])
-    for link in (
-        "docs/ANDMED.et.md",
-        PAGES_URL,
-        "docs/API_GUIDE.md",
-        "mcp_server/README.md",
-        "docs/OPERATOR_RUNBOOK.md",
-    ):
-        assert link in router, f"router lacks {link}"
-    assert "**Project policies:**" in head
-    for policy in ("GOVERNANCE.md", "SECURITY.md", "docs/RELEASE_NOTES.md"):
-        assert policy in head
+@pytest.mark.parametrize("language", ["et", "en"])
+def test_readme_starts_with_audience_router(language: str) -> None:
+    page = README if language == "et" else REPO / "README.en.md"
+    lines = _read(page).splitlines()
+    title = "Eesti õigusontoloogia" if language == "et" else "Estonian Legal Ontology"
+    assert lines[0] == f"# EstLeg · {title}"
+    router = "\n".join(lines[:15])
+    assert f"docs/ANDMED.{language}.md" in router
+    for topic in ("access", "tools", "updates", "local", "operations", "project", "privacy"):
+        assert f"docs/{language}/{topic}.md" in router
+    for guide, references in {
+        "project": ("GOVERNANCE.md", "SECURITY.md", "RELEASE_NOTES.md"),
+        "local": ("API_GUIDE.md", "mcp_server/README.md"),
+        "operations": ("OPERATOR_RUNBOOK.md",),
+    }.items():
+        text = _read(DOCS / language / f"{guide}.md")
+        for ref in references:
+            assert ref in text
+    assert PAGES_URL not in _read(page)
+    assert "eesti-oigusontoloogia-ulevaade.html" in _read(page)
 
 
-def test_readme_no_longer_carries_operator_commands() -> None:
-    text = _read(README)
+@pytest.mark.parametrize("page", [README, REPO / "README.en.md"])
+def test_readme_no_longer_carries_operator_commands(page: Path) -> None:
+    text = _read(page)
     assert "htmlpreview.github.io" not in text
     for command in (
         "generate_all_laws.py --refresh",
@@ -254,8 +261,8 @@ def test_readme_no_longer_carries_operator_commands() -> None:
         "python3 scripts/generate_similarity_index.py",
     ):
         assert command not in text, f"README still carries operator command {command!r}"
-    assert "## Refreshing Data" in text, "keep the anchor other docs link to"
-    assert "pending" in text.lower() and PAGES_URL in text
+    anchor = '<a id="refreshing-data">' if page == README else "## Refreshing Data"
+    assert anchor in text, "keep the anchor other docs link to"
 
 
 def test_runbook_names_current_entry_points() -> None:

@@ -1,5 +1,7 @@
 # `https://w3id.org/estleg/` — Estonian Legal Ontology
 
+[Eestikeelne juhend](../../docs/et/model.md) · [English guide](../../docs/en/model.md) · [Handbook](../../docs/README.en.md)
+
 Persistent namespace for the **Estonian Legal Ontology** (`estleg`): a
 machine-readable JSON-LD/RDF ontology of Estonian and EU law.
 

@@ -1,5 +1,7 @@
 # Data rights — layered rights model
 
+[Eestikeelne juhend](et/privacy.md) · [English guide](en/privacy.md) · [Handbook](README.en.md)
+
 > **Status: DRAFT, pending legal / data-owner sign-off.** This document explains
 > the rights position the project intends to operate under. Items marked
 > **VERIFY** depend on upstream source terms or on legal review that is not yet

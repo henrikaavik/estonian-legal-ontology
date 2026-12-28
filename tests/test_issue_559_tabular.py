@@ -13,7 +13,7 @@ from pathlib import Path
 from estleg import serialize_tabular as st
 
 REPO = Path(__file__).resolve().parent.parent
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 EXPORTS = REPO / "krr_outputs" / "exports"
 SCRIPT = REPO / "src" / "estleg" / "serialize_tabular.py"
 
@@ -287,7 +287,7 @@ def test_committed_sample_csv_headers_and_rows() -> None:
 
 
 def test_readme_documents_tabular_export() -> None:
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     assert "### 5-minute start" in text
     after_qs = text.split("## Quick Start", 1)[1]
     five_min, _, rest = after_qs.partition("### Load surfaces")

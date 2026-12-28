@@ -1,5 +1,7 @@
 # Schema Reference
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 ## Complete Schema Documentation
 
 > **Note on terminology.** "Regulation" is overloaded across legal systems. In this ontology **domestic regulations** (Estonian *määrused*, modelled under the common superclass `estleg:DomesticRegulation` with the state-level `estleg:NationalRegulation` and municipal `estleg:MunicipalRegulation` branches) are kept strictly separate from **EU regulations** (modelled as `estleg:EULegislation` with `estleg:euDocumentType estleg:EUDocType_Regulation`). Domestic regulations are issued under an enabling Estonian law by Vabariigi Valitsus, a minister, or a municipal council; EU regulations are EU-level legal acts. Use the dedicated classes for each — see "Domestic Regulation Classes" and "EU Legislation Classes" below.
@@ -69,7 +71,7 @@ everywhere is deprecated (`owl:deprecated true` plus `dcterms:isReplacedBy`).
 | `estleg:targetGroupConcept` | `estleg:targetGroup` | **Deprecated.** `targetGroup` already holds the `TargetGroup_*` IRIs, so the #609 copy was the duplicate. It is no longer emitted. `scripts/retire_target_group_concept.py` removes old edges. |
 | `estleg:temporalStatus` (string token) | `estleg:TemporalStatus_*` | Kept by design (#522). The token is the `skos:notation` of the individual. |
 | `estleg:sourceAct` | `estleg:partOfAct` | Kept. About 10,200 nodes carry `sourceAct` without `partOfAct`, mostly `concepts/` definition nodes. Join on `partOfAct` wherever it is present. |
-| `estleg:issuer` | `estleg:enactedBy` | Kept. 3,812 regulation roots carry `issuer` without `enactedBy`. |
+| `estleg:issuer` | `estleg:enactedBy` | Kept. Some regulation roots carry `issuer` without `enactedBy`. |
 | `estleg:belongsToCluster` | `estleg:topicCluster` | Kept. No node uses `topicCluster`. |
 | `estleg:relatesToConcept` | `estleg:coversConcept` | Kept. No node carries both terms. |
 
@@ -271,7 +273,7 @@ kept sole/succession legacy roots) lives in
 > shapes do not constrain them. Use `rdfs:label` for titles and
 > `estleg:summary` for textual content. Catalogue counts now live in
 > `metadata.jsonld`'s structured `estleg:statistics` block, checked against
-> corpus discovery by `validate_all.py`. See [project status](README.md#project-status).
+> corpus discovery by `validate_all.py`. See [project status](README.en.md#project-status).
 
 #### Law Generation Resume State
 
@@ -1523,7 +1525,7 @@ i.e. when the `krr_outputs/regulations/kov/` files (and `data/ehak/` for the
 municipality/successor registry) are loaded alongside `combined_ontology.jsonld`.
 The flagship `combined_ontology.jsonld` does **not** inline the ~116k municipal
 provision bodies; it carries KOV regulations only as resolvable cross-corpus
-stubs. See the README "Load surfaces" section.
+stubs. See [Load surfaces](en/local.md#load-surfaces).
 
 ### Class hierarchy
 

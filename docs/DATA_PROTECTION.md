@@ -1,5 +1,7 @@
 # Data protection: record of processing for court-decision data (GDPR)
 
+[Eestikeelne juhend](et/privacy.md) · [English guide](en/privacy.md) · [Handbook](README.en.md)
+
 > **Status (2026-10-08): processing record complete as a record; four
 > decisions are still open.** Everything the project can establish by itself
 > (what data, where it lives, how it got there, how much, how it is removed) is
