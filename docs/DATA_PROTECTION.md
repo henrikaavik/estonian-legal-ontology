@@ -194,7 +194,8 @@ them are criminal cases. The decision is the DPO's.
 |---|---|---|
 | GitHub (repository and Git LFS) | Everything in `krr_outputs/` | Public repository; US provider. |
 | GitHub release downloads | `curia_combined.jsonld.gz` (CURIA names); `estleg_all.nq.gz` (named graphs including Riigikohus and CURIA); `chunks.jsonl.gz` (retrieval projection over court text); `DATA_PROTECTION.md` | Downloaders become independent controllers ([section 2](#2-controller)). Attaching this file to every release is #684. |
-| estleg MCP endpoint (`estleg.sixtyfour.ee`) | Court-decision lookup and full-text tools read the Riigikohus and CURIA peeps | Serves names on request. A removal reaches it after a redeploy. |
+| EstLeg MCP (`https://mcp.estleg.ee/mcp`) | Court-decision tools read the active release | Check the release in use when verifying a correction. |
+| [EstLeg account portal](https://estleg.ee/) | Google identity verification, application details and access decisions | Account records are separate from the legal dataset. See the [privacy notice](https://estleg.ee/privaatsus). |
 | Seadusloome (`seadusloome.sixtyfour.ee`) | Loads the `riigikohus` and `curia` subcorpora | Downstream consumer; same redeploy rule. |
 | Archive deposits (planned) | Release snapshots | A deposited snapshot cannot be edited; a removal needs a new version and a request to restrict the old one. |
 

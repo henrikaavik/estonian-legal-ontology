@@ -7,8 +7,9 @@
 See dokument on mõeldud juristidele ja otsustajatele, kes hindavad, kas ja
 kuidas andmestikku kasutada. Tehniline juhend on [README](../README.md),
 käitajate juhend [OPERATOR_RUNBOOK.md](OPERATOR_RUNBOOK.md) ja visuaalne
-ülevaade [eesti-oigusontoloogia-ulevaade.html](https://henrikaavik.github.io/estonian-legal-ontology/eesti-oigusontoloogia-ulevaade.html)
-(GitHub Pages; avaldamine ootab hoidla seadistust, vt jagu 10).
+ülevaade [allalaaditavas HTML-failis](eesti-oigusontoloogia-ulevaade.html).
+
+EstLegi MCP kasutamiseks logi [avalehel](https://estleg.ee/) Google’iga sisse ja taotle API-võtit. Pärast heakskiitu ava võti samal kontol ning ühenda rakendus aadressiga `https://mcp.estleg.ee/mcp`. [Ühendamise juhend](https://estleg.ee/kasutamine) · [Arhitektuur](ARCHITECTURE.md)
 
 ## 1. Mis see andmestik on ja mis see ei ole
 

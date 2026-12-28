@@ -3,15 +3,50 @@
 <!-- audience-router: keep first; tests/test_public_surface_docs.py checks it -->
 | You are | Start here |
 |---|---|
-| **Otsustaja või jurist (eesti keeles)** | [Andmekirjeldus](docs/ANDMED.et.md) and the [Estonian overview](https://henrikaavik.github.io/estonian-legal-ontology/eesti-oigusontoloogia-ulevaade.html) |
+| **Otsustaja või jurist (eesti keeles)** | [Andmekirjeldus](docs/ANDMED.et.md) · [Ülevaade](docs/eesti-oigusontoloogia-ulevaade.html) · [Taotle API-võtit](https://estleg.ee/) |
 | **Integrator** | [docs/API_GUIDE.md](docs/API_GUIDE.md) and [mcp_server/README.md](mcp_server/README.md) |
 | **Operator** | [docs/OPERATOR_RUNBOOK.md](docs/OPERATOR_RUNBOOK.md) |
 
+<!-- GitHub Pages publication pending. Once enabled, the overview URL will be https://henrikaavik.github.io/estonian-legal-ontology/eesti-oigusontoloogia-ulevaade.html -->
 **Project policies:** [GOVERNANCE.md](GOVERNANCE.md) · [SECURITY.md](SECURITY.md) · [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 
 A comprehensive, machine-readable ontology of Estonian and EU legislation in JSON-LD format. Maps **enacted laws**, **draft legislation**, **domestic regulations (määrused)**, **Supreme Court decisions**, **EU legal acts**, and **EU court decisions** into a semantic knowledge graph suitable for advanced search, cross-referencing, and automated legal analysis.
 
-**Eestikeelne ülevaade:** [loe ontoloogia ülevaadet veebina](https://henrikaavik.github.io/estonian-legal-ontology/eesti-oigusontoloogia-ulevaade.html) — mis see on, kust andmed pärinevad, litsents, isikuandmed, viitamine ja versioon. GitHub Pages is pending enablement in the repository settings; until it is live, read the source [docs/eesti-oigusontoloogia-ulevaade.html](docs/eesti-oigusontoloogia-ulevaade.html) or the data statement [docs/ANDMED.et.md](docs/ANDMED.et.md).
+## EstLeg MCP · ühendamine ja API-võti
+
+EstLeg aitab otsida Eesti ja Euroopa Liidu õigusakte, sätteid, eelnõusid ja kohtulahendeid. Ühendamiseks vali MCP-klient, mis toetab Streamable HTTP ühendust ja Bearer-autentimist.
+
+1. **Taotle võtit [estleg.ee avalehel](https://estleg.ee/).** Logi Google’iga sisse. Esimesel sisselogimisel luuakse konto. Kirjelda lühidalt kasutuseesmärki ja vali **Esita taotlus**.
+2. **Vaata otsust oma kontolt.** Haldaja vaatab taotluse läbi ning määrab päringupiiri ja vajadusel tähtaja. Otsust näed samal lehel. E-kirja ei saadeta.
+3. **Salvesta võti.** Pärast heakskiitu vali **Ava võti**. Võtit näidatakse ainult üks kord. Salvesta see paroolihaldurisse.
+4. **Ühenda rakendus.** Lisa MCP-serveri aadressiks `https://mcp.estleg.ee/mcp`. Kui rakendusel on Bearer-võtme väli, sisesta sinna ainult võti. Kohandatud HTTP-päise korral on kuju `Authorization: Bearer <võti>`. Ära jaga võtit vestluses, veebiaadressis ega lähtekoodis.
+
+Kontrolli ühendust tööriistaga `source_status()`, mis näitab ka allikate värskust. Kui võti kaob, tühista see oma kontol ja esita uus taotlus. [Ühendamise juhend](https://estleg.ee/kasutamine) · [Privaatsus](https://estleg.ee/privaatsus)
+
+## Kuidas EstLeg töötab?
+
+```mermaid
+flowchart LR
+    U["Kasutaja"] -->|"Google’i konto ja taotlus"| P["estleg.ee"]
+    H["Haldaja"] -->|"Otsus ja piirangud"| A["admin.estleg.ee"]
+    P --> T[("Kontod ja taotlused")]
+    A --> T
+    P -->|"Võtme avamine pärast kinnitust"| K[("Võtmeregister")]
+    C["MCP-klient"] -->|"HTTPS ja API-võti"| M["mcp.estleg.ee/mcp"]
+    M -->|"Kontroll igal päringul"| K
+    R["Aktiivne väljaanne"] --> J["JSON-LD ja SQLite’i allikaindeks"]
+    J --> M
+    R --> N["N-Quads ja TDB2"]
+    N --> F["Jena Fuseki · sisemine SPARQL"]
+```
+
+MCP loeb õigusandmeid JSON-LD failidest ja SQLite’i allikaindeksist. Fuseki kasutab sama väljaande põhjal koostatud graafe. Uuendaja töötab proovirežiimis ja koostab eraldi kontrollaruande. Aktiivne väljaanne jääb proovikäigu ajal muutmata.
+
+[Arhitektuur ja andmete asukohad](docs/ARCHITECTURE.md) · [Arhitektuuri HTML-fail](docs/eesti-oigusontoloogia-arhitektuur.html) · [API-võtmete juhend](mcp_server/KEYS.md) · [Andmeteta lähtekood](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228)
+
+## Repository and hosted service
+
+The hosted service exposes 27 tools. The [source-only branch](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) contains the portal, managed keys and trial updater. This `main` branch retains its earlier corpus, release tooling and 24-tool MCP implementation. The counts below describe the repository snapshot. To check the active service, use `source_status()` and the snapshot information returned by its tools.
 
 <!-- counts: keep in sync with metadata.jsonld estleg:statistics — validate_all.py::validate_metadata_catalog enforces metadata.jsonld vs the corpus, and tests/test_validate_all.py::test_readme_counts_match_metadata enforces README vs metadata.jsonld -->
 **Status: 1,127 enacted laws (1,200 law files) + 22,832 drafts + 3,893 state regulations + 11,845 municipal regulations (opt-in) + 12,104 court decisions + 33,242 EU acts + 22,290 EU court decisions** | **28,624 JSON/JSON-LD files** | **170,000+ semantic nodes**
@@ -25,7 +60,7 @@ measured [validation report](docs/VALIDATION_REPORT.md) and
 [project status](docs/README.md#project-status) before treating an artifact as
 release-ready.
 
-**Query layer:** [`mcp_server/`](mcp_server/) (`estleg-mcp`, 20 tools). Local stdio or the configured remote endpoint `https://estleg.sixtyfour.ee/mcp`. See [`mcp_server/README.md`](mcp_server/README.md). There is no REST `/api` surface; [`docs/API_GUIDE.md`](docs/API_GUIDE.md) is SPARQL/load guidance.
+See the [MCP guide](mcp_server/README.md) for remote access and local stdio, or the [API guide](docs/API_GUIDE.md) for Python and SPARQL.
 
 **Integration features:** Cross-law reference links | Court decision → provision links | EU directive transposition mapping | EuroVoc taxonomy | Amendment history | Legal concept graph | Deontic classification | Institutional competence | Sanction index | Semantic similarity | Temporal validity
 

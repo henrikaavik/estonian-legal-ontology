@@ -10,6 +10,12 @@ The step DAG, the release manifest and the asset policy are specified in
 [RELEASE.md](RELEASE.md). This runbook is the operator's order of work; when
 the two disagree, RELEASE.md and the code win.
 
+## Hosted service and local release builds
+
+The commands below operate on a local corpus. The deployed [trial updater](https://github.com/henrikaavik/estonian-legal-ontology/blob/estleg/code-only-20261228/docs/UPDATER_TRIAL.md) builds a separate candidate without replacing the active MCP or Fuseki release. Review the [deployment layout](ARCHITECTURE.md#hosted-estleg-service) before planning a release.
+
+For access issues, consult the [key guide](../mcp_server/KEYS.md). The hosted MCP URL is `https://mcp.estleg.ee/mcp`. Keep credentials, private configuration, application records and usage counters outside the legal release and source control.
+
 ## 0. Before you start
 
 ```bash

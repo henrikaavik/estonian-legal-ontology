@@ -1,14 +1,26 @@
 # Architecture — Estonian Legal Ontology
 
-This is the consumer-facing system document for `estleg` (issue #475).
-It names the load surfaces, the write vs derived artifacts, and the
-query paths. It does not replace `AGENTS.md` (working conventions) or
-`docs/SCHEMA_REFERENCE.md` (T-Box / SPARQL).
+## Hosted EstLeg service
+
+Apply for an API key on [estleg.ee](https://estleg.ee/). Connect a Streamable HTTP client to `https://mcp.estleg.ee/mcp` using the issued key as a Bearer credential. See [request and connection instructions](../mcp_server/KEYS.md) and the [Estonian architecture diagrams](eesti-oigusontoloogia-arhitektuur.html). Download the HTML and open it in a browser to view the diagrams.
+
+EstLeg runs in its own Coolify project. The reverse proxy terminates HTTPS. The deployed [source snapshot](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) includes the account service, the key registry and three source-index tools beyond the 24 tools in the earlier `main` implementation.
+
+| Component | Reads and writes | Access |
+|---|---|---|
+| Account portal and admin console | Separate Google clients and sessions. The web service stores profiles, applications and decisions in a private SQLite database. | Anyone with a verified Google identity can apply at [estleg.ee](https://estleg.ee/). Only the configured administrator can review requests at [admin.estleg.ee](https://admin.estleg.ee/). |
+| Key registry and counters | After approval, the applicant can reveal a new key once. The registry stores a digest, a short hint, status, expiry and rate limit. Usage counters live in a separate database. | The web service writes grants. MCP reads them on each request and writes counters. MCP has no account database mount. |
+| MCP | Reads individual JSON-LD files and a SQLite source index from the active release. | Clients call `https://mcp.estleg.ee/mcp` with a key. The public [health check](https://mcp.estleg.ee/healthz) checks availability only. |
+| Jena Fuseki | Serves TDB2 graphs built from the same release through N-Quads. | SPARQL runs on the private network. MCP reads its own files independently. |
+| [Trial updater](https://github.com/henrikaavik/estonian-legal-ontology/blob/estleg/code-only-20261228/docs/UPDATER_TRIAL.md) | Builds a separate index and comparison report using source inventories. | No public listener. Trial runs leave the serving files and TDB2 graphs unchanged. |
+
+Check `source_status()` for source dates and coverage. A successful trial or an HTTP 200 from the health endpoint does not establish that the active release contains the latest law. Application state persists separately when the legal dataset changes.
+
+The remaining sections describe the release artifacts, local loaders and data model on `main`. See [the schema reference](SCHEMA_REFERENCE.md) for the T-Box and SPARQL.
 
 ## Code / data distribution (#480)
 
-**Decision: keep-LFS, release-asset-first.** This is the executed
-choice, not a follow-up.
+**Historical distribution on `main`** uses keep-LFS and release-asset-first. The source-only branch has independent history and omits the corpus, account databases and private settings.
 
 - **Consumer path:** GitHub Release `v1.0.0` assets
   (`combined_ontology.jsonld.gz` and the other combined dumps). That is
@@ -40,7 +52,7 @@ is declined.
 ### IRI resolution (#728, pilot)
 
 `w3id/estleg/.htaccess` stages content negotiation: a term IRI asked for as
-RDF or HTML `303`s to `https://estleg.sixtyfour.ee/id/<local>`, and
+RDF or HTML would redirect to the staged resolver’s `/id/<local>` route, and
 `/estleg/vocabulary` to `/vocabulary`. Those are public, read-only routes of
 the MCP HTTP app (`mcp_server/estleg_mcp/resolver.py`, `resolver_web.py`):
 they find the one file that defines the node from its `@id` family and return
@@ -54,7 +66,7 @@ the maintainer re-submits them to perma-id; the operator question is #730
 | Surface | What you load | Use for |
 |---|---|---|
 | Combined-only | `krr_outputs/combined_ontology.jsonld` | Law graph + overlay nodes + typed stubs. **No** provision-version text (`hasVersion` is stripped). |
-| Full public RDF | combined + `PUBLIC_LOAD_SUBDIRS` (`eelnoud`, `riigikohus`, `kohtud` (sample, `estleg:isSampleData`), `curia`, `eurlex`, `concepts`, `sanctions`, `amendments`, `institutions`, `provision_versions`, `annotations`, `harmonisation`, `regulations`, `analytical`, `eurovoc`) + `data/ehak/historical_municipalities.jsonld` | Full bodies, point-in-time, KOV provisions. Seadusloome / Jena path. |
+| Full public RDF | combined + `PUBLIC_LOAD_SUBDIRS` (`eelnoud`, `riigikohus`, `kohtud` (sample, `estleg:isSampleData`), `curia`, `eurlex`, `concepts`, `sanctions`, `amendments`, `institutions`, `provision_versions`, `annotations`, `harmonisation`, `regulations`, `analytical`, `eurovoc`) + `data/ehak/historical_municipalities.jsonld` | Full bodies, point-in-time, KOV provisions. Local full-graph loading. |
 | Retrieval projection | `krr_outputs/retrieval/` JSONL (derived, not SHACL) | RAG / untruncated § text as of a date. |
 
 Combined is **closed via stubs** (`estleg:isStubNode`). Class queries on
@@ -170,8 +182,8 @@ are a documented two-surface policy, not a bug.
 
 | Path | Loads | Audience |
 |---|---|---|
-| MCP (`mcp_server/`) | Per-file peeps + sidecars. Never the flagship combined graph. | Chat / IDE. Configured endpoint: `https://estleg.sixtyfour.ee/mcp`; deployment revision must be checked separately. |
-| Seadusloome SPARQL | Full public RDF, `inference=none` | Product site |
+| Hosted MCP (`mcp_server/`) | Per-file JSON-LD, sidecars and the source index | MCP clients using `https://mcp.estleg.ee/mcp` with a Bearer key |
+| Internal SPARQL | TDB2 graphs built from the active release | EstLeg services on the private network |
 | Retrieval JSONL | Flattened provision+version+act | RAG |
 
 They are **not interchangeable**. MCP truncates legal text; combined
