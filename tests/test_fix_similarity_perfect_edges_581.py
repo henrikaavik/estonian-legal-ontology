@@ -14,6 +14,7 @@ enabling-law boilerplate). It must:
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -319,9 +320,16 @@ def test_real_corpus_has_no_boilerplate_perfect_pairs_after_fix():
     edge has BOTH endpoints provision-text-empty. (The one-time historical
     count was 396 undirected / 792 directed entries.)
     """
-    if not fix.KOV_INDEX_PATH.is_file():
-        pytest.skip("kov_similarity_index.json not present")
-    index = json.loads(fix.KOV_INDEX_PATH.read_text(encoding="utf-8"))
+    path = fix.KOV_INDEX_PATH
+    if not path.is_file() and (inputs := os.environ.get("ESTLEG_CHECK_INPUTS")):
+        path = Path(inputs) / "krr_outputs" / "similarity" / path.name
+    index = json.loads(path.read_text(encoding="utf-8"))
+    assert index["totalActs"] > 0 and index["totalPairs"] > 0
+    assert index["totalActs"] == sum(b["regulationCount"] for b in index["buckets"].values())
+    assert index["totalPairs"] == sum(
+        len(p["peers"]) for b in index["buckets"].values() for p in b["pairs"]
+    )
+    assert sum(1 for _ in fix.KOV_PEEP_GLOB_ROOT.rglob("*_peep.json")) >= index["totalActs"]
     empty = fix.build_empty_body_act_set(fix.KOV_PEEP_GLOB_ROOT)
 
     # No surviving directed 1.0 edge between two empty-body acts.

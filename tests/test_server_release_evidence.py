@@ -16,6 +16,32 @@ DAY = date(2026, 8, 24)
 SHA = "a" * 64
 
 
+def test_accuracy_limit_is_visible_without_free_text():
+    line = ("- `eurovoc`: precision ≥ 0.6, recall not gated; gated from 30 adjudicated items "
+            "— insufficient (not enough adjudicated items (4 < 30))")
+    log = line + "\n" + line.replace("eurovoc", "private") + "\n/private/details"
+    assert quality.accuracy_gaps(log) == [dict(layer="eurovoc", count=4, needed=30)]
+
+
+@pytest.mark.parametrize("line,ok", [
+    ("2 passed, 1 deselected in 1.0s", True),
+    ("1 passed, 1 skipped, 1 deselected in 1.0s", False),
+    ("no tests ran in 0.1s", False),
+])
+def test_corpus_cannot_pass_with_skips_or_no_summary(tmp_path, monkeypatch, line, ok):
+    monkeypatch.setattr(quality, "WORK", tmp_path)
+
+    def run_job(release, name, args, out):
+        out.write(("private log\n" + line + "\n").encode())
+        return 0
+
+    monkeypatch.setattr(quality, "run_job", run_job)
+    assert quality.validate(tmp_path / "demo", "invariants", []) is ok
+    result = quality.read(tmp_path / "reports" / "demo" / "invariants.json")
+    assert result["status"] == ("pass" if ok else "unverified")
+    assert "private" not in json.dumps(result)
+
+
 def test_release_freshness_requires_the_same_revision_and_hash(tmp_path, monkeypatch):
     monkeypatch.setattr(fresh, "STALE_SAMPLE", (("T", "t.json"),))
     db_file = tmp_path / ".cache/sources.sqlite3"

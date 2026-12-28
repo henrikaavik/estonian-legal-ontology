@@ -27,6 +27,7 @@
 
 ## Mille põhjal kontroll otsustab?
 
+- Andmestiku regressioonitestid peavad lõppema vahelejätmisteta. Mõlemad omavalitsuste sarnasusindeksid koostatakse kontrollifailide hulka samast väljaandest. Kui mõne valdkonna täpsuse hindamiseks on kinnitatud liiga vähe näiteid, näitab haldusvaade kinnitatud näidete arvu ja nõutavat miinimumi. Üldine kontrollitulemus ei kinnita sellise valdkonna täpsust.
 - Seaduse allikakontrollis peab väljaande kuupäev kattuma Riigi Teataja allikaregistri kuupäevaga. Kui tervikteksti tunnus, redaktsiooni tunnus, lähteaadress ja XML-i kontrollsumma kattuvad, mõõdab server viimase kontrolli vanust. Varasem `estleg:kehtiv` säilib. Server võrdleb kolme näidisseaduse kõiki paragrahve Riigi Teataja XML-iga. Teksti, numbri, pealkirja või oleku erinevus peatab kontrolli. Kui paragrahvid kattuvad, aga XML-faili kontrollsumma erineb, kuvatakse haldusvaates hoiatus. Enne avaldamist kontrolli ka algfaili muutusi.
 - Alamastme kohtute muutumatut testnäidist kontrollitakse täpse taasloomisega. See ei näita päris kohtulahendite katvust. Muu kohtute väljavõtte puhul kehtib 120 päeva piir. Tegelike andmete salvestamine eeldab dokumenteeritud nõusolekut.
 - Riigikohtu püsitunnust ei anta teisele dokumendile. Kui varasem dokument puudub, peab aasta ametlik tunnuste loend kattuma serveri omaga. Tõend seotakse konkreetse väljaandega.

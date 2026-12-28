@@ -11,6 +11,7 @@ from pathlib import Path
 
 from estleg import build_legal_benchmark as benchmark
 from estleg import generate_kov_state_similarity as similarity
+from estleg import generate_similarity_index as municipal
 from estleg import serialize_tabular
 from estleg.validate_all import jsonld_file_count
 from ops.quality import digest
@@ -21,6 +22,8 @@ def build(root: Path, dest: Path):
     krr = dest / "krr_outputs"
     krr.mkdir()
     source = root / "krr_outputs"
+    if source.resolve() != municipal.KRR_DIR.resolve():
+        raise ValueError("Municipal index must use this release's source mount")
     for rel in (
         "data/ehak/historical_municipalities.jsonld",
         "data/rk_iri_collisions.json",
@@ -34,6 +37,7 @@ def build(root: Path, dest: Path):
     sample = dest / "eval/benchmark/sample"
     if benchmark.main(["--krr", str(source), "--out", str(sample), "--sample-per-task", "200"]):
         raise RuntimeError("Benchmark generation failed")
+    municipal.run_kov_similarity_pass(index_only_dir=krr / "similarity")
     index = similarity.build_index(source)
     similarity.write_outputs(index, krr, update_report=False)
     report = krr / similarity.REPORT_RELPATH
@@ -66,6 +70,7 @@ def seal(src: Path, data: Path, dest: Path):
         raise FileExistsError(manifest)
     for rel in (
         "krr_outputs/exports/laws.csv",
+        "krr_outputs/similarity/kov_similarity_index.json",
         "eval/benchmark/sample/manifest.json",
         "krr_outputs/" + similarity.REPORT_RELPATH,
         "krr_outputs/" + similarity.INDEX_RELPATH,

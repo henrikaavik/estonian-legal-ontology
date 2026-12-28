@@ -1004,7 +1004,7 @@ def _iter_kov_peep_files() -> list[Path]:
     ]
 
 
-def _load_kov_acts(kov_files: list[Path]) -> list[dict]:
+def _load_kov_acts(kov_files: list[Path], *, index_only: bool = False) -> list[dict]:
     """Load each KOV peep file into an act record for the similarity pass.
 
     Each record carries the parsed document, the act IRI + bare id, the
@@ -1019,6 +1019,8 @@ def _load_kov_acts(kov_files: list[Path]) -> list[dict]:
             with open(fpath, "r", encoding="utf-8") as f:
                 doc = json.load(f)
         except (json.JSONDecodeError, FileNotFoundError, OSError):
+            if index_only:
+                raise
             continue
         act_node = find_kov_act_node(doc)
         if act_node is None:
@@ -1051,8 +1053,9 @@ def _load_kov_acts(kov_files: list[Path]) -> list[dict]:
         ]
         acts.append({
             "file": fpath,
-            "doc": doc,
-            "act_node": act_node,
+            # Only the back-link writer needs the full documents in RAM.
+            "doc": None if index_only else doc,
+            "act_node": None if index_only else act_node,
             "iri": act_iri,
             "bare_id": _bare_id(act_iri),
             "title_normalized": title_normalized,
@@ -1416,7 +1419,7 @@ def clear_kov_similarity_output() -> int:
     return cleaned
 
 
-def run_kov_similarity_pass() -> dict:
+def run_kov_similarity_pass(*, index_only_dir: Path | None = None) -> dict:
     """Run the KOV act-level bucketed TF-IDF similarity pass.
 
     Loads every KOV act, builds per-act TF-IDF vectors over the KOV act
@@ -1426,6 +1429,8 @@ def run_kov_similarity_pass() -> dict:
     act node, and saves one consolidated
     ``krr_outputs/similarity/kov_similarity_index.json``.
 
+    With index_only_dir, write only the index in that directory. This is
+    the release-check path and never writes back into the source acts.
     Returns a summary dict (also the headline of the consolidated index)
     describing totals, bucket stats, and the largest bucket.
     """
@@ -1433,7 +1438,7 @@ def run_kov_similarity_pass() -> dict:
 
     print("\n[KOV] Loading municipal regulation acts...")
     kov_files = _iter_kov_peep_files()
-    acts = _load_kov_acts(kov_files)
+    acts = _load_kov_acts(kov_files, index_only=index_only_dir is not None)
     print(f"  Loaded {len(acts)} KOV acts")
 
     # TF-IDF over the KOV act corpus.
@@ -1540,8 +1545,11 @@ def run_kov_similarity_pass() -> dict:
         }
 
     # Write back-links for *every* act (bucket label always; peers when any).
-    for act in acts:
-        _write_kov_backlinks(act, peers_by_source.get(act["iri"], []))
+    if index_only_dir is None:
+        for act in acts:
+            _write_kov_backlinks(act, peers_by_source.get(act["iri"], []))
+    else:
+        backlinked_acts = 0
 
     uncategorized_count = len(buckets.get(UNCATEGORIZED_BUCKET, []))
     compared_buckets = sum(
@@ -1579,7 +1587,7 @@ def run_kov_similarity_pass() -> dict:
     # SIMILARITY_DIR constant is the production default). Create the
     # directory explicitly so the pass is self-contained regardless of
     # whether the active save_json implementation mkdirs.
-    index_dir = KRR_DIR / "similarity"
+    index_dir = index_only_dir if index_only_dir is not None else KRR_DIR / "similarity"
     index_dir.mkdir(parents=True, exist_ok=True)
     index_path = index_dir / "kov_similarity_index.json"
     save_json(index_path, summary)

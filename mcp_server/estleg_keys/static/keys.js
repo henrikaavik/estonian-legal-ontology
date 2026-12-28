@@ -833,6 +833,34 @@ function drawStatus(report) {
   note(
     "Igapäevased kontrollid algavad kell 05.00 ja põhjalik valideerimine kell 06.00. Ootel kontrollil pole veel tulemust.",
   );
+  const gaps = report.checks.accuracy?.insufficient || [];
+  if (gaps.length) {
+    const layers = {
+      altLabelFolds: "Alternatiivsed nimetused",
+      competence: "Pädevus",
+      courtLinks: "Kohtulahendite seosed",
+      crossReferences: "Ristviited",
+      deontic: "Normide liigid",
+      eurovoc: "EuroVoc",
+      sanctions: "Sanktsioonid",
+      targetGroup: "Sihtrühmad",
+    };
+    note(
+      "Täpsuse hindamiseks on kinnitatud liiga vähe näiteid. " +
+        gaps
+          .map(
+            (g) =>
+              (layers[g.layer] || g.layer) +
+              " (" +
+              num(g.count) +
+              " / " +
+              num(g.needed) +
+              ")",
+          )
+          .join(" · "),
+      true,
+    );
+  }
   root.append(
     statusGrid(
       "Kontrollid",
@@ -850,6 +878,14 @@ function drawStatus(report) {
             : "";
         if (id === "freshness" && c?.matched_sections)
           extra = num(c.matched_sections) + " paragrahvi kattus";
+        if (id === "invariants" && c?.passed != null)
+          extra =
+            num(c.passed) +
+            " läbitud · " +
+            num(c.failed || 0) +
+            " nurjunud · " +
+            num(c.skipped || 0) +
+            " vahele jäetud";
         if (c?.status === "running" && c.previous)
           extra =
             "Eelmine tulemus · " + (statusLabels[c.previous.status] || "–");

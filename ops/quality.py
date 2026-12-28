@@ -475,6 +475,31 @@ def validation_metrics(log):
     return metrics
 
 
+def accuracy_gaps(log):
+    """Only report recognised layers with insufficient adjudicated examples."""
+    layers = (
+        "altLabelFolds|competence|courtLinks|crossReferences|deontic|eurovoc|"
+        "sanctions|targetGroup"
+    )
+    pattern = (
+        rf"^- `({layers})`: .*? — insufficient "
+        r"\(not enough adjudicated items \((\d+) < (\d+)\)\)$"
+    )
+    return [
+        dict(layer=name, count=int(count), needed=int(needed))
+        for name, count, needed in re.findall(pattern, log, re.M)
+    ]
+
+
+def corpus_metrics(log):
+    """Read the pytest summary only. An incomplete run cannot certify a release."""
+    last = log.strip().split("\n")[-1]
+    return {
+        key: int(value)
+        for value, key in re.findall(r"(?:^|, )(\d+) (passed|skipped|failed)\b", last)
+    }
+
+
 def validate(release, name, args):
     dest = WORK / "reports" / release.name
     dest.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -504,6 +529,12 @@ def validate(release, name, args):
             state["status"] = "unverified" if rc != 1 else "failed"
         if rc in (125, 126, 127, 137):
             state["status"] = "resource" if rc == 137 else "error"
+        if name == "accuracy":
+            state["insufficient"] = accuracy_gaps(log.read_text(errors="replace"))
+        if name == "invariants":
+            state.update(corpus_metrics(log.read_text(errors="replace")))
+            if rc == 0 and (not state.get("passed") or state.get("skipped") or state.get("failed")):
+                state["status"] = "unverified"
         if name == "freshness":
             details = log.read_text()
             state["fixture"] = "kohtud: offline fixture verified" in details
@@ -564,6 +595,7 @@ def reference_checks():
             "no:cacheprovider",
             "-q",
             "--tb=short",
+            "-rs",
             "-m",
             "corpus",
         ],
