@@ -304,6 +304,9 @@ def derive_case_number_from_celex(celex: str) -> str | None:
     """
     if not isinstance(celex, str) or not celex:
         return None
+    efta = re.fullmatch(r"E(\d{4})[JOP](\d{4})(?:\(\d+\))?", celex)
+    if efta:
+        return f"E-{int(efta[2])}/{efta[1][2:]}"
     match = re.match(r"[6E](\d{4})([A-Z]{2})(\d{4})", celex)
     if not match:
         return None
@@ -486,7 +489,12 @@ def sparql_query_with_retry(
 
 
 def fetch_all_case_law(*, allow_partial: bool = False) -> tuple[list[dict], bool]:
-    """Fetch all EU case-law with Estonian translations via SPARQL.
+    """Fetch EU case-law with Estonian titles via SPARQL.
+
+    CELLAR can type the judgment only as ``cdm:judgement`` among these
+    classes. For example, matching just ``cdm:case-law`` plus the opinion
+    and order classes retrieves the opinion in C-546/16 but loses the
+    judgment. Query both classes explicitly, without relying on inference.
 
     Returns ``(items, partial)`` where ``partial`` is ``True`` iff the
     sweep stopped early due to terminal SPARQL failure under
@@ -814,19 +822,10 @@ def generate_schema_nodes() -> list[dict]:
     return nodes
 
 
-# #588/#697: CELLAR serves a few malformed CELEX. The correction lives in the
-# raw layer so a re-fetch reproduces the corrected node instead of reverting
-# it; the ``@id`` stays minted from the SOURCE CELEX (frozen IRI).
-CELEX_CORRECTIONS: dict[str, str] = {
-    # General Court tierce-opposition order, ECLI:EU:T:2019:47, T-624/16.
-    "62016TT0624": "62016TO0624",
-}
-
-
 def decision_to_node(item: dict) -> dict:
     """Convert a case-law dict to a JSON-LD node."""
     safe_celex = sanitize_celex(item["celex"])
-    item = {**item, "celex": CELEX_CORRECTIONS.get(item["celex"], item["celex"])}
+    # TT and TO can share a case number but identify separate orders (T-624/16).
     type_id, type_label, court_id, _ = classify_from_celex(item["celex"])
 
     cleaned_title = clean_title(item["title"])

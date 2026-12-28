@@ -30,6 +30,7 @@ from estleg import (
     riigiteataja_common as rt,
     rt_source_evidence as proof,
 )
+from estleg import cellar_inventory
 from estleg.eurlex_common import sparql_query_with_retry
 from estleg.estleg_common import KRR_DIR, allowed_get, save_json
 from estleg.generate_court_decisions import rikos_url_from_object_id
@@ -285,6 +286,12 @@ def fetch_lists(folder: Path, day: str) -> None:
     fetch_court(folder, day)
     fetch_eurlex(folder)
     fetch_curia(folder)
+    (folder / "supplement-titles.json").unlink(missing_ok=True)
+    if INDEX.is_file():
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            for source in ("curia", "eurlex"):
+                old = db.execute("SELECT identifier FROM records WHERE source=?", (source,))
+                supplement_cellar(folder, source, {row[0] for row in old})
 
 
 def fetch_parliament(folder: Path):
@@ -309,6 +316,22 @@ def fetch_court(folder: Path, day: str) -> None:
         ]
         save_json(folder / f"rk{year}.json", rows)
         time.sleep(RATE_DELAY)
+
+
+def supplement_cellar(folder: Path, source: str, previous: set[str]) -> int:
+    """Recheck the previous release's identifiers outside the current bulk query."""
+    if source == "curia":
+        current = set(_read(folder / "curia.json"))
+    elif source == "eurlex":
+        current = {key for kind in _EU_TYPES for key in _read(folder / f"{kind}-titles.json")}
+    else:
+        raise ValueError(f"Unknown CELLAR source: {source}")
+    confirmed = cellar_inventory.confirm_titles(previous - current)
+    if source == "curia":
+        save_json(folder / "curia.json", sorted(current.union(confirmed)))
+    else:
+        save_json(folder / "supplement-titles.json", confirmed)
+    return len(confirmed)
 
 
 def fetch_eurlex(folder: Path):
@@ -551,7 +574,7 @@ def index_court(db, folder: Path, day: str):
                 row["case_nr"],
                 date=datetime.strptime(row["date"], "%d.%m.%Y").date().isoformat(),
                 kind=row["decision_type"],
-                url=rikos_url_from_object_id(oid),
+                url=rikos_url_from_object_id(oid, row["case_nr"]),
             )
     _mark(db, "riigikohus", day, "metadata")
 
@@ -586,6 +609,9 @@ def index_parliament(db, folder: Path, day: str):
 
 def index_eurlex(db, folder: Path, day: str):
     _index_celex(db, folder, _EU_TYPES)
+    path = folder / "supplement-titles.json"
+    if path.exists() and _read(path):
+        _index_celex(db, folder, ("supplement",))
     _mark(db, "eurlex", day, "titles")
 
 

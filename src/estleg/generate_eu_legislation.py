@@ -330,7 +330,7 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
                 item = by_celex[celex]
                 # Merge author into existing item
                 author_uri = b.get("author", {}).get("value", "")
-                if author_uri:
+                if author_uri and "/authority/country/" not in author_uri:
                     author_code = author_uri.split("/")[-1]
                     if author_code not in item["authors"]:
                         item["authors"].append(author_code)
@@ -338,9 +338,9 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
                 # values (corrigenda). Keep the earliest so the node has a
                 # single deterministic deadline.
                 deadline = b.get("deadline", {}).get("value", "")
-                if deadline:
+                if _is_valid_iso_date(deadline):
                     cur = item.get("transposition_deadline", "")
-                    if not cur or deadline < cur:
+                    if not _is_valid_iso_date(cur) or deadline < cur:
                         item["transposition_deadline"] = deadline
                 title_en = b.get("title_en", {}).get("value", "")
                 if title_en and not item.get("title_en"):
@@ -348,7 +348,10 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
                 continue
 
             author_uri = b.get("author", {}).get("value", "")
-            author_code = author_uri.split("/")[-1] if author_uri else ""
+            # A country can be a co-author in CELLAR but is not an EU institution.
+            author_code = (
+                author_uri.split("/")[-1] if author_uri and "/authority/country/" not in author_uri else ""
+            )
 
             by_celex[celex] = {
                 "celex": celex,
@@ -713,7 +716,9 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
             )
 
     # In-force status
-    if item.get("in_force"):
+    if str(item.get("in_force")).strip().casefold() in {
+        "0", "1", "true", "false", "yes", "no", "y", "n"
+    }:
         in_force_bool = "true" if is_in_force_value(item["in_force"]) else "false"
         node["estleg:inForce"] = {"@value": in_force_bool, "@type": "xsd:boolean"}
 
@@ -829,17 +834,14 @@ def _node_doc_type_id(node: dict) -> str | None:
     return None
 
 
-def _node_in_force(node: dict) -> bool:
-    """Return whether an emitted node's ``estleg:inForce`` literal is ``"true"``.
-
-    Nodes only carry ``estleg:inForce`` when the upstream ``in_force`` payload
-    was truthy (see ``legislation_to_node``); an absent property therefore
-    counts as not-in-force, mirroring the in-force test on the raw row.
-    """
+def _node_in_force(node: dict) -> bool | None:
+    """Preserve the distinction between an explicit false and no CELLAR statement."""
     ref = node.get("estleg:inForce")
     if not isinstance(ref, dict):
-        return False
-    return str(ref.get("@value")).strip().casefold() == "true"
+        return None
+    return {"true": True, "false": False, "1": True, "0": False}.get(
+        str(ref.get("@value")).strip().casefold()
+    )
 
 
 def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]]:
@@ -855,7 +857,7 @@ def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]
     Only legislation individuals are counted — nodes carrying an
     ``estleg:euDocumentType`` ref. The ``owl:Ontology`` header node and any
     other metadata nodes are skipped. Returns
-    ``{type_id: {"total", "in_force", "not_in_force"}}`` keyed by the effective
+    ``{type_id: {"total", "in_force", "not_in_force", optional "unknown"}}`` keyed by the effective
     document-type id suffix (``"Regulation"``, ``"InternationalAgreement"``, …).
     """
     counts: dict[str, dict[str, int]] = {}
@@ -867,7 +869,10 @@ def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]
             type_id, {"total": 0, "in_force": 0, "not_in_force": 0}
         )
         bucket["total"] += 1
-        if _node_in_force(node):
+        status = _node_in_force(node)
+        if status is None:
+            bucket["unknown"] = bucket.get("unknown", 0) + 1
+        elif status:
             bucket["in_force"] += 1
         else:
             bucket["not_in_force"] += 1
@@ -944,13 +949,16 @@ def build_eurlex_lens(
     """Consumer-surface counts: in-force vs historical, plus Estonia relevance."""
     in_force = 0
     not_in_force = 0
+    unknown = 0
     estonia_relevant = 0
     both = 0
     for node in nodes:
         if _node_doc_type_id(node) is None:
             continue
         force = _node_in_force(node)
-        if force:
+        if force is None:
+            unknown += 1
+        elif force:
             in_force += 1
         else:
             not_in_force += 1
@@ -966,6 +974,7 @@ def build_eurlex_lens(
     return {
         "in_force": in_force,
         "not_in_force": not_in_force,
+        "unknown": unknown,
         "estonia_relevant": estonia_relevant,
         "in_force_and_estonia_relevant": both,
         "source": "transposition_mapping.json + estleg:transposedBy",
@@ -1266,6 +1275,7 @@ def main():
             "total": c["total"],
             "in_force": c["in_force"],
             "not_in_force": c["not_in_force"],
+            "unknown": c.get("unknown", 0),
             "file": f"eurlex_{doc_key}s_peep.json",
             "partial": partial_types.get(doc_key, False),
         }
@@ -1287,6 +1297,7 @@ def main():
             "total": c["total"],
             "in_force": c["in_force"],
             "not_in_force": c["not_in_force"],
+            "unknown": c.get("unknown", 0),
             "file": reg_file,
             "partial": reg_partial,
         }

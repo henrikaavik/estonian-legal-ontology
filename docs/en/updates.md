@@ -17,7 +17,9 @@ The [trial updater](../UPDATER_TRIAL.md) checks on first launch, then daily at *
 | Riigi Teataja | Reuse requires matching identifiers and a verified XML digest. A new version requires valid XML. |
 | EIS | Requires an authorized same-day full export for three stages. Missing input yields `awaiting_authorized_export` and retains the previous observation. A recent RSS window is insufficient. |
 | Chancellor of Justice | Checks the first page, up to 20 entries. Disappearance from that page does not prove deletion. |
-| CURIA | Two CELLAR inventories use class and resource type. An Estonian title is required. Unconfirmed losses retain the previous list. Inspect `curia-missing.json`. |
+| Supreme Court | If a document identifier recurs across search pages, the updater retries the year. It requests the decision using both the case number and the document identifier. |
+| CURIA | The updater combines CELLAR class and resource type listings. For missing CELEX identifiers it checks for an Estonian title, then checks the official document notice. |
+| EUR-Lex | The updater checks previously observed identifiers missing from the primary act list, including corrections. If any remain unconfirmed, it retains the last verified list. |
 
 ## How to read the report
 
@@ -43,6 +45,16 @@ The local build and hosted trial updater run independently. Preview the 36 steps
 | 6–32 | Municipal issuers, cross-references, transposition, classification, amendments and similarity. |
 | 33 | Combined graph `combined_ontology.jsonld` and register `INDEX.json`. |
 | 34–36 | Analytical overlay, change list, distribution files and checksums. |
+
+### Court and EU source index
+
+When all three graph dates agree, update their entries together in the staging release’s existing MCP index. Point `--inventory` to the matching annual RIK lists starting with `rk1993.json`. Set `--as-of` to the date shared by the three graphs.
+
+```bash
+python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
+```
+
+A partial graph, count mismatch or inconsistent RIK inventory leaves the previous index intact. Other sources retain their observation dates. Use the MCP tools `source_status` and `search_source_records` to check dates and `graph_id`. In EUR-Lex results, `in_force: null` means the source supplied no statement of legal force.
 
 ## Before publication
 

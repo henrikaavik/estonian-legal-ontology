@@ -43,6 +43,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from pathlib import Path
 
+from estleg import rt_source_evidence
 from estleg.estleg_common import (
     BUILD_EVALUATION_DATE,
     FETCH_HASH_FILENAME,
@@ -51,7 +52,6 @@ from estleg.estleg_common import (
     act_root_node,
     iter_peep_files,
     jsonld_id_values,
-    parse_xml_file,
     save_json,
 )
 from estleg.law_structure import normtehnmarkus_texts
@@ -119,7 +119,14 @@ def ntm_directive_celexes(text: str) -> list[str]:
 
 def parse_ntm_xml(source: Path | ET.Element) -> dict:
     """Parse one RT act XML: ``{global_id, tervikteksti_id, texts, celexes}``."""
-    root = parse_xml_file(source) if isinstance(source, Path) else source
+    if isinstance(source, Path):
+        digest = None
+        if source.stat().st_size > rt_source_evidence._XML_MAX_BYTES:
+            gid = source.stem.removeprefix("reg_")
+            digest = rt_source_evidence.load_evidence().get(gid, {}).get("sha256")
+        root, _ = rt_source_evidence.read_xml(source, digest)
+    else:
+        root = source
     meta = parse_act_metadata(root)
     texts = normtehnmarkus_texts(root)
     celexes: list[str] = []

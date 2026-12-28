@@ -145,3 +145,21 @@ def test_missing_later_page_is_not_a_complete_sweep(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(gcd, "_get_search_page", lambda _params: next(pages))
     with pytest.raises(gcd.PartialYearError, match="year 2026"):
         gcd.fetch_year(2026)
+
+
+def test_repeated_object_id_restarts_pagination(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gcd, "PAGE_SIZE", 1)
+    monkeypatch.setattr(gcd.time, "sleep", lambda *_a: None)
+    first = "Tulemusi leiti kokku: 2"
+    row = "<table><tr><td>01.01.2026</td><td>1-26-1</td><td>Otsus</td><td>123</td></tr></table>"
+    pages = iter([first + row, row, first + row, row.replace("123", "456")])
+    monkeypatch.setattr(gcd, "_get_search_page", lambda _params: next(pages))
+    assert [r["object_id"] for r in gcd.fetch_year(2026)] == ["123", "456"]
+
+
+def test_persistent_duplicate_is_partial_even_at_advertised_total(monkeypatch):
+    row = {"object_id": "123"}
+    monkeypatch.setattr(gcd, "_fetch_year_pages", lambda _year: [row, row])
+    monkeypatch.setattr(gcd.time, "sleep", lambda *_a: None)
+    with pytest.raises(gcd.PartialYearError, match="1 distinct object IDs in 2 rows"):
+        gcd.fetch_year(2026)

@@ -85,12 +85,25 @@ is a rolling first-page sample. The identified EstLeg client checks HTTP
 status, HTML, the displayed range, row count (up to 20), unique keys, dates
 and official links. Entries leaving this window are not confirmed deletions.
 
+**Riigikohus.** Repeated RIK document IDs across result pages trigger a
+retry of the year. A repeated ID may have displaced a different document
+even when the row count matches. Distinct documents in one case keep
+their own links and text cache entries.
+
+**EUR-Lex and CURIA.** The worker asks CELLAR for the Estonian titles of
+previously observed CELEX identifiers missing from the bulk results. It
+checks up to 2,000 gaps in batches of 80, retrying only unresolved IDs.
+For EUR-Lex the extra titles, including corrections, go into
+`inputs/supplement-titles.json`. A remaining gap triggers the fallback
+to the previous observation. A missing legal force statement stays
+unknown in the graph and MCP index.
+
 **CURIA.** Each weekly run queries the Publications Office
 [knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)
 by CDM class and by explicit resource type. Each path requires a titled
 Estonian expression. The two inventories in `inputs/curia-by-class.json`
 and `inputs/curia-by-type.json` support review of the combined list.
-If older identifiers are absent from both, the worker can check up to 250
+If exact title checks also leave gaps, the worker can check up to 250
 [branch notices](https://op.europa.eu/en/web/cellar/cellar-data/metadata/metadata-notices).
 It validates the CELEX, document type, work link, language and title and
 records the XML digest in `inputs/curia-notices.json`. It waits one second

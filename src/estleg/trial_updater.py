@@ -112,11 +112,15 @@ def complete_curia(db, folder):
     missing = previous - current
     save_json(folder / "curia-by-class.json", sorted(by_class))
     save_json(folder / "curia-by-type.json", sorted(by_type))
+    confirmed = builder.cellar_inventory.confirm_titles(missing)
+    current.update(confirmed)
+    missing = previous - current
     verified = curia_notices.reconcile(folder, missing) if missing else {}
     save_json(folder / "curia.json", sorted(current | (missing & verified.keys())))
     return {
         "class_records": len(by_class),
         "additional_by_type": len(by_type - by_class),
+        "confirmed_celex": len(confirmed),
         "sparql_missing": len(missing),
         "confirmed_by_notice": len(verified),
     }
@@ -147,8 +151,11 @@ def fetch_one(db, source, folder, day, cache, staged):
             fetch(folder, day)
         else:
             fetch(folder)
+        if source == "eurlex":
+            prior = db.execute("SELECT identifier FROM prior.records WHERE source=?", (source,))
+            extra["confirmed_celex"] = builder.supplement_cellar(folder, source, {r[0] for r in prior})
         if source == "curia":
-            extra = complete_curia(db, folder)
+            extra.update(complete_curia(db, folder))
     index(db, folder, day)
     return extra
 
@@ -204,9 +211,16 @@ def differences(db, source):
     """Compare by source identity, preserving removals as review candidates."""
 
     def rows(schema):
+        # Compare fields that the upstream listing actually reports. The
+        # published source index also includes graph links and full-text flags.
+        projection = {
+            "riigikohus": "json_array(label,json_extract(details,'$.date'),json_extract(details,'$.kind'))",
+            "eurlex": "label",
+            "curia": "identifier",
+        }.get(source, "json_array(label,alias,details)")
         return dict(
             db.execute(
-                f"SELECT identifier,json_array(label,alias,details) FROM {schema}.records WHERE source=?",
+                f"SELECT identifier,{projection} FROM {schema}.records WHERE source=?",
                 (source,),
             )
         )

@@ -160,9 +160,9 @@ def test_metadata_distributions_publish_the_code_budgets() -> None:
 
 
 def test_main_reports_remediation_on_failure(capsys: pytest.CaptureFixture[str]) -> None:
-    assert crs.main(["--evaluation-date", "2026-09-04"]) == 1
+    assert crs.main(["--evaluation-date", date.max.isoformat()]) == 1
     out = capsys.readouterr().out
-    assert "evaluation_date=2026-09-04 (explicit)" in out
+    assert f"evaluation_date={date.max.isoformat()} (explicit)" in out
     assert "SLA FAIL" in out
     assert "Remediation:" in out and "#691" in out
 

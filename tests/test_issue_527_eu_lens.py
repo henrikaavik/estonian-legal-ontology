@@ -187,7 +187,9 @@ def test_committed_index_has_lens_and_directives_are_tagged() -> None:
     not_in_force = sum(entry["not_in_force"] for entry in index["by_type"].values())
     assert lens["in_force"] == in_force
     assert lens["not_in_force"] == not_in_force
-    assert in_force + not_in_force == index["total_acts"]
+    unknown = sum(entry.get("unknown", 0) for entry in index["by_type"].values())
+    assert lens["unknown"] == unknown
+    assert in_force + not_in_force + unknown == index["total_acts"]
     assert lens["estonia_relevant"] >= 200
     assert lens["in_force_and_estonia_relevant"] >= 1
     report = json.loads(REPORT.read_text(encoding="utf-8"))

@@ -39,17 +39,17 @@ def _curia_node() -> dict:
         "@id": CURIA_NODE_ID,
         "@type": ["owl:NamedIndividual", "estleg:EUCourtDecision"],
         "rdfs:label": "Üldkohtu … määrus … Kohtuasi T-624/16 TO.",
-        "estleg:celexNumber": "62016TT0624",
+        "estleg:celexNumber": "62016TO0624",
         "estleg:euCourtDecisionType": {"@id": "estleg:EUDecType_Other"},
         "estleg:euCourt": {"@id": "estleg:EUCourt_CourtOfJustice"},
         "estleg:eurLexLink": {
-            "@value": "https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:62016TT0624",
+            "@value": "https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:62016TO0624",
             "@type": "xsd:anyURI",
         },
         "estleg:ecliIdentifier": "ECLI:EU:T:2019:47",
         "estleg:euCaseNumber": "T-624/16",
-        "owl:sameAs": {"@id": "http://publications.europa.eu/resource/celex/62016TT0624"},
-        "dcterms:source": {"@id": "http://publications.europa.eu/resource/celex/62016TT0624"},
+        "owl:sameAs": {"@id": "http://publications.europa.eu/resource/celex/62016TO0624"},
+        "dcterms:source": {"@id": "http://publications.europa.eu/resource/celex/62016TO0624"},
     }
 
 
@@ -64,7 +64,7 @@ def test_curia_fix_corrects_celex_court_and_type() -> None:
     assert res["celex_in_links"] is True
 
     node = doc["@graph"][0]
-    assert node["estleg:celexNumber"] == "62016TO0624"
+    assert node["estleg:celexNumber"] == "62016TT0624"
     assert node["estleg:euCourt"]["@id"] == "estleg:EUCourt_GeneralCourt"
     assert node["estleg:euCourtDecisionType"]["@id"] == "estleg:EUDecType_Order"
 
@@ -75,10 +75,10 @@ def test_curia_fix_rewrites_celex_in_all_link_fields() -> None:
     fix_curia_doc(doc)
     node = doc["@graph"][0]
 
-    assert "62016TT0624" not in node["estleg:eurLexLink"]["@value"]
-    assert node["estleg:eurLexLink"]["@value"].endswith("CELEX:62016TO0624")
-    assert node["owl:sameAs"]["@id"].endswith("/celex/62016TO0624")
-    assert node["dcterms:source"]["@id"].endswith("/celex/62016TO0624")
+    assert "62016TO0624" not in node["estleg:eurLexLink"]["@value"]
+    assert node["estleg:eurLexLink"]["@value"].endswith("CELEX:62016TT0624")
+    assert node["owl:sameAs"]["@id"].endswith("/celex/62016TT0624")
+    assert node["dcterms:source"]["@id"].endswith("/celex/62016TT0624")
 
 
 def test_curia_fix_leaves_node_id_untouched() -> None:

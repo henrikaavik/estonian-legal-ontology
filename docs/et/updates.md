@@ -17,7 +17,9 @@
 | Riigi Teataja | Muutmata sätteid kasutatakse uuesti ainult samade tunnuste ja kontrollitud XML-räsi korral. Uus redaktsioon vajab kehtivat XML-i. |
 | EIS | Vajalik on sama päeva lubatud täisväljavõte kolmest menetlusetapist. Puudumisel on olek `awaiting_authorized_export`. Uuendaja säilitab eelmise seisu. RSS-i lühiloendist ei piisa. |
 | Õiguskantsler | Kontrollitakse loendi esimest lehte, kuni 20 kirjet. Lehelt kadumine ei tõenda kustutamist. |
-| CURIA | CELLARi kaks loendit lähtuvad dokumendi klassist ja liigist. Kontrollitakse eestikeelset pealkirja. Kui varasema kirje kadumist ei saa kinnitada, säilib eelmine loend. Vaata `curia-missing.json`. |
+| Riigikohus | Kui sama dokumenditunnus esineb mitmel otsingulehel, loetakse aasta uuesti. Lahendi päringus kasutatakse koos kohtuasja numbrit ja dokumenditunnust. |
+| CURIA | Uuendaja ühendab CELLARi klassi- ja liigipäringu tulemused. Puuduvaid CELEXi tunnuseid kontrollib ta esmalt eestikeelse pealkirja ja seejärel ametliku dokumendikirje järgi. |
+| EUR-Lex | Uuendaja kontrollib eraldi varasemaid tunnuseid, mis puuduvad põhiaktide loendist. Nende hulgas võib olla parandusi. Kui tunnuseid jääb puudu, säilib eelmine kontrollitud loend. |
 
 ## Kuidas aruannet lugeda?
 
@@ -43,6 +45,16 @@ Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõl
 | 6–32 | KOV väljaandjad, ristviited, ülevõtt, liigitus, muudatused ja sarnasusseosed. |
 | 33 | Koondgraaf `combined_ontology.jsonld` ja register `INDEX.json`. |
 | 34–36 | Analüüsikiht, muudatuste loend, jaotusfailid ja kontrollsummad. |
+
+### Kohtute ja ELi allikaindeks
+
+Kui kolme graafi kuupäevad kattuvad, saab nende kirjed prooviväljaande olemasolevas MCP indeksis koos asendada. Anna `--inventory` kaudu sama väljavõtte RIK-i aastaloendite kaust alates failist `rk1993.json`. `--as-of` peab kattuma kõigi kolme graafi kuupäevaga.
+
+```bash
+python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
+```
+
+Osalise graafi, kirjete arvu lahknevuse või sobimatu RIK-i loendi korral jääb senine indeks alles. Teiste allikate vaatluskuupäevad ei muutu. Kontrolli MCP tööriistadega `source_status` ja `search_source_records` kuupäevi ning välja `graph_id`. EUR-Lexi märge `in_force: null` tähendab, et allikas ei andnud kehtivuse kohta vastust.
 
 ## Enne avaldamist
 

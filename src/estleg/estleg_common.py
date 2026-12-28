@@ -1789,7 +1789,7 @@ def heuristic_confidence_for_node(node: dict) -> str | None:
 # ``ESTLEG_BUILD_EVALUATION_DATE`` env var) and passes it to the temporal step
 # via ``--evaluation-date``.
 BUILD_EVALUATION_DATE: str = os.environ.get(
-    "ESTLEG_BUILD_EVALUATION_DATE", "2026-10-09"
+    "ESTLEG_BUILD_EVALUATION_DATE", "2026-12-27"
 )
 # Single pinned coverage-report timestamp (#295 / #465). Deterministic and
 # tied to the evaluation date so tracked sidecars do not churn on reruns

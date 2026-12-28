@@ -300,3 +300,24 @@ def test_old_cached_redaction_cannot_replace_current_assertions(tmp_path):
     before = path.read_bytes()
     ntm.apply_ntm([rt / "tubakaseadus__tid99.xml"], krr_dir=krr)
     assert path.read_bytes() == before
+
+
+def test_ntm_oversized_attachment_requires_reviewed_xml(tmp_path, monkeypatch):
+    import hashlib
+
+    proof = ntm.rt_source_evidence
+    monkeypatch.setattr(proof, "_XML_MAX_BYTES", 512)
+    path = tmp_path / "reg_123.xml"
+    payload = _xml("5", "Direktiiv 2001/29/EÜ").replace(
+        "</akt>", '<fail failVorming="pdf">' + "A" * 800 + "</fail></akt>"
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(proof, "load_evidence", lambda: {})
+    with pytest.raises(ValueError, match="verified digest"):
+        ntm.parse_ntm_xml(path)
+    evidence = {"123": {"sha256": hashlib.sha256(payload).hexdigest()}}
+    monkeypatch.setattr(proof, "load_evidence", lambda: evidence)
+    assert ntm.parse_ntm_xml(path)["celexes"] == ["32001L0029"]
+    path.write_bytes(payload + b" ")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        ntm.parse_ntm_xml(path)

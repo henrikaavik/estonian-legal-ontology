@@ -1040,7 +1040,7 @@ def _stub_fetch_ok(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Make ``fetch_decision_text`` return deterministic text; track calls."""
     seen: list[str] = []
 
-    def _fake(case_nr, *, use_cache=True, session_fetched=None):
+    def _fake(case_nr, *, object_id="", use_cache=True, session_fetched=None):
         if session_fetched is not None:
             session_fetched[:] = [True]
         seen.append(case_nr)
@@ -1096,7 +1096,7 @@ class TestEnrichFullText:
     def test_fetched_full_text_is_screened_before_it_is_written(
         self, _fake_rk_dir: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def _fake(case_nr, *, use_cache=True, session_fetched=None):
+        def _fake(case_nr, *, object_id="", use_cache=True, session_fetched=None):
             if session_fetched is not None:
                 session_fetched[:] = [True]
             return f"Kostja A. B isikukoodiga {SYNTHETIC_ISIKUKOOD} vaidleb."
@@ -1126,7 +1126,7 @@ class TestEnrichFullText:
             json.dumps(doc, indent=2) + "\n", encoding="utf-8"
         )
 
-        def _fake(case_nr, *, use_cache=True, session_fetched=None):
+        def _fake(case_nr, *, object_id="", use_cache=True, session_fetched=None):
             if session_fetched is not None:
                 session_fetched[:] = [True]
             return f"isikukood {SYNTHETIC_ISIKUKOOD}"
@@ -1173,7 +1173,7 @@ class TestEnrichFullText:
     def test_failed_fetch_does_not_add_property(
         self, _fake_rk_dir: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def _fake(case_nr, *, use_cache=True, session_fetched=None):
+        def _fake(case_nr, *, object_id="", use_cache=True, session_fetched=None):
             if session_fetched is not None:
                 session_fetched[:] = [True]
 
@@ -1305,3 +1305,35 @@ class TestIndexCountsExcludeDuplicates:
         # The advertised total must equal the emitted node count — the
         # invariant #398 guards against drifting.
         assert index["total_decisions"] == len(emitted_nodes)
+
+
+def test_rik_rejects_another_document_in_the_same_case(monkeypatch, tmp_path):
+    monkeypatch.setattr(gcd, "COURT_TEXT_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(gcd, "DETAIL_RATE_DELAY", 0)
+    monkeypatch.setattr(gcd, "extract_decision_text", lambda _: "Wrong document")
+    monkeypatch.setattr(gcd, "_http_get_decision_page", lambda _: 'data-faili-objekt-id="123"')
+    gcd._court_text_cache_path("3-18-1432/93").write_text("Wrong cache")
+    assert gcd.fetch_decision_text("3-18-1432/93", object_id="456") is None
+
+
+def test_replacement_object_keeps_only_an_unambiguous_short_iri():
+    old = dict(case_nr="1-26-123/1", date="01.02.2026", decision_type="Kohtuotsus", object_id="7")
+    node = gcd.decision_to_node(old, 2026, set())
+    replacement = {**old, "object_id": "8"}
+    case = old["case_nr"]
+    short = gcd.rk_short_iri(case)
+    for records, expected in (
+        ([replacement], short),
+        ([{**replacement, "date": "02.02.2026"}], short + "_8"),
+        ([{**replacement, "decision_type": "Kohtumäärus"}], short + "_8"),
+        ([old, replacement], short + "_8"),
+    ):
+        scheme = gcd.RkIriScheme()
+        scheme.seed_from_graph([node])
+        scheme.plan(records)
+        assert scheme.mint(case, "8") == expected
+
+    reserved = gcd.RkIriScheme({(case, "9"): short + "_9"})
+    reserved.seed_from_graph([node])
+    reserved.plan([replacement])
+    assert reserved.mint(case, "8") == short + "_8"

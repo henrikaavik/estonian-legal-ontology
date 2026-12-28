@@ -464,16 +464,14 @@ def test_count_emitted_skips_non_legislation_nodes() -> None:
     assert counts["Regulation"]["total"] == 1
 
 
-def test_count_emitted_absent_inforce_counts_as_not_in_force() -> None:
-    """A node with no estleg:inForce property (upstream in_force was falsy/absent)
-    counts as not-in-force, mirroring the raw is_in_force_value semantics (#398)."""
+def test_count_emitted_absent_inforce_is_unknown() -> None:
     # No in_force key -> legislation_to_node emits no estleg:inForce property.
     node = mod.legislation_to_node(
         {"celex": "32016R0679", "title": "GDPR", "authors": []}, "Regulation"
     )
     assert "estleg:inForce" not in node
     counts = mod.count_emitted_by_doc_type([node])
-    assert counts["Regulation"] == {"total": 1, "in_force": 0, "not_in_force": 1}
+    assert counts["Regulation"] == {"total": 1, "in_force": 0, "not_in_force": 0, "unknown": 1}
 
 
 # ---------------------------------------------------------------------------
@@ -531,3 +529,27 @@ def test_fetch_dedup_merges_authors_and_keeps_earliest_deadline(monkeypatch) -> 
     assert items[0]["transposition_deadline"] == "2013-06-01"
     # The unrelated second item is untouched.
     assert items[1]["authors"] == ["COM"]
+
+
+def test_skip_country_author_and_placeholder_deadlines(monkeypatch):
+    authority = "http://publications.europa.eu/resource/authority/"
+    bindings = [
+        _celex_binding("32005D0520", author=authority + "country/MKD"),
+        _celex_binding("32005D0520", author=authority + "corporate-body/CONSIL"),
+        _celex_binding("32005D0520", author=authority + "country/MKD"),
+        _celex_binding("32011L0083", deadline="1001-01-01"),
+        _celex_binding("32011L0083", deadline="2013-06-01"),
+        _celex_binding("32011L0083", deadline="1002-02-02"),
+    ]
+    monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _: bindings)
+    items, _ = mod.fetch_legislation_type("cdm:directive")
+    assert items[0]["authors"] == ["CONSIL"]
+    assert items[1]["transposition_deadline"] == "2013-06-01"
+
+
+def test_explicit_false_is_not_unknown():
+    item = {"celex": "32005D0520", "title": "Otsus", "in_force": False}
+    node = mod.legislation_to_node(item, "Decision")
+    assert mod._node_in_force(node) is False
+    item["in_force"] = "unspecified"
+    assert mod._node_in_force(mod.legislation_to_node(item, "Decision")) is None

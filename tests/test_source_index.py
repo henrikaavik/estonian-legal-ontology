@@ -550,3 +550,23 @@ def test_rt_never_combines_incomplete_pages(monkeypatch):
     with pytest.raises(ValueError, match="Duplicate redactions"):
         builder.fetch_rt("kov", DAY)
     assert len(set(sizes)) == len(sizes) == 3
+
+
+def test_supplement_cellar_only_adds_confirmed_gaps(tmp_path, monkeypatch):
+    def lookup(keys):
+        assert keys == {"31968R0259(02)R(01)", "missing"}
+        return {"31968R0259(02)R(01)": "Parandus"}
+
+    for kind, letter in builder._EU_TYPES.items():
+        (tmp_path / f"{kind}-titles.json").write_text(json.dumps({f"32026{letter}0001": kind}))
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lookup)
+    old = {"32026R0001", "31968R0259(02)R(01)", "missing"}
+    assert builder.supplement_cellar(tmp_path, "eurlex", old) == 1
+    assert builder._read(tmp_path / "supplement-titles.json") == {"31968R0259(02)R(01)": "Parandus"}
+
+
+def test_curia_supplement_keeps_newly_discovered_ids(tmp_path, monkeypatch):
+    (tmp_path / "curia.json").write_text('["62026CJ0002"]')
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lambda keys: {min(keys): "Otsus"})
+    assert builder.supplement_cellar(tmp_path, "curia", {"62026CJ0001", "62026CJ0003"}) == 1
+    assert builder._read(tmp_path / "curia.json") == ["62026CJ0001", "62026CJ0002"]

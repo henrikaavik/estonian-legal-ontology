@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from rdflib import Graph
 
 from estleg import eurlex_common
 from estleg import generate_eu_court_decisions as curia
@@ -47,6 +48,38 @@ def test_curia_pagination_query_is_ordered(monkeypatch):
     assert items == []
     assert partial is False
     assert "ORDER BY ?work" in queries[0]
+
+
+def test_curia_imports_judgment_and_opinion_without_subclass_inference(monkeypatch):
+    """Montte's two works have distinct CELLAR classes and CELEX identifiers."""
+    graph = Graph().parse(
+        format="turtle",
+        data="""
+        @prefix cdm: <http://publications.europa.eu/ontology/cdm#> .
+        @prefix lang: <http://publications.europa.eu/resource/authority/language/> .
+        @prefix ex: <urn:test:> .
+        ex:judgment a cdm:judgement ; cdm:resource_legal_id_celex "62016CJ0546" .
+        ex:opinion a cdm:opinion_advocate-general ; cdm:resource_legal_id_celex "62016CC0546" .
+        ex:j_et cdm:expression_belongs_to_work ex:judgment ;
+                cdm:expression_uses_language lang:EST ;
+                cdm:expression_title "Euroopa Kohtu otsus, C-546/16" .
+        ex:o_et cdm:expression_belongs_to_work ex:opinion ;
+                cdm:expression_uses_language lang:EST ;
+                cdm:expression_title "Kohtujuristi ettepanek, C-546/16" .
+        """,
+    )
+
+    def local_query(query):
+        return json.loads(graph.query(query).serialize(format="json"))["results"]["bindings"]
+
+    monkeypatch.setattr(curia, "sparql_query", local_query)
+    items, partial = curia.fetch_all_case_law()
+    assert not partial
+    by_id = {
+        item["celex"]: curia.classify_from_celex(item["celex"])[0]
+        for item in items
+    }
+    assert by_id == {"62016CJ0546": "Judgment", "62016CC0546": "AGOpinion"}
 
 
 def test_curia_classifies_efta_and_newer_order_codes():

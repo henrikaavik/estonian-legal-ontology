@@ -5,29 +5,9 @@ Repairs three instance-level defects verified for #588 WITHOUT re-running any
 network-backed generator. Each fix is a value-level correction on a single
 already-emitted node, mirroring what the (already-fixed) generators would emit:
 
-1. **CURIA order ``EUCJ_62016TT0624``** (``curia/curia_other_peep.json``) —
-   malformed CELEX + wrong court/decision-type. The ``rdfs:label``
-   ("Üldkohtu … määrus … Kohtuasi T-624/16 TO"), the ECLI
-   (``ECLI:EU:T:2019:47`` — ``T`` = General Court) and the case number
-   (``T-624/16``) all describe a General Court **order**, yet the record was
-   typed ``EUCourt_CourtOfJustice`` / ``EUDecType_Other`` and carries an
-   invalid CELEX (``62016TT0624`` — ``TT`` is not a CELEX descriptor; the order
-   document type is ``TO``). Repairs:
-
-     * ``estleg:celexNumber``           ``62016TT0624`` -> ``62016TO0624``
-     * ``estleg:euCourt``               ``EUCourt_CourtOfJustice`` -> ``EUCourt_GeneralCourt``
-     * ``estleg:euCourtDecisionType``   ``EUDecType_Other`` -> ``EUDecType_Order``
-     * the SAME bad CELEX token embedded in ``estleg:eurLexLink`` (``@value``;
-       legacy ``estleg:curiaLink``), ``owl:sameAs`` (``@id``) and
-       ``dcterms:source`` (``@id``) is rewritten
-       too, so the node stays internally consistent — otherwise
-       ``celexNumber`` would contradict its own ``owl:sameAs`` identity claim
-       and the CELLAR/EUR-Lex links would resolve to a non-existent CELEX.
-
-   The node ``@id`` (``estleg:EUCJ_62016TT0624``) is LEFT unchanged: it is an
-   opaque identifier, nothing in ``krr_outputs/`` references it except the
-   generated ``curia_combined.jsonld`` (rebuilt by the combined builder), and
-   renaming it here would diverge from that generated artifact until a regen.
+1. **CURIA order EUCJ_62016TT0624** — use CELLAR's TT identifier
+   (ECLI:EU:T:2019:47), distinct from TO (ECLI:EU:T:2017:94). Reverse the
+   earlier erroneous alias while preserving the published node IRI.
 
 2. **Five EP "Texts Adopted"** (``eurlex/eurlex_regulations_peep.json``) —
    sector-5 type-AP CELEX (``52025AP0047/0045/0108/0102/0101``) mistyped
@@ -82,8 +62,8 @@ CURIA_FILE = KRR_DIR / "curia" / "curia_other_peep.json"
 # subcorpus-parity gate flags drift (#643 lesson).
 CURIA_COMBINED = KRR_DIR / "curia" / "curia_combined.jsonld"
 CURIA_NODE_ID = "estleg:EUCJ_62016TT0624"
-CURIA_BAD_CELEX = "62016TT0624"
-CURIA_GOOD_CELEX = "62016TO0624"
+CURIA_BAD_CELEX = "62016TO0624"
+CURIA_GOOD_CELEX = "62016TT0624"
 CURIA_COURT_WRONG = "estleg:EUCourt_CourtOfJustice"
 CURIA_COURT_RIGHT = "estleg:EUCourt_GeneralCourt"
 CURIA_TYPE_WRONG = "estleg:EUDecType_Other"

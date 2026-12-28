@@ -66,13 +66,17 @@ def test_derive_case_number_from_celex_cj_cv_tt() -> None:
     assert mod.derive_case_number_from_celex("62016TT0624") == "T-624/16"
 
 
+def test_derive_case_number_for_efta_court() -> None:
+    assert mod.derive_case_number_from_celex("E2014J0018") == "E-18/14"
+
+
 def test_derive_case_number_ignores_celex_suffix() -> None:
     assert mod.derive_case_number_from_celex("62015CV0001(01)") == "C-1/15"
 
 
 def test_derive_case_number_rejects_unknown_shape() -> None:
     assert mod.derive_case_number_from_celex("82015EE1202(01)") is None
-    assert mod.derive_case_number_from_celex("E2014J0018") is None
+    assert mod.derive_case_number_from_celex("E2014X0018") is None
     assert mod.derive_case_number_from_celex("") is None
 
 

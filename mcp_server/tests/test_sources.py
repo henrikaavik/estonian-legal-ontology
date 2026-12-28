@@ -219,3 +219,27 @@ def test_no_database_requires_exact_manifest_identity(database, dated_law):
     assert result["legal_text"] == "Graafi tekst" and result["redaction_id"] == "123"
     dated_law["estleg:contentHash"] = "other"
     assert "note" in server.get_provision("ÜS", "22¹²", "2026-10-10")
+
+
+@pytest.mark.parametrize(
+    "source,identifier,metadata",
+    [
+        ("riigikohus", "99", {"canonical_object_id": "7", "has_full_text": True}),
+        ("curia", "62026CJ0001", {"interprets_eu_law": ["estleg:EU_32026L0001"]}),
+        ("eurlex", "32026L0001", {"in_force": None, "transposition_deadline": "2028-04-12"}),
+    ],
+)
+def test_graph_metadata_reaches_mcp_without_copying_full_text(database, source, identifier, metadata):
+    fields = {"graph_id": "estleg:Example", **metadata}
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute(
+            "INSERT INTO inventory VALUES(?, '2026-12-28', 'graph_metadata', 1, 'digest')",
+            (source,),
+        )
+        db.execute(
+            "INSERT INTO records VALUES(?, ?, 'Sample', ?, 'sample', ?)",
+            (source, identifier, identifier.lower(), json.dumps(fields)),
+        )
+    reply = server.search_source_records(source, identifier)
+    assert reply["inventory"]["as_of"] == "2026-12-28"
+    assert reply["results"] == [{"identifier": identifier, "label": "Sample", **fields}]

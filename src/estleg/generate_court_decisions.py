@@ -587,8 +587,24 @@ def fetch_year(year: int) -> list[dict]:
     Every page is retried (``YEAR_RETRIES``, exponential backoff). A page
     that still fails raises :class:`PartialYearError` — the caller decides
     whether a partial year is acceptable (``--allow-partial``); it is never
-    silently dropped (#693).
+    silently dropped (#693). RIK can repeat a row across page boundaries
+    while still returning the advertised total. Retry the entire year in
+    that case, since dropping the duplicate would conceal a missing record.
     """
+    for attempt in range(YEAR_RETRIES):
+        rows = _fetch_year_pages(year)
+        distinct = len({row["object_id"] for row in rows})
+        if distinct == len(rows):
+            return rows
+        if attempt + 1 < YEAR_RETRIES:
+            logger.warning("RIK year %s repeated object IDs across pages, retrying", year)
+            time.sleep(RATE_DELAY * (2**attempt))
+    raise PartialYearError(
+        f"rikos year {year}: {distinct} distinct object IDs in {len(rows)} rows"
+    )
+
+
+def _fetch_year_pages(year: int) -> list[dict]:
     # First request to get total count
     first_page = _get_search_page({"aasta": year, "pageSize": PAGE_SIZE})
 
@@ -752,7 +768,7 @@ def generate_schema_nodes() -> list[dict]:
             "rdfs:comment": {
                 "@value": (
                     "Direct rikos.rik.ee document URL derived from "
-                    "rikObjectId (https://rikos.rik.ee/Lahend/Index?id={id})."
+                    "caseNumber and rikObjectId (RIK LahendiOtsingEriVaade)."
                 ),
                 "@language": "en",
             },
@@ -916,7 +932,7 @@ def _ensure_ecli_see_also(node: dict, ecli: str) -> bool:
 
 # Direct rikos.rik.ee document URL (#442). Search-result ``decisionLink``
 # stays on riigikohus.ee; this is the object-id document page.
-_RIKOS_DOCUMENT_URL = "https://rikos.rik.ee/Lahend/Index?id={oid}"
+_RIKOS_DOCUMENT_URL = "https://rikos.rik.ee/LahendiOtsingEriVaade"
 # Chamber names sit in the document head; later body text cites other
 # chambers / "üldkogule" and must not be read as the deciding bench.
 _CHAMBER_HEADER_CHARS = 400
@@ -953,9 +969,12 @@ _CHAMBER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-def rikos_url_from_object_id(oid: str) -> str:
+def rikos_url_from_object_id(oid: str, case_nr: str) -> str:
     """Return the direct rikos.rik.ee document URL for a RIK object id."""
-    return _RIKOS_DOCUMENT_URL.format(oid=(oid or "").strip())
+    if not oid.strip() or not case_nr.strip():
+        raise ValueError("Both case number and RIK object id are required")
+    query = urllib.parse.urlencode({"asjaNr": case_nr.strip(), "failObjektId": oid.strip()})
+    return f"{_RIKOS_DOCUMENT_URL}?{query}"
 
 
 def extract_chamber(legal_text: str) -> str | None:
@@ -1102,6 +1121,7 @@ class RkIriScheme:
         self.collisions: dict[tuple[str, str], str] = dict(collisions or {})
         self.holders: dict[str, str] = {}
         self.new_collisions: list[dict[str, str]] = []
+        self._short_keys: dict[str, tuple[str, str, str]] = {}
 
     @classmethod
     def frozen(cls, path: Path | None = None) -> "RkIriScheme":
@@ -1129,7 +1149,11 @@ class RkIriScheme:
             if not isinstance(case_nr, str) or not oid:
                 continue
             if node.get("@id") == rk_short_iri(case_nr):
-                self.holders.setdefault(rk_short_iri(case_nr), oid)
+                short = rk_short_iri(case_nr)
+                self.holders.setdefault(short, oid)
+                key = court_decision_content_key_from_node(node)
+                if key and all(key) and self.holders[short] == oid:
+                    self._short_keys[short] = key
 
     def plan(self, decisions: list[dict]) -> None:
         """Pre-assign unheld short IRIs to the lowest oid of each caseNumber."""
@@ -1140,6 +1164,26 @@ class RkIriScheme:
             if not case_nr or not oid or (case_nr, oid) in self.collisions:
                 continue
             groups.setdefault(case_nr, []).append(oid)
+        # RIK sometimes replaces an object under the same case/date/type.
+        # Only transfer the short IRI for an unambiguous exact match. A real
+        # second order under the same case must still receive its own IRI.
+        reserved = {rk_short_iri(case) for case, _ in self.collisions}
+        for dec in decisions:
+            short = rk_short_iri((dec.get("case_nr") or "").strip())
+            key = self._short_keys.get(short)
+            if not key or len(groups.get(key[0], [])) != 1:
+                continue
+            if short in reserved:
+                continue
+            kind = DECISION_TYPES.get(dec.get("decision_type", ""))
+            if not kind or key[2] != f"estleg:DecisionType_{kind[0]}":
+                continue
+            try:
+                issued = datetime.strptime(dec.get("date") or "", "%d.%m.%Y").date()
+            except ValueError:
+                continue
+            if key[0] == dec["case_nr"].strip() and key[1] == issued.isoformat():
+                self.holders[short] = groups[key[0]][0]
         for case_nr, oids in groups.items():
             self.holders.setdefault(rk_short_iri(case_nr), min(oids, key=_oid_sort_key))
 
@@ -1538,7 +1582,7 @@ def decision_to_node(
     if dec.get("object_id"):
         node["estleg:rikObjectId"] = dec["object_id"]
         node["estleg:rikosUrl"] = _typed_any_uri(
-            rikos_url_from_object_id(dec["object_id"])
+            rikos_url_from_object_id(dec["object_id"], dec["case_nr"])
         )
 
     legal_text = dec.get("legal_text") or dec.get("legalText") or ""
@@ -1774,8 +1818,9 @@ def backfill_rk_identity(node: dict) -> bool:
     changed = False
 
     oid = _unwrap_literal(node.get("estleg:rikObjectId"))
-    if oid:
-        url = rikos_url_from_object_id(oid)
+    case_nr = _unwrap_literal(node.get("estleg:caseNumber"))
+    if oid and case_nr:
+        url = rikos_url_from_object_id(oid, case_nr)
         existing = node.get("estleg:rikosUrl")
         existing_url = _unwrap_literal(existing)
         if existing_url != url:
@@ -1986,7 +2031,8 @@ def _http_get_decision_page(url: str) -> str:
 
 
 def fetch_decision_text(
-    case_nr: str, *, use_cache: bool = True, session_fetched: list[bool] | None = None
+    case_nr: str, *, object_id: str = "", use_cache: bool = True,
+    session_fetched: list[bool] | None = None,
 ) -> str | None:
     """Fetch the full text of a Supreme Court decision by case number.
 
@@ -2013,7 +2059,9 @@ def fetch_decision_text(
     if not case_nr:
         return None
 
-    cache_path = _court_text_cache_path(case_nr)
+    # Several documents can share a case number. Never reuse their case-only cache.
+    object_id = object_id.strip()
+    cache_path = _court_text_cache_path(f"{case_nr}#{object_id}" if object_id else case_nr)
     if use_cache and _court_text_cache_is_fresh(cache_path):
         try:
             text = cache_path.read_text(encoding="utf-8")
@@ -2025,14 +2073,18 @@ def fetch_decision_text(
     if session_fetched is not None:
         session_fetched[:] = [True]
     try:
-        html_text = _http_get_decision_page(_detail_url(case_nr))
+        url = rikos_url_from_object_id(object_id, case_nr) if object_id else _detail_url(case_nr)
+        html_text = _http_get_decision_page(url)
     except Exception as exc:  # noqa: BLE001 — terminal failure for this decision
         logger.warning("fetch_decision_text: %s — %s", case_nr, exc)
         time.sleep(DETAIL_RATE_DELAY)
         return None
 
-    text = extract_decision_text(html_text)
     time.sleep(DETAIL_RATE_DELAY)
+    if object_id and re.findall(r'data-faili-objekt-id="(\d+)"', html_text) != [object_id]:
+        logger.warning("RIK did not return the requested document %s", object_id)
+        return None
+    text = extract_decision_text(html_text)
 
     if text is None:
         logger.warning(
@@ -2139,7 +2191,8 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
 
             attempted += 1
             text = fetch_decision_text(
-                case_nr, use_cache=use_cache, session_fetched=session_fetched
+                case_nr, object_id=_unwrap_literal(node.get("estleg:rikObjectId")),
+                use_cache=use_cache, session_fetched=session_fetched,
             )
             # ``session_fetched`` is set to ``[False]`` by fetch_decision_text
             # iff the call was served from cache (no network request).
