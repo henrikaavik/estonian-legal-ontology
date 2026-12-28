@@ -110,6 +110,25 @@ unknown in the graph and MCP index. When the baseline comes from the
 graph, the EUR-Lex title comparison uses the graph’s 500-character limit.
 Comparisons between two full title lists include the entire title.
 
+**Referenced directives.** The EUR-Lex graph and weekly inventory both
+query CELLAR for directives cited or interpreted by covered EU court
+documents and for Estonian national implementing measures. They also check
+asserted and unresolved CELEX numbers from `reports/ntm_directives.json`
+when available. A separate exact lookup confirms the directive type, work
+URI, English title and absence of an Estonian title. The weekly inventory
+stores these records in `inputs/directive-references.json`. They do not
+increase the loss allowance for the primary Estonian list. Missing official
+targets fail the refresh. Title matches alone cannot add records.
+
+After refreshing EUR-Lex, rerun `extract_ntm_directives.py` and
+`generate_transposition_mapping.py` before rebuilding the MCP index.
+Check the RT corrections in `reports/ntm_directives.json` against the
+revision, subject and Official Journal reference. The two verified
+references are [91/226/EEC](https://eur-lex.europa.eu/eli/dir/1991/226/oj)
+in [RT 103092021009](https://www.riigiteataja.ee/akt/103092021009) and
+[2015/652](https://eur-lex.europa.eu/eli/dir/2015/652/oj)
+in [RT 113072023060](https://www.riigiteataja.ee/akt/113072023060).
+
 **CURIA.** Each weekly run queries the Publications Office
 [knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)
 by CDM class and by explicit resource type. Each path requires a titled

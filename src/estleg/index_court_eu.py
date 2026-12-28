@@ -18,7 +18,7 @@ from estleg import build_source_index as index
 from estleg import generate_court_decisions as rk
 from estleg.estleg_common import KRR_DIR, jsonld_id_values, jsonld_text, jsonld_texts
 from estleg.eurlex_common import sanitize_celex
-from estleg.generate_eu_legislation import _node_in_force
+from estleg.generate_eu_legislation import CELLAR_WORK, _node_in_force, reference_url
 
 
 def _value(node, name):
@@ -66,11 +66,29 @@ def _add_eu(db, source, node):
         raise ValueError(f"{source} graph identity does not match CELEX")
     titles = jsonld_texts(node.get("dcterms:title"), prefer_language="et")
     label = min((title.strip() for title in titles if title.strip()), default="")
-    if not label:
-        raise ValueError(f"Missing Estonian title for {celex}")
     details = dict(
         graph_id=node["@id"], date=_value(node, "documentDate"), url=_value(node, "eurLexLink")
     )
+    if not label:
+        # Only the explicit, CELLAR-linked English directive shape may lack
+        # an Estonian title. Never accept arbitrary foreign-language nodes.
+        title = node.get("dcterms:title")
+        works = [
+            iri for iri in jsonld_id_values(node.get("owl:sameAs")) if CELLAR_WORK.fullmatch(iri)
+        ]
+        if (
+            source != "eurlex"
+            or _refs(node, "euDocumentType") != ["estleg:EUDocType_Directive"]
+            or len(works) != 1
+            or not isinstance(title, dict)
+            or title.get("@language") != "en"
+            or title != node.get("rdfs:label")
+            or not jsonld_text(title).strip()
+            or details["url"] != reference_url(celex)
+        ):
+            raise ValueError(f"Missing Estonian title for {celex}")
+        label = jsonld_text(title).strip()
+        details.update(reference_only=True, title_language="en", cellar_uri=works[0])
     if source == "curia":
         alias = _value(node, "ecliIdentifier") or celex
         # Court titles can contain party names. Do not copy them into

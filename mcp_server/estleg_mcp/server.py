@@ -863,12 +863,12 @@ def competent_authority_for_law(law: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 @tool
 def transposition(query: str) -> list[dict[str, Any]]:
-    """Map EU directives to the Estonian laws that transpose them (both ways).
+    """Map EU directives to Estonian laws and state regulations (both ways).
 
     The EU-link lens, bidirectional: pass a CELEX number (e.g. "31990L0314") to
     find the transposing Estonian law(s), OR pass a law name/abbreviation
     (e.g. "Võlaõigusseadus" / "VÕS") to find the EU directive(s) it transposes.
-    Also accepts 2014/24/EU. Evidence distinguishes CELLAR national measures
+    Also accepts 2014/24/EU and 92/106/EMÜ. Evidence distinguishes CELLAR national measures
     (cellar_nim) from Riigi Teataja technical notes (rt_ntm). Neither source
     establishes that transposition is complete.
 

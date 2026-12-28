@@ -233,7 +233,7 @@ def search(source: str, query: str, limit: int) -> dict[str, Any]:
                 exact = db.execute(
                     """SELECT identifier, CASE WHEN source='curia' THEN identifier ELSE label END AS label,
                               details FROM records WHERE source=? AND identifier=?""",
-                    (source, key.upper()),
+                    (source, data.normalize_celex(key) if source == "eurlex" else key.upper()),
                 ).fetchone()
                 if exact:
                     return {

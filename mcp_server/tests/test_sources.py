@@ -275,3 +275,36 @@ def test_court_and_eu_status_reports_observation_before_build_pin(database):
     status = server.source_status()
     for name in ("riigikohus", "eurlex", "curia"):
         assert status["graph_indexes"][name] == {"field": "fetched", "date": "2027-01-15"}
+
+
+def test_legacy_directive_lookup_and_technical_notes(database, tmp_path, monkeypatch):
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+        INSERT INTO inventory VALUES('eurlex','2026-10-10','titles',1,'digest');
+        INSERT INTO records VALUES('eurlex','31992L0106','Example','31992l0106','example','{}');
+        """)
+    reg = tmp_path / "regulations/riik"
+    reg.mkdir(parents=True)
+    act = {
+        "@type": ["estleg:Act"],
+        "dcterms:title": "Näide",
+        "dcterms:source": {"@id": "https://www.riigiteataja.ee/akt/42.xml"},
+        "estleg:transposesDirectiveAsserted": [{"@id": "estleg:EU_31992L0106"}],
+    }
+    (reg / "kord_t123_peep.json").write_text(json.dumps({"@graph": [act]}))
+    (tmp_path / "law_peep.json").write_text(json.dumps({"@graph": [act]}))
+    monkeypatch.setattr(
+        data,
+        "_records_by_slug",
+        lambda: {
+            "law": data.LawRecord("law", ["law_peep.json"], "Näide", "N"),
+        },
+    )
+    monkeypatch.setattr(data, "_transposition_mappings", data._transposition_mappings.__wrapped__)
+    for query in ("92/106/EMÜ", "Directive 92/106/EEC", "CELEX:31992l0106"):
+        (record,) = server.search_source_records("eurlex", query)["results"]
+        assert record["identifier"] == "31992L0106"
+        rows = server.transposition(query)
+        assert {row["matched_law_name"] for row in rows} == {"law", "kord_t123"}
+        assert all(row["evidence"] == ["rt_ntm"] for row in rows)
+    assert data.normalize_celex("12/34/EL") == "12/34/EL"

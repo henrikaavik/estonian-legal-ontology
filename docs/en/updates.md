@@ -21,6 +21,8 @@ The [trial updater](../UPDATER_TRIAL.md) checks on first launch, then daily at *
 | CURIA | The updater combines CELLAR class and resource type listings. For missing CELEX identifiers it checks for an Estonian title, then checks the official document notice. |
 | EUR-Lex | The updater checks previously observed identifiers missing from the primary act list, including corrections. If any remain unconfirmed, it retains the last verified list. |
 
+If a referenced directive has no Estonian title in CELLAR, `search_source_records` returns the verified English title with `title_language: en` and `reference_only: true`. For example, `transposition("92/106/EEC")` and `transposition("31992L0106")` look up the same directive. The `rt_ntm` evidence code identifies a reference in the technical note of a law or state regulation. It does not establish complete transposition.
+
 ## How to read the report
 
 - `attempt.json` describes the most recent attempt. `latest.json` identifies the latest completed check. They can differ after a failed attempt.

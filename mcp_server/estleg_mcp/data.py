@@ -1153,7 +1153,8 @@ def normalize_celex(raw: str) -> str:
 
     Strips surrounding whitespace and internal spaces, drops a leading
     ``CELEX:`` wrapper, and uppercases. ``32000 L0060``, ``celex:32000l0060``
-    and ``2000/60/EC`` all become ``32000L0060``. Returns ``""`` for an empty input.
+    and ``2000/60/EC`` all become ``32000L0060``. Legacy citations such as
+    ``92/106/EMÜ`` use a two-digit year in the 1958–1999 range.
     """
     text = (raw or "").strip()
     if not text:
@@ -1163,10 +1164,12 @@ def normalize_celex(raw: str) -> str:
         text = text[6:]
     text = text.upper()
     directive = re.fullmatch(
-        r"(?:DIRECTIVE|DIREKTIIV)?(\d{4})/(\d{1,4})/(?:EU|EL|EC|EÜ|EEC|EMÜ)", text
+        r"(?:DIRECTIVE|DIREKTIIV)?([0-9]{4}|5[89]|[6-9][0-9])/"
+        r"([0-9]{1,4})/(?:EU|EL|EC|EÜ|EEC|EMÜ)", text
     )
     if directive:
-        return f"3{directive[1]}L{directive[2].zfill(4)}"
+        year = directive[1] if len(directive[1]) == 4 else "19" + directive[1]
+        return f"3{year}L{directive[2].zfill(4)}"
     return text
 
 
@@ -1593,17 +1596,27 @@ def _transposition_mappings() -> list[Node]:
                     "cellar_nim",
                 )
 
+    def read_act(path: Path, slug: str, kind: str, title: str) -> None:
+        act = act_node(_graph_of(path))
+        if not act:
+            return
+        for field, evidence in (
+            ("estleg:transposesDirective", "cellar_nim"),
+            ("estleg:transposesDirectiveAsserted", "rt_ntm"),
+        ):
+            for celex in _linked_celexes(act.get(field)):
+                add(celex, slug, {"national_title": act_title(act) or title}, evidence)
+                if kind == "regulation":
+                    pairs[celex, slug].update(matched_act_kind=kind, rt_url=rt_url(act))
+
     for slug, rec in _records_by_slug().items():
         for filename in rec.files:
-            act = act_node(_graph_of(krr_dir() / filename))
-            if not act:
-                continue
-            for field, evidence in (
-                ("estleg:transposesDirective", "cellar_nim"),
-                ("estleg:transposesDirectiveAsserted", "rt_ntm"),
-            ):
-                for celex in _linked_celexes(act.get(field)):
-                    add(celex, slug, {"national_title": act_title(act) or rec.title}, evidence)
+            read_act(krr_dir() / filename, slug, "law", rec.title)
+    # The law INDEX does not cover state regulations. Match the filename
+    # slugs used by the NIM mapper so both kinds of evidence share one row.
+    for path in sorted((krr_dir() / "regulations" / "riik").glob("*_peep.json")):
+        slug = path.name.removesuffix("_peep.json")
+        read_act(path, slug, "regulation", _title_from_slug(slug))
     return list(pairs.values())
 
 
@@ -2940,7 +2953,8 @@ def _transposing_laws_by_celex() -> dict[str, list[str]]:
     for row in _transposition_mappings():
         celex = _text(row.get("directive_celex"))
         slug = _text(row.get("matched_law_name"))
-        add(celex, slug if slug in _records_by_slug() else law_slug_for_iri(slug))
+        known = slug in _records_by_slug() or row.get("matched_act_kind") == "regulation"
+        add(celex, slug if known else law_slug_for_iri(slug))
     return out
 
 
@@ -2960,11 +2974,20 @@ def transposition_status(celex: str) -> dict[str, Any] | None:
         return None
     slugs = _transposing_laws_by_celex().get(rec["celex"], [])
     records = _records_by_slug()
+    regulations = {
+        row["matched_law_name"]: row for row in _transposition_mappings()
+        if row.get("matched_act_kind") == "regulation" and row["directive_celex"] == rec["celex"]
+    }
     laws = [
         {
             "name": slug,
-            "title": records[slug].title if slug in records else _title_from_slug(slug),
-            "rt_url": rt_url_for_slug(slug),
+            "title": records[slug].title if slug in records else (
+                _text(regulations.get(slug, {}).get("national_title")) or _title_from_slug(slug)
+            ),
+            "rt_url": (
+                _guarded_rt(regulations[slug].get("rt_url", ""))
+                if slug in regulations else rt_url_for_slug(slug)
+            ),
         }
         for slug in slugs
     ]

@@ -351,3 +351,66 @@ def test_missing_evidence_only_rejects_the_oversized_xml(tmp_path, monkeypatch):
     stats = ntm.apply_ntm([rt], krr_dir=krr)
     assert stats["xml_rejected"] == [big.name]
     assert stats["files_changed"] > 0
+
+
+@pytest.mark.parametrize(
+    ("tid", "gid", "item", "original", "corrected"),
+    [
+        (
+            "1000261",
+            "103092021009",
+            "direktiiv 91/26/EMÜ porikaitsesüsteeme (EÜT L 103, 23.4.1991, lk 5–28)",
+            "31991L0026",
+            "31991L0226",
+        ),
+        (
+            "1040317",
+            "113072023060",
+            "direktiiv (EL) 2015/562 arvutusmeetodid ja aruandlusnõuded (ELT L 107, 25.04.2015, lk 26)",
+            "32015L0562",
+            "32015L0652",
+        ),
+    ],
+)
+def test_ntm_number_correction_requires_matching_revision_subject_and_publication(
+    tmp_path,
+    tid,
+    gid,
+    item,
+    original,
+    corrected,
+):
+    krr, rt = _fixture_corpus(tmp_path)
+    path = krr / "regulations/riik" / f"test_t{tid}_peep.json"
+    _write(
+        path,
+        {"@graph": [{"@id": "estleg:Reg_Map", "@type": ["estleg:Act"], "estleg:globalId": gid}]},
+    )
+    _write(
+        krr / "eurlex/eurlex_directives_peep.json",
+        {
+            "@graph": [{"@id": "estleg:EU_" + corrected, "estleg:celexNumber": corrected}],
+        },
+    )
+    xml = rt / "test.xml"
+    xml.write_text(_xml(tid, item).replace(">1</globaalID>", f">{gid}</globaalID>"))
+    parsed = ntm.parse_ntm_xml(xml)
+    assert parsed["celexes"] == [original]
+    stats = ntm.apply_ntm([xml], krr_dir=krr)
+    assert stats["directives_not_in_eurlex"] == []
+    (change,) = ntm.build_report(krr, run_stats=stats)["last_run"]["reference_corrections"]
+    assert (change["original"], change["corrected"], change["global_id"]) == (
+        original,
+        corrected,
+        gid,
+    )
+    assert json.loads(path.read_bytes())["@graph"][0][ntm.PROPERTY] == [
+        {"@id": "estleg:EU_" + corrected}
+    ]
+    for update in (
+        {"global_id": "2"},
+        {"tervikteksti_id": "3"},
+        {"texts": [item.replace("lk ", "lk 1")]},
+        {"texts": [item.replace("porikaitsesüsteeme", "muu").replace("arvutusmeetodid", "muu")]},
+    ):
+        assert ntm._resolve_references({**parsed, **update}, []) == [original]

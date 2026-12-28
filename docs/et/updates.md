@@ -21,6 +21,8 @@
 | CURIA | Uuendaja ühendab CELLARi klassi- ja liigipäringu tulemused. Puuduvaid CELEXi tunnuseid kontrollib ta esmalt eestikeelse pealkirja ja seejärel ametliku dokumendikirje järgi. |
 | EUR-Lex | Uuendaja kontrollib eraldi varasemaid tunnuseid, mis puuduvad põhiaktide loendist. Nende hulgas võib olla parandusi. Kui tunnuseid jääb puudu, säilib eelmine kontrollitud loend. |
 
+Kui viidatud direktiivil puudub CELLARis eestikeelne pealkiri, näitab `search_source_records` kontrollitud ingliskeelset pealkirja koos väljadega `title_language: en` ja `reference_only: true`. Näiteks `transposition("92/106/EMÜ")` ja `transposition("31992L0106")` otsivad sama direktiivi. Märge `rt_ntm` näitab, et seaduse või riigi määruse normitehniline märkus viitab direktiivile. See ei kinnita ülevõtmise täielikkust.
+
 ## Kuidas aruannet lugeda?
 
 - `attempt.json` näitab viimast katset. `latest.json` osutab viimasele lõpetatud kontrollile. Ebaõnnestunud katse järel võivad need kirjeldada eri käike.

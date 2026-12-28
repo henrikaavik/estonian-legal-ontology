@@ -118,6 +118,53 @@ def ntm_directive_celexes(text: str) -> list[str]:
     return out
 
 
+# Number misprints in two specific RT revisions. The subject and Official
+# Journal citation identify the instrument in EUR-Lex. Never apply a global
+# CELEX alias or change what the XML parser reports as the literal number.
+_NTM_CORRECTIONS = {
+    # https://eur-lex.europa.eu/eli/dir/1991/226/oj
+    ("1000261", "103092021009"): (
+        "31991L0026",
+        "31991L0226",
+        "porikaitsesüsteeme",
+        "EÜT L 103, 23.4.1991, lk 5–28",
+    ),
+    # https://eur-lex.europa.eu/eli/dir/2015/652/oj
+    ("1040317", "113072023060"): (
+        "32015L0562",
+        "32015L0652",
+        "arvutusmeetodid ja aruandlusnõuded",
+        "ELT L 107, 25.04.2015, lk 26",
+    ),
+}
+
+
+def _resolve_references(parsed: dict, corrections: list[dict]) -> list[str]:
+    tid, gid = parsed["tervikteksti_id"], parsed["global_id"]
+    rule = _NTM_CORRECTIONS.get((tid, gid))
+    if not rule or rule[0] not in parsed["celexes"]:
+        return parsed["celexes"]
+    original, target, subject, journal = rule
+    resolved = []
+    for text in parsed["texts"]:
+        for item in _ITEM_SEPARATOR_RE.split(text):
+            for key in ntm_directive_celexes(item):
+                if key == original and subject in item and f"({journal})" in item:
+                    key = target
+                    corrections.append(
+                        {
+                            "tervikteksti_id": tid,
+                            "global_id": gid,
+                            "original": original,
+                            "corrected": target,
+                            "publication": journal,
+                        }
+                    )
+                if key not in resolved:
+                    resolved.append(key)
+    return resolved
+
+
 def parse_ntm_xml(source: Path | ET.Element, *, expected_sha256: str | None = None) -> dict:
     """Parse one RT act XML: ``{global_id, tervikteksti_id, texts, celexes}``."""
     if isinstance(source, Path):
@@ -275,6 +322,7 @@ def apply_ntm(
         "xml_snapshot_mismatch": [],
         "files_changed": 0,
         "directives_not_in_eurlex": [],
+        "reference_corrections": [],
     }
     for xml_path in _iter_xml(xml_paths):
         stats["xml_files"] += 1
@@ -308,12 +356,7 @@ def apply_ntm(
             if not files:
                 stats["xml_other_redaction"].append(xml_path.name)
                 continue
-        iris = []
-        for celex in parsed["celexes"]:
-            if celex in known:
-                iris.append(known[celex])
-            elif celex not in stats["directives_not_in_eurlex"]:
-                stats["directives_not_in_eurlex"].append(celex)
+        accepted_files = []
         for rel in files:
             # A cache directory can contain several redactions of one act.
             # Only the redaction named by this peep may replace its assertions.
@@ -324,9 +367,19 @@ def apply_ntm(
             if match and match.group(1) not in {parsed["global_id"], gid}:
                 stats["xml_snapshot_mismatch"].append(f"{xml_path.name}: {rel}")
                 continue
+            accepted_files.append(rel)
+        if not accepted_files:
+            continue
+        iris = []
+        for celex in _resolve_references(parsed, stats["reference_corrections"]):
+            if celex in known:
+                iris.append(known[celex])
+            elif celex not in stats["directives_not_in_eurlex"]:
+                stats["directives_not_in_eurlex"].append(celex)
+        for rel in accepted_files:
             if not dry_run and write_asserted(krr_dir / rel, iris):
                 stats["files_changed"] += 1
-        print(f"  {xml_path.name}: {len(parsed['celexes'])} directive(s) → {len(files)} file(s)")
+        print(f"  {xml_path.name}: {len(parsed['celexes'])} directive(s) → {len(accepted_files)} file(s)")
     stats["directives_not_in_eurlex"].sort()
     return stats
 

@@ -32,6 +32,11 @@ from estleg import (
     rt_source_evidence as proof,
 )
 from estleg.eurlex_common import sparql_query_with_retry
+from estleg.generate_eu_legislation import (
+    CELLAR_WORK,
+    fetch_referenced_directives,
+    reference_url,
+)
 from estleg.estleg_common import KRR_DIR, allowed_get, save_json
 from estleg.generate_court_decisions import rikos_url_from_object_id
 from estleg.generate_regulations import html_paragraph_id_suffix
@@ -347,6 +352,12 @@ def supplement_cellar(
         current = set(_read(folder / "curia.json"))
     elif source == "eurlex":
         current = {key for kind in _EU_TYPES for key in _read(folder / f"{kind}-titles.json")}
+        # These targets have a separate, freshly verified inventory. They
+        # are absent from the Estonian bulk query by design.
+        references = _reference_titles(folder)
+        # Exclude these from both sides of the bulk-loss calculation. A
+        # growing English inventory must not increase the Estonian budget.
+        previous = previous - references.keys()
     else:
         raise ValueError(f"Unknown CELLAR source: {source}")
     missing = previous - current
@@ -371,6 +382,21 @@ def fetch_eurlex(folder: Path):
     for kind in _EU_TYPES:
         save_json(folder / f"{kind}-titles.json", _cellar(legislation=kind))
         time.sleep(1)
+    present = set(_read(folder / "directive-titles.json"))
+    references = fetch_referenced_directives(present, KRR_DIR)
+    save_json(
+        folder / "directive-references.json",
+        {
+            row["celex"]: {"title": row["title_en"].strip(), "work": row["cellar_uri"]}
+            for row in references
+        },
+    )
+
+
+def _reference_titles(folder: Path) -> dict:
+    # Inventories captured before support for reference-only titles lack this file.
+    path = folder / "directive-references.json"
+    return _read(path) if path.exists() else {}
 
 
 def fetch_curia(folder: Path):
@@ -651,6 +677,21 @@ def index_eurlex(db, folder: Path, day: str):
     path = folder / "supplement-titles.json"
     if path.exists() and _read(path):
         _index_celex(db, folder, ("supplement",))
+    for celex, row in _reference_titles(folder).items():
+        if not CELLAR_WORK.fullmatch(row["work"]) or not row["title"].strip():
+            raise ValueError(f"Invalid directive reference for {celex}")
+        _record(
+            db,
+            "eurlex",
+            celex,
+            row["title"],
+            celex,
+            url=reference_url(celex),
+            category="directive",
+            reference_only=True,
+            title_language="en",
+            cellar_uri=row["work"],
+        )
     _mark(db, "eurlex", day, "titles")
 
 
