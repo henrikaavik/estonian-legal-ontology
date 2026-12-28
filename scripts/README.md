@@ -1,5 +1,7 @@
 # `scripts/` inventory (#535)
 
+[Eestikeelne juhend](../docs/et/local.md) · [English guide](../docs/en/local.md) · [Handbook](../docs/README.en.md)
+
 | Bucket | Role | Examples |
 |---|---|---|
 | **live-DAG** | `run_all_integration.py` steps | `extract_cross_references.py`, `classify_eurovoc.py`, `build_release_artifacts.py` |

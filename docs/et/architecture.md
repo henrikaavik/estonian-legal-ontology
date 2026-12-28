@@ -1,0 +1,60 @@
+# Arhitektuur ja andmete asukohad
+
+[English](../en/architecture.md) · [Avaleht](../../README.md) · [Käsiraamat](../README.md)
+
+EstLeg töötab oma Coolify projektis ja Dockeri võrgus `estleg`. HTTPS-päringud jõuavad pöördproksi kaudu kolmele aadressile. Kasutaja avab kontoportaali, haldaja logib sisse eraldi haldusliidesesse ning MCP-klient saadab päringuga API-võtme.
+
+## Konto ja päringu teekond
+
+```mermaid
+flowchart TB
+    U["Kasutaja"] -->|"Google’i konto"| P["estleg.ee"]
+    H["Lubatud haldaja"] -->|"Eraldi Google’i klient"| A["admin.estleg.ee"]
+    P --> D[("Kontod ja taotlused")]
+    A -->|"Otsus"| D
+    P -->|"Võtme avamine"| G[("Võtmeregister")]
+    A -->|"Piirid ja tühistamine"| G
+    C["MCP-klient"] -->|"Bearer"| M["mcp.estleg.ee/mcp"]
+    M -->|"Kontroll igal päringul"| G
+    M --> B[("Kasutusloendurid")]
+```
+
+[Portaal](https://estleg.ee/) ja [haldusliides](https://admin.estleg.ee/) töötavad samas veebiprotsessis. Neil on eraldi Google’i kliendid, seansid ja küpsised. Ainult seadistuses lubatud kinnitatud konto saab taotlusi üle vaadata. Tavakasutaja konto ei anna haldusõigusi.
+
+## Kaks vaadet ühele väljaandele
+
+```mermaid
+flowchart TB
+    R["Kontrollitud väljaanne"] --> J["JSON-LD ja lisafailid"]
+    R --> I[("SQLite’i allikaindeks")]
+    R --> N["7 N-Quadsi faili"]
+    J --> M["EstLeg MCP"]
+    I --> M
+    N --> T[("TDB2")] --> F["Jena Fuseki"]
+    F --> S["Sisevõrgu SPARQL"]
+    R -.->|"Võrdlusalus"| W["Prooviuuendaja"]
+    X["Allikate uued seisud"] --> W
+    W --> V["Eraldi indeks ja võrdlusaruanne"]
+```
+
+MCP loeb faile otse. Fuseki ei asu MCP-päringu teel. Graaf ja allikaindeks võivad sama väljaande sees kirjeldada eri kuupäeval kogutud andmeid. Kontrolli [allikate kuupäevi](tools.md) enne kahe vastuse kõrvutamist.
+
+| Asukoht konteineris | Sisu ja ligipääs |
+| --- | --- |
+| `/corpus/krr_outputs/` | JSON-LD ja lisafailid. MCP-l on lugemisõigus. |
+| `/corpus/krr_outputs/.cache/sources.sqlite3` | Kümne kogu otsinguindeks ja Riigi Teataja sätete tekstid. |
+| `/graphs/` → `/db` | N-Quadsist ehitatud TDB2. Fuseki teenindab privaatseid SPARQL-päringuid. |
+| `/accounts/accounts.db` ja `/config/google.json` | Profiilid, taotlused ja sisselogimise seadistus. Ligipääs ainult veebiteenusel. |
+| `/grants/keys.db` | Võtme räsi, lühike vihje, olek, piir ja tähtaeg. Veebiteenus kirjutab, MCP loeb. |
+| `/usage/usage.db` | MCP kirjutab kasutusloendurid, veebiteenus loeb. |
+| `/state/` | Uuendaja eraldi prooviväljaanded ja aruanded. |
+
+## Plaanitud avaldamine
+
+Praegu lõpeb automaatne töö aruandega. Kavandatud avaldamisel kontrollitakse esmalt ühest külmutatud sisendist valminud MCP ja Fuseki koopiat, seejärel lülitatakse mõlemad samale versioonile. Eelmise paari säilitamine võimaldab taastamist. Kontod, võtmed ja kasutusloendurid jäävad andmevahetusest välja.
+
+[Teenuse lähtekood](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) · [Joonistega HTML-fail](../eesti-oigusontoloogia-arhitektuur.html) · [Põhiharu tehniline lisa inglise keeles](../ARCHITECTURE.md)
+
+---
+
+Edasi → [Andmeuuendus ja kvaliteedikontroll](updates.md)

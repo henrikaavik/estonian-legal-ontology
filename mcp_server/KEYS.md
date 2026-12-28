@@ -1,5 +1,7 @@
 # EstLeg MCP access
 
+[Eestikeelne juhend](../docs/et/operations.md) · [English guide](../docs/en/operations.md) · [Handbook](../docs/README.en.md)
+
 The [hosted service](https://estleg.ee/) uses the [managed-key implementation](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228/mcp_server/estleg_keys). For local setup, first check which version of the server you are running. The older server on `main` only supports static credentials for HTTP.
 
 ## Requesting a key

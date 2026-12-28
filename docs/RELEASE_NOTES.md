@@ -1,5 +1,7 @@
 # Release notes
 
+[Eestikeelne juhend](et/project.md) · [English guide](en/project.md) · [Handbook](README.en.md)
+
 These notes are for people who **use** the Estonian Legal Ontology data, its
 vocabulary or its client package. They say what changed in terms of what you
 load, query or store, and what you may need to do about it. The engineering

@@ -1,5 +1,7 @@
 # estleg-mcp
 
+[Eestikeelne juhend](../docs/et/tools.md) · [English guide](../docs/en/tools.md) · [Handbook](../docs/README.en.md)
+
 An [MCP](https://modelcontextprotocol.io) server (stdio for local IDE clients,
 or streamable HTTP for a shared remote endpoint) that exposes the **Estonian
 Legal Ontology** corpus as a set of natural-language tools, so you can ask
@@ -280,7 +282,7 @@ Operating model, measurements and open decisions:
 
 ## Tools
 
-The server registers **24 tools**. Law tools accept a title, official
+The local `main` server registers **24 tools**. See the [hosted catalogue](../docs/en/tools.md) for all 27. Law tools accept a title, official
 abbreviation such as `KarS` / `VÕS` / `PKS`, or corpus slug; other tools accept
 the term, EuroVoc subject, CELEX, or issuer described below. Lists are capped
 by `limit` where noted, and long legal text is truncated explicitly

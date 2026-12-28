@@ -1,5 +1,7 @@
 # Amendment history and release deltas
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 This page describes how the corpus records *what changed in a law* (the
 amendment chains) and *what changed between two ontology releases* (the
 release delta). Issues: #423, #429, #587, #704, #713.

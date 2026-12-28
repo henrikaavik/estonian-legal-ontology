@@ -1,5 +1,7 @@
 # EU transposition monitoring (issue #711)
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 This page is for two readers: the **consumer** who wants to know which EU
 directives Estonia has transposed, and the **operator** who refreshes the
 layer.

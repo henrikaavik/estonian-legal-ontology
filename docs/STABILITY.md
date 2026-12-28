@@ -1,5 +1,7 @@
 # Consumer stability contract
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 Pin a release by `owl:versionInfo` / `owl:versionIRI`
 (`https://w3id.org/estleg/<version>`), not by a clone of `main`.
 

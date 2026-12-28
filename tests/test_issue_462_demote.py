@@ -8,7 +8,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = REPO / "docs" / "SCHEMA_REFERENCE.md"
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 
 NAMED_JSON = (
     REPO / "krr_outputs" / "reports" / "similarity_index.json",
@@ -26,7 +26,7 @@ def test_schema_reference_documents_non_graph_indexes() -> None:
 
 
 def test_readme_mentions_json_indexes() -> None:
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     assert "similarity_index.json" in text or "similarity_report.json" in text
     assert "sanctions_report.json" in text
 

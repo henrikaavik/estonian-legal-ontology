@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 LICENSE = REPO / "LICENSE"
-README = REPO / "README.md"
+README = REPO / "README.en.md"
 NOTICE = REPO / "NOTICE"
 RIGHTS = REPO / "docs" / "DATA_RIGHTS.md"
 METADATA = REPO / "metadata.jsonld"

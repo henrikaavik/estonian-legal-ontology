@@ -1,5 +1,7 @@
 # Heuristic overrides
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 Issue #700. The keyword classifiers clear their own layer before they rewrite
 it, so a correction typed straight into a peep is lost on the next
 regeneration. A reviewed correction goes into the git-tracked override store

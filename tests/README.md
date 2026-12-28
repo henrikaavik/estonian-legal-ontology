@@ -1,5 +1,7 @@
 # Test tiers and guards
 
+[Eestikeelne juhend](../docs/et/project.md) · [English guide](../docs/en/project.md) · [Handbook](../docs/README.en.md)
+
 `tests/conftest.py` defines five markers. A test without a tier marker is
 `unit` automatically.
 

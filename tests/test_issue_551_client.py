@@ -103,7 +103,7 @@ def test_pyproject_packages_estleg_client_policy() -> None:
 
 
 def test_readme_quick_start_has_client_snippet() -> None:
-    text = (REPO / "README.md").read_text(encoding="utf-8")
+    text = (REPO / "docs" / "en" / "local.md").read_text(encoding="utf-8")
     after_qs = text.split("## Quick Start", 1)[1]
     five_min, _, _rest = after_qs.partition("### Load surfaces")
     assert "### 5-minute start" in five_min

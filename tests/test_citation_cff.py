@@ -1,6 +1,6 @@
 """Dataset citation surface (#547).
 
-Guards ``CITATION.cff``, the README How to cite examples, and version
+Guards ``CITATION.cff``, the handbook How to cite examples, and version
 parity with ``metadata.jsonld``. A Zenodo DOI is #473 and is not minted here.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CFF = REPO / "CITATION.cff"
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "privacy.md"
 METADATA = REPO / "metadata.jsonld"
 
 # Top-level ``key: value`` lines only (CFF 1.2 is a small YAML subset).
@@ -39,7 +39,7 @@ def test_citation_cff_exists_and_has_required_keys() -> None:
 
 
 def test_readme_how_to_cite_surface() -> None:
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     assert "How to cite" in text
     assert "CITATION.cff" in text
     assert "@misc" in text or "@dataset" in text

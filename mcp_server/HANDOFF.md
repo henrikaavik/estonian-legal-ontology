@@ -1,5 +1,7 @@
 # estleg-mcp — handoff / where this stands
 
+[Eestikeelne juhend](../docs/et/tools.md) · [English guide](../docs/en/tools.md) · [Handbook](../docs/README.en.md)
+
 _Source status checked 2026-10-08 on branch `tier1/wave4` (`estleg-mcp`
 0.2.0, issue #714 hardening). This repository check does not establish the
 revision deployed at the remote endpoint._

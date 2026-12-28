@@ -1,5 +1,7 @@
 # DCAT-AP catalogue record
 
+[Eestikeelne juhend](et/model.md) · [English guide](en/model.md) · [Handbook](README.en.md)
+
 `metadata.jsonld` at the repository root is the dataset's catalogue record. It
 targets **DCAT-AP 3.0.1** and the Estonian **Andmekirjelduse standard 3.0.1**,
 so that andmed.eesti.ee can harvest it and forward it to data.europa.eu (#710).

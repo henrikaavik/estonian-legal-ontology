@@ -1,13 +1,13 @@
-"""The four README SPARQL examples must still return rows (#614).
+"""The four guide SPARQL examples must still return rows (#614).
 
-The README ships four ```sparql examples in its "SPARQL query examples"
+The guide ships four ```sparql examples in its "SPARQL query examples"
 section and tells consumers these queries work against the corpus. Nothing
 ever asserted that they actually return anything, so they could silently
 rot — which is exactly the #614 failure: the flagship
 ``combined_ontology.jsonld`` answers 0 rows for all four because its
 court/EU nodes are predicate-less stubs there.
 
-This module parses the four ```sparql blocks straight out of ``README.md``
+This module parses the four ```sparql blocks straight out of ``docs/en/local.md``
 (so the test tracks the doc rather than a hard-coded copy) and runs each
 against the *minimal* rdflib graph it needs.
 
@@ -40,20 +40,20 @@ import pytest
 from estleg import validate_all
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-README = REPO_ROOT / "README.md"
+GUIDE = REPO_ROOT / "docs" / "en" / "local.md"
 KRR = REPO_ROOT / "krr_outputs"
 
-# Fenced ```sparql blocks in the README, in document order.
+# Fenced ```sparql blocks in the GUIDE, in document order.
 _SPARQL_BLOCK = re.compile(r"```sparql\n(.*?)```", re.DOTALL)
 
 
-def _read_readme_sparql_blocks() -> list[str]:
-    """Return SPARQL bodies from the README 'SPARQL query examples' section.
+def _read_guide_sparql_blocks() -> list[str]:
+    """Return SPARQL bodies from the guide 'SPARQL query examples' section.
 
-    Other README fences (e.g. the #474 GRAPH inventory query) are not
+    Other guide fences (e.g. the #474 GRAPH inventory query) are not
     counted here — QUERY_SPECS indexes only the four worked examples.
     """
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     marker = "### SPARQL query examples"
     start = text.find(marker)
     section = text[start:] if start >= 0 else text
@@ -65,9 +65,9 @@ def _read_readme_sparql_blocks() -> list[str]:
 
 @dataclass(frozen=True)
 class _QuerySpec:
-    """Binds a README ```sparql block to the minimal corpus it joins onto.
+    """Binds a guide ```sparql block to the minimal corpus it joins onto.
 
-    ``index`` is the block's position in the README (0-based). ``body_glob``
+    ``index`` is the block's position in the guide (0-based). ``body_glob``
     (relative to ``krr_outputs/``) is the subcorpus the query filters over;
     its peep files are loaded one at a time until the query first returns a
     row. ``base`` lists prerequisites always loaded first (e.g. the
@@ -93,7 +93,7 @@ class _QuerySpec:
         return [KRR / rel for rel in self.base]
 
 
-# One spec per README query. None of them touch the combined graph.
+# One spec per guide query. None of them touch the combined graph.
 QUERY_SPECS: tuple[_QuerySpec, ...] = (
     _QuerySpec(
         index=0,
@@ -169,13 +169,13 @@ def _rows_for(spec: _QuerySpec, query: str) -> list:
 def test_readme_exposes_exactly_four_sparql_examples():
     """Guard the doc structure the corpus tests index into.
 
-    Cheap (parses README only, no corpus) so it runs in the default tier: if
+    Cheap (parses guide only, no corpus) so it runs in the default tier: if
     the "SPARQL query examples" section gains or loses a block, this fails
     loudly instead of the parametrised corpus test silently mis-indexing.
     """
-    blocks = _read_readme_sparql_blocks()
+    blocks = _read_guide_sparql_blocks()
     assert len(blocks) == 4, (
-        f"expected 4 ```sparql examples in README.md, found {len(blocks)} "
+        f"expected 4 ```sparql examples in docs/en/local.md, found {len(blocks)} "
         "— update QUERY_SPECS to match"
     )
     assert len(QUERY_SPECS) == 4
@@ -185,20 +185,20 @@ def test_readme_exposes_exactly_four_sparql_examples():
 @pytest.mark.corpus
 @pytest.mark.parametrize("spec", QUERY_SPECS, ids=[spec.name for spec in QUERY_SPECS])
 def test_readme_sparql_example_returns_rows(spec: _QuerySpec):
-    """Each documented README SPARQL example must still match the corpus (#614).
+    """Each documented guide SPARQL example must still match the corpus (#614).
 
     Asserts > 0 rows so the public examples can't silently rot. A genuine 0
     here is a real #614 regression (the documented query no longer matches the
     shipped data), not something to mask.
     """
-    blocks = _read_readme_sparql_blocks()
+    blocks = _read_guide_sparql_blocks()
     assert len(blocks) > spec.index, (
-        f"README lost SPARQL example #{spec.index + 1} ({spec.name!r})"
+        f"guide lost SPARQL example #{spec.index + 1} ({spec.name!r})"
     )
     query = blocks[spec.index]
     rows = _rows_for(spec, query)
     assert len(rows) > 0, (
-        f"README SPARQL example #{spec.index + 1} ({spec.name!r}) returned 0 rows "
+        f"guide SPARQL example #{spec.index + 1} ({spec.name!r}) returned 0 rows "
         f"— the documented query no longer matches the shipped {spec.body_glob} "
         f"corpus (#614). Query:\n{query}"
     )

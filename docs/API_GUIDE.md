@@ -1,12 +1,14 @@
 # API Guide for Estonian Legal Ontology
 
+[Eestikeelne juhend](et/local.md) · [English guide](en/local.md) · [Handbook](README.en.md)
+
 ## Overview
 
 For hosted queries, request an API key on [estleg.ee](https://estleg.ee/), check the decision on your account page and reveal the approved key once. Use `https://mcp.estleg.ee/mcp` with Streamable HTTP and Bearer authentication. The hosted service offers 27 tools, including `source_status()`. See the [API key guide](../mcp_server/KEYS.md) and [client settings](../mcp_server/README.md#connect-a-client-to-the-remote-endpoint).
 
-The examples below use local Python and SPARQL. The [server implementation in this branch](../mcp_server/README.md#tools) exposes 24 tools. The hosted SPARQL endpoint is internal. Run Python examples from the repository root after the [setup steps](../README.md#setup). Use [project status](README.md#project-status) and [VALIDATION_REPORT.md](VALIDATION_REPORT.md) to assess corpus limitations.
+The examples below use local Python and SPARQL. The [server implementation in this branch](../mcp_server/README.md#tools) exposes 24 tools. The hosted SPARQL endpoint is internal. Run Python examples from the repository root after the [setup steps](../README.md#setup). Use [project status](README.en.md#project-status) and [VALIDATION_REPORT.md](VALIDATION_REPORT.md) to assess corpus limitations.
 
-For the counts and scope of the repository corpus, see the [catalogue summary](../README.md) and [data statement](ANDMED.et.md).
+For the counts and scope of the repository corpus, see the [catalogue](../metadata.jsonld) and [data statement](ANDMED.en.md).
 
 > **Maintenance note:** The counts in this guide are sourced from `krr_outputs/INDEX.json`, the per-pipeline reports under `krr_outputs/reports/` (e.g. `amendment_history_report.json`, `institutional_competence_report.json`, `sanctions_report.json`), and `metadata.jsonld` (`estleg:statistics`). Update them from those canonical files when the corpus is regenerated.
 
@@ -14,15 +16,15 @@ For the counts and scope of the repository corpus, see the [catalogue summary](.
 
 ```
 krr_outputs/
-  *.json              # 1,195 enacted law files (*_peep.json)
-  amendments/         # 5,647 amendment chain files
+  *.json              # Enacted law files (*_peep.json)
+  amendments/         # Amendment chain files
   concepts/           # Legal concept graph + report
   curia/              # EU court decisions (CJEU/CURIA)
   eelnoud/            # Draft legislation (EIS)
   eurlex/             # EU legislation (EUR-Lex)
-  institutions/       # 117 institutional competence files
+  institutions/       # Institutional competence files
   regulations/        # Domestic regulations (maarused)
-    riik/                              # State-level (3,812 files)
+    riik/                              # State-level regulations
       *_peep.json                      # One file per regulation
       REGULATIONS_RIIK_INDEX.json      # State regulation registry (byIssuer counts)
     kov/                               # KOV/municipal (opt-in via --kov)
@@ -30,7 +32,7 @@ krr_outputs/
         *_peep.json
       REGULATIONS_KOV_INDEX.json
   riigikohus/         # Supreme Court decisions (1993-2026)
-  sanctions/          # 464 sanction sidecars
+  sanctions/          # Sanction sidecars
   INDEX.json          # Master registry of all enacted laws
 ```
 
@@ -78,8 +80,8 @@ Without a clone, run `fetch_corpus()` (or `estleg-load download`). It
 downloads the tagged release assets, verifies them against `SHA256SUMS`, and
 unpacks them into the user cache, where `corpus_root()` finds them. Laws,
 drafts and EU acts work from a release download. Regulations and Riigikohus
-decisions need a git checkout, because a release carries them only inside
-`estleg_all.nq.gz`.
+decisions require a checkout with the individual files. The `v1.0.0` release
+lacks the full named-graph dump.
 
 ## Loading Data with Python
 
@@ -474,6 +476,9 @@ first of three sources:
    `https://github.com/henrikaavik/estonian-legal-ontology/releases/download/v<version>/estleg_all.nq.gz`
    with its `SHA256SUMS`, verified before loading and cached in the `dumpvol`
    volume. `<version>` is `ESTLEG_VERSION` (default: the ontology version).
+
+The `v1.0.0` GitHub release lacks `estleg_all.nq.gz`. For that version use a
+verified local dump or the sample profile. See [local setup](en/local.md).
 
 The 14-quad fixture `krr_outputs/exports/estleg_all_sample.nq.gz` is only for
 smoke tests and loads into separate volumes:

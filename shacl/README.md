@@ -1,5 +1,7 @@
 # SHACL Severity and Inference Policy
 
+[Eestikeelne juhend](../docs/et/updates.md) · [English guide](../docs/en/updates.md) · [Handbook](../docs/README.en.md)
+
 Two release validators run the same shapes (`estonian_legal_shapes.ttl`)
 against different load surfaces and inference modes. This is a documented
 **two-surface policy**, not a drift bug.

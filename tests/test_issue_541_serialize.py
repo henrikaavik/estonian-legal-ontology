@@ -13,7 +13,7 @@ from rdflib import Dataset, Graph
 from estleg import serialize_corpus as sc
 
 REPO = Path(__file__).resolve().parent.parent
-README = REPO / "README.md"
+GUIDE = REPO / "docs" / "en" / "local.md"
 PROOF_NT = REPO / "krr_outputs" / "exports" / "abipolitseiniku_seadus.nt"
 LFS_POINTER_PREFIX = "version https://git-lfs.github.com/spec/v1"
 
@@ -174,7 +174,7 @@ def test_combined_ttl_is_prefixed_turtle() -> None:
 
 
 def test_readme_documents_rdf_serializations_and_load_budget() -> None:
-    text = README.read_text(encoding="utf-8")
+    text = GUIDE.read_text(encoding="utf-8")
     assert "### 5-minute start" in text
     assert "### Load surfaces" in text
     assert "### RDF serializations" in text
