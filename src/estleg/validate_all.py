@@ -3572,17 +3572,18 @@ AMENDMENT_BLOAT_MIN_DUPLICATES = 2
 
 
 def _amendment_pair_key(node: dict) -> tuple:
-    """Return the dedup-invariant key for one `AmendmentEvent` node.
+    """Compare published references, or use the generator's fallback identity."""
+    def value(key):
+        raw = node.get("estleg:" + key)
+        if isinstance(raw, dict):
+            return raw.get("@value") or raw.get("@id")
+        return raw
 
-    The invariant is the `(estleg:rtReference, estleg:entryIntoForce)`
-    pair (#384). `estleg:entryIntoForce` is an xsd:date value object, so
-    its `@value` is unwrapped; `estleg:rtReference` is a plain string.
-    """
-    rt = node.get("estleg:rtReference")
-    eif = node.get("estleg:entryIntoForce")
-    if isinstance(eif, dict):
-        eif = eif.get("@value")
-    return (rt, eif)
+    rt, eif = value("rtReference"), value("entryIntoForce")
+    if rt:
+        return ("rt", rt, eif)
+    # A common commencement date alone does not identify an amendment.
+    return ("tuple", value("amendmentDate"), eif, value("amendingAct"))
 
 
 def validate_tbox_inverse_parity(krr_dir: Path = KRR_DIR):
@@ -3714,17 +3715,10 @@ def validate_eu_provenance_fields(krr_dir: Path = KRR_DIR):
 def validate_amendment_duplicate_bloat(krr_dir: Path = KRR_DIR):
     """Warn when amendment chains have duplicate `AmendmentEvent` bloat (#384).
 
-    PR #297 added `_dedupe_amendments` to `generate_amendment_history.py`,
-    but `krr_outputs/amendments/` was last regenerated before the fix, so
-    the pre-fix code minted one `AmendmentEvent` per `<muutmismärge>`
-    block — the same amending act repeated once per amended provision.
-    The dedup invariant is one event per unique
-    `(estleg:rtReference, estleg:entryIntoForce)` pair, so a chain with
-    materially more events than unique pairs is bloated. We report the
-    top offending chains and the overall corpus duplicate ratio.
-
-    NOTE: currently a *warning* on purpose — the amendment chains are
-    stale pending regen. # TODO: promote to error() after corpus regen (#384).
+    Count a publication reference with its effective date (#384). Without
+    a publication reference, use the adoption date, entry into force and
+    amending act, matching the generator's fallback. Report possible
+    duplicates for review without discarding distinct provision links.
     """
     print("\n--- Amendment Duplicate Bloat ---")
     chain_files = sorted((krr_dir / "amendments").glob("*.json"))
@@ -3770,11 +3764,10 @@ def validate_amendment_duplicate_bloat(krr_dir: Path = KRR_DIR):
         dup_pct = (total_events - total_unique) / total_events * 100
         warn(
             f"krr_outputs/amendments/: {len(offenders)} chain(s) have more "
-            f"AmendmentEvent nodes than unique (rtReference, entryIntoForce) "
-            f"pairs — {total_events} events vs {total_unique} unique "
-            f"({dup_pct:.1f}% duplicates, overall ratio {overall_ratio:.2f}x); "
-            f"re-run scripts/generate_amendment_history.py to apply the "
-            f"_dedupe_amendments fix"
+            f"AmendmentEvent nodes than unique amendment identities "
+            f"— {total_events} events vs {total_unique} unique "
+            f"({dup_pct:.2f}% possible duplicates, overall ratio {overall_ratio:.2f}x); "
+            f"review incomplete references and provision links before regenerating"
         )
         for ratio, event_count, unique_count, name in offenders[:10]:
             print(

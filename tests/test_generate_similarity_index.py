@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from estleg import generate_similarity_index as similarity
 
 
@@ -1435,6 +1437,27 @@ def test_cross_layer_skips_kov_to_kov_issued_under(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Determinism + idempotency
 # ---------------------------------------------------------------------------
+
+def test_kov_index_only_matches_normal_pass_without_writing_back(tmp_path, monkeypatch):
+    krr = tmp_path / "krr_outputs"
+    files = [
+        _write_kov(krr, f"r{i}_vv", f"120{i:02d}",
+                   _kov_act_doc(f"120{i:02d}", "jaatmehoolduseeskiri", [_WASTE_TEXT]))
+        for i in range(3)
+    ]
+    _wire_kov(monkeypatch, krr, files)
+    before = [p.read_bytes() for p in files]
+    target = tmp_path / "checks"
+    similarity.run_kov_similarity_pass(index_only_dir=target / "similarity")
+    assert [p.read_bytes() for p in files] == before
+    assert not (krr / "similarity" / "kov_similarity_index.json").exists()
+    assert _kov_index(target)["totalPairs"] > 0
+    similarity.run_kov_similarity_pass()
+    assert _kov_index(krr) == _kov_index(target)
+    files[0].write_text("{")
+    with pytest.raises(json.JSONDecodeError):
+        similarity.run_kov_similarity_pass(index_only_dir=target / "similarity")
+
 
 def test_kov_pass_is_deterministic(tmp_path, monkeypatch):
     """Two runs over the same corpus produce byte-identical index + peeps."""

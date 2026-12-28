@@ -8,8 +8,10 @@ explicit date). ``BUILD_EVALUATION_DATE`` stays the byte-stable ``generated``
 stamp of tracked artifacts (#295) and is deliberately *not* used here: a
 freshness gate measured against a pinned date can never fail.
 
-Laws use committed ``estleg:kehtiv`` on a small allowlist of high-traffic
-peeps (PKS, KarS osa 1, PS). The other corpora use their index stamp (see
+Offline checks use ``estleg:kehtiv`` on a small sample of high-traffic laws
+(PKS, KarS osa 1, PS). In release mode, the server verifies the exact
+inventory observation. With ``--fetch``, it also checks all their sections
+and reports changes to XML bytes. Other corpora use their index stamp (see
 ``CORPUS_BUDGETS``). Each corpus has a lag budget = publishing cadence +
 grace; the cadence is published per ``dcat:distribution`` in
 ``metadata.jsonld`` as ``dcterms:accrualPeriodicity`` and a test keeps the
@@ -33,8 +35,13 @@ the act XML, whose ``parse_act_metadata`` dates are a live consolidation hint.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from contextlib import closing
+import hashlib
 import json
 import re
+import sqlite3
+import tempfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -75,6 +82,40 @@ class SampleKehtiv:
     path: Path
     kehtiv: date | None
     rt_url: str | None
+    verified: date | None = None
+    xml_digest: str | None = None
+
+    @property
+    def observed(self) -> date | None:
+        return self.verified or self.kehtiv
+
+
+def release_samples(krr_dir: Path, as_of: date) -> list[SampleKehtiv]:
+    """Accept an inventory observation only for the exact published XML revision."""
+    from estleg.check_rt_release import expected_revisions
+
+    uri = (krr_dir / ".cache/sources.sqlite3").resolve().as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        if db.execute("PRAGMA user_version").fetchone() != (1,):
+            raise ValueError("Unsupported source index")
+        day = date.fromisoformat(json.loads((krr_dir / "INDEX.json").read_bytes())["generated"])
+        if day > as_of:
+            raise ValueError("Future release inventory")
+        expected = expected_revisions(db, "laws", day)
+    samples = []
+    for sample in load_sample(krr_dir):
+        doc = json.loads(sample.path.read_bytes())
+        act = next((n for n in doc["@graph"] if "estleg:kehtiv" in n), None)
+        if not act:
+            raise ValueError(f"{sample.abbrev}: release has no act header")
+        actual = act.get("estleg:globalId"), act.get("estleg:contentHash")
+        if (sample.kehtiv is None or sample.kehtiv > day or not sample.rt_url
+                or rt_act_id(sample.rt_url) != actual[0]
+                or expected.get(act.get("estleg:terviktekstId")) != actual):
+            raise ValueError(f"{sample.abbrev}: release inventory disagrees with source")
+        samples.append(SampleKehtiv(sample.abbrev, sample.path, sample.kehtiv, sample.rt_url, day, actual[1]))
+    return samples
 
 
 def parse_iso_date(value: str | date | None) -> date | None:
@@ -207,8 +248,8 @@ def parse_rt_consolidation_date(body: str) -> str | None:
     return found.group(1) if found else None
 
 
-def fetch_rt_consolidation_date(url: str, *, timeout: int = 30) -> str | None:
-    """GET an act's public-API XML (#691) and parse a consolidation date.
+def _fetch_act_xml(url: str, *, timeout: int = 30):
+    """GET an act's public-API XML (#691).
 
     An HTML body (the post-2026-06-01 app shell) raises ``RTFormatError``
     instead of being scanned for stray ISO dates.
@@ -221,7 +262,35 @@ def fetch_rt_consolidation_date(url: str, *, timeout: int = 30) -> str | None:
     content_type = str((getattr(response, "headers", None) or {}).get("Content-Type", ""))
     if is_html_payload(body, content_type):
         raise RTFormatError(f"Riigi Teataja returned HTML instead of act XML for {xml_url}")
-    return parse_rt_consolidation_date(body)
+    return response
+
+
+def fetch_rt_consolidation_date(url: str, *, timeout: int = 30) -> str | None:
+    return parse_rt_consolidation_date(_fetch_act_xml(url, timeout=timeout).text)
+
+
+def compare_live_sections(sample: SampleKehtiv, raw: bytes) -> list[str]:
+    """Compare every numbered section, including omitted or repealed provisions."""
+    from estleg.build_source_index import _paragraphs
+
+    root = parse_xml(raw)
+    metadata = parse_act_metadata(root)
+    gid = rt_act_id(sample.rt_url)
+    if str(metadata.get("globalId")) != gid:
+        return [f"{sample.abbrev}: unexpected live revision"]
+    uri = (sample.path.parent / ".cache/sources.sqlite3").resolve().as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        rows = db.execute(
+            "SELECT number,display,heading,body,status FROM sections WHERE gid=?", (gid,)
+        ).fetchall()
+    if not rows or Counter(_paragraphs(root)) != Counter(rows):
+        return [f"{sample.abbrev}: live RT sections differ from the indexed revision"]
+    print(f"  {sample.abbrev}: matched_sections={len(rows)}")
+    if hashlib.sha256(raw).hexdigest() != sample.xml_digest:
+        # Keep distinct from section failures. Never change the pinned evidence.
+        print(f"  {sample.abbrev}: xml_bytes_changed")
+    return []
 
 
 def _fetch_failures(sample: SampleKehtiv) -> list[str]:
@@ -244,7 +313,12 @@ def _fetch_failures(sample: SampleKehtiv) -> list[str]:
                 f"{sample.abbrev}: RT has a newer consolidation (kehtivId={current}) "
                 f"than the committed act {committed}"
             )
-    live = fetch_rt_consolidation_date(sample.rt_url)
+    if sample.xml_digest:
+        response = _fetch_act_xml(sample.rt_url)
+        failures.extend(compare_live_sections(sample, response.content))
+        live = parse_rt_consolidation_date(response.text)
+    else:
+        live = fetch_rt_consolidation_date(sample.rt_url)
     live_date = parse_iso_date(live)
     if live_date is None:
         failures.append(f"{sample.abbrev}: --fetch could not parse a consolidation date")
@@ -272,10 +346,10 @@ def check_samples(
         if sample.kehtiv is None:
             failures.append(f"{sample.abbrev}: {sample.path.name} has no estleg:kehtiv")
             continue
-        if kehtiv_lags_past_sla(sample.kehtiv, as_of, max_lag_days=max_lag_days):
-            lag = (as_of - sample.kehtiv).days
+        if kehtiv_lags_past_sla(sample.observed, as_of, max_lag_days=max_lag_days):
+            lag = (as_of - sample.observed).days
             failures.append(
-                f"{sample.abbrev}: estleg:kehtiv={sample.kehtiv.isoformat()} "
+                f"{sample.abbrev}: observation={sample.observed.isoformat()} "
                 f"is {lag}d behind {as_of.isoformat()} "
                 f"(SLA_MAX_LAG_DAYS={max_lag_days})"
             )
@@ -460,6 +534,29 @@ class CorpusStamp:
     stamp: date | None
     field: str | None
     partial: bool = False
+    fixture: bool = False
+
+
+def verified_court_fixture(directory: Path, fixture: Path) -> bool:
+    """Identify the frozen offline example by exact rebuild, never by sample=true alone."""
+    from estleg import generate_lower_court_decisions as lower
+
+    if not fixture.is_file():
+        return False
+    hits_total, hits = lower.collect_hits(json.loads(fixture.read_bytes()), limit=50)
+    if not hits:
+        return False
+    with tempfile.TemporaryDirectory() as work:
+        ref = Path(work)
+        regenerated = lower.write_corpus(hits, out_dir=ref, year=None, source_total=hits_total)
+        actual = json.loads((directory / "KOHTUD_INDEX.json").read_bytes())
+        if set(p.name for p in directory.iterdir()) != set(p.name for p in ref.iterdir()):
+            return False
+        for index in (regenerated, actual):
+            index.pop("generated", None)
+        return (actual == regenerated and
+                json.loads((ref / lower.SAMPLE_PEEP).read_bytes())
+                == json.loads((directory / lower.SAMPLE_PEEP).read_bytes()))
 
 
 def read_corpus_stamp(budget: CorpusBudget, krr_dir: Path = KRR_DIR) -> CorpusStamp:
@@ -485,6 +582,7 @@ def check_corpora(
     as_of: date,
     krr_dir: Path = KRR_DIR,
     budgets: tuple[CorpusBudget, ...] = CORPUS_BUDGETS,
+    court_fixture: Path | None = None,
 ) -> tuple[list[CorpusStamp], list[str]]:
     """Check every index-stamped corpus against its lag budget."""
     stamps: list[CorpusStamp] = []
@@ -493,6 +591,11 @@ def check_corpora(
         if budget.stamp_file is None or budget.max_lag_days is None:
             continue
         stamp = read_corpus_stamp(budget, krr_dir)
+        if (court_fixture and budget.key == "kohtud" and stamp.path and stamp.stamp
+                and stamp.stamp <= as_of and not stamp.partial
+                and verified_court_fixture(stamp.path.parent, court_fixture)):
+            stamps.append(CorpusStamp(budget, stamp.path, stamp.stamp, stamp.field, fixture=True))
+            continue
         stamps.append(stamp)
         if stamp.partial:
             failures.append(f"{budget.key}: partial snapshot; a complete refresh is required")
@@ -537,6 +640,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    parser.add_argument("--release-inventory", action="store_true",
+                        help="Check exact release revisions and rebuild the offline court fixture.")
     parser.add_argument(
         "--fetch",
         action="store_true",
@@ -586,7 +691,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.schema_canary:
         return _print_schema_canary_result()
     as_of = evaluation_date(args.evaluation_date)
-    samples = load_sample(args.krr_dir)
+    try:
+        samples = release_samples(args.krr_dir, as_of) if args.release_inventory else load_sample(args.krr_dir)
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+        print(f"SLA FAIL: invalid release inputs ({exc})")
+        return 1
     print(
         f"Corpus freshness gate (#531/#693): evaluation_date={as_of.isoformat()} "
         f"({'explicit' if args.evaluation_date else 'today'}), "
@@ -595,7 +704,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  laws (budget {args.max_lag_days}d, estleg:kehtiv sample):")
     for sample in samples:
         kehtiv = sample.kehtiv.isoformat() if sample.kehtiv else "missing"
-        lag = f", {(as_of - sample.kehtiv).days}d" if sample.kehtiv else ""
+        lag = f", {(as_of - sample.observed).days}d" if sample.observed else ""
+        if sample.verified:
+            print(f"    {sample.abbrev}: verified={sample.verified}{lag} (kehtiv={kehtiv})")
+            continue
         print(f"    {sample.abbrev}: kehtiv={kehtiv}{lag} ({sample.path.name})")
     failures = check_samples(
         samples,
@@ -604,9 +716,16 @@ def main(argv: list[str] | None = None) -> int:
         fetch=args.fetch,
     )
     if not args.laws_only:
-        stamps, corpus_failures = check_corpora(as_of=as_of, krr_dir=args.krr_dir)
+        fixture = Path(__file__).resolve().parents[2] / "tests/fixtures/kohtud/search_hits.json"
+        stamps, corpus_failures = check_corpora(
+            as_of=as_of, krr_dir=args.krr_dir,
+            court_fixture=fixture if args.release_inventory else None,
+        )
         for stamp in stamps:
             budget = stamp.budget
+            if stamp.fixture:
+                print(f"  {budget.key}: offline fixture verified (built {stamp.stamp}, no live coverage)")
+                continue
             if stamp.stamp is None:
                 shown = "missing"
             else:

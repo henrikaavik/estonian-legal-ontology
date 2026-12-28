@@ -25,6 +25,14 @@ The [trial updater](../UPDATER_TRIAL.md) checks on first launch, then daily at *
 - `partial` requires review even when the process health check succeeds. `fallback` means the previous observation for that source was retained.
 - Read `report.json`, `changes.json` and `graph-diff.json` together. The comparison uses Fuseki load files. Check the running SPARQL service separately on the private network.
 
+## How the checks work
+
+- All corpus regression tests must run without skips. Both municipal similarity indexes are built from the same release and stored with its check inputs. Where a layer has too few adjudicated examples, the dashboard shows the example count and the required minimum. A passing run does not establish accuracy for that layer.
+- The law index date must agree with the Riigi Teataja source inventory. The observation date counts toward the age limit only when the consolidated act ID, revision ID, source URL and XML digest all match. The original `estleg:kehtiv` is preserved. The server also compares every section of these three laws with the live XML. Changes to section identifiers, headings, status or text fail the check. A changed XML digest with matching sections raises a dashboard warning. Review the source file before publication.
+- The frozen lower court example is checked by exact reconstruction. It provides no live coverage. Other court extracts retain the 120-day limit. Saving live lower court decisions requires documented sign-off.
+- A Supreme Court identifier remains reserved for its original document. When a historical holder is absent, the full official year of document IDs must agree with the server inventory. Evidence is bound to the release.
+- The server stores registries, the file catalogue and frozen regression inputs. A verified catalogue for an existing release may differ in just two file counters. The dashboard shows both counts. Correct the next release catalogue before computing checksums.
+
 ## Building a server release
 
 The local build and hosted trial updater run independently. Preview the 36 steps in dependency order with `python3 scripts/run_all_integration.py --dry-run`. The [step table](../RELEASE.md#steps-dependencies-and-outputs) lists dependencies and outputs.

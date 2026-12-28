@@ -37,6 +37,8 @@ Use a reviewed code export on the EstLeg Docker host. The host runner needs Dock
 | `/srv/estleg/quality/code/reference/` | Approved `text_fidelity_baseline.json`. Supply `eval/gold_sets`, `eval/accuracy_floors.json` and regression inputs separately on the host. |
 | `/srv/estleg/quality/python-image` | One approved digest-pinned Python image, matching the data service. |
 | `/srv/estleg/quality/deps`, `checks-deps` | Read-only Python dependencies installed against `constraints.txt` in the same image. The test target contains pytest, pytest-timeout, pytest-socket, jsonschema and PyYAML. |
+| `/srv/estleg/quality/inputs/<id>/` | Read-only supplemental registries, server catalogue, regression inputs and evidence bound to the snapshot in `checks.json`. |
+| `/srv/estleg/quality/java-image` | Digest-pinned Temurin 21 JRE. Mount the verified Apache Jena 6.4.0 distribution from `/srv/estleg/packages/apache-jena-6.4.0`. |
 | `/srv/estleg/quality/reports/<id>/` | Private logs and per-check JSON results. |
 | `/app/data-status.json` | Atomic summary in the admin container, outside `static/`. Owner UID 0, group 10001, mode 0640. |
 | `/srv/estleg/archive/` | Local archives and checksum files. Keep an independent backup as well. |
@@ -67,3 +69,22 @@ systemctl start --no-block estleg-quality@gates.service
 ```bash
 python3 -m pytest -q --server-data -m committed
 ```
+
+## Väljaande kontrollifailid / Release check inputs
+
+Kasuta eraldi töökausta ja kirjuta tulemused tühja kausta. Ühenda `krr_outputs` ning registrid kirjutuskaitstult. Lisa kaustadesse `data/ehak` ja `data/annotations` sama väljaande kontrollitud registrid ja säilita Riigikohtu tunnuste register `data/rk_iri_collisions.json`. Võrdle varasemaid tunnuseid ning võta ainult kontrollitud lisafailid. Käivita aasta võrdlus juhul, kui mõne tunnuse algne omanik allikast puudub. Võrdlus loeb avaliku aasta kõik lehed. Väljaande kinnitamise järel jäta võrdlusfailid muutmata.
+
+Use an isolated workspace with read-only release inputs at `krr_outputs` and approved registries at `data`. Include the municipal and annotation registries plus `data/rk_iri_collisions.json`. Build frozen derivatives once in an empty directory. Verify the entire affected public court year only when the original holder of an ID is absent. Inspect the result before sealing. Set `SNAPSHOT` to the immutable source directory, `CHECKS` to a new private output path and `YEAR` only for an affected year.
+
+```bash
+export PYTHONPATH=.:src
+python3 ops/build_check_inputs.py "$CHECKS"
+if test -n "${YEAR:-}"; then
+    python3 ops/verify_court_holders.py "$YEAR" "$CHECKS"
+fi
+python3 ops/build_check_inputs.py "$CHECKS" --seal "$SNAPSHOT"
+```
+
+Paiguta tulemus õige väljaande kontrollikausta. Failid kuuluvad administraatorile ja konteineri kasutajal 10001 on lugemisõigus. Igapäevane kontroll kasutab ainult lugemisõigust. Muudatus lähtefailides või võrdlusfailides peatab vastava kontrolli. Uue väljaande kataloog arvuta enne avaldamist. Seaduste, lisakihtide ja KOV-i SHACL-i kontroll kasutab terve rühma RDFS-seoseid. Koondgraafi kontroll ei lisa järeldusi. Korraga töötab üks kuni 5 GiB mäluga graafikontroll, mis vajab alustamiseks vähemalt 8 GiB vaba kettaruumi.
+
+Install the sealed output under `quality/inputs/<id>`, owned by root and readable by container UID 10001. The daily job validates the snapshot binding and file digests and mounts the actual release corpus read-only. Rebuild the catalogue before publishing a new release. For laws, sidecars and municipalities, Jena applies the full bucket's subclass, subproperty, domain and range declarations before SHACL validation. The combined graph uses no inference and retains the class floor and narrow missing-classifier exception. Each graph runs separately with a 5 GiB memory cap and requires 8 GiB free scratch space to start.
