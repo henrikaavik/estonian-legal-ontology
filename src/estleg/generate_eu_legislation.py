@@ -22,7 +22,7 @@ import re
 import sys
 import time
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from estleg.ingest_overlay import (
@@ -57,7 +57,6 @@ from estleg.fetch_eurovoc_official import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KRR_DIR = REPO_ROOT / "krr_outputs"
 EURLEX_DIR = KRR_DIR / "eurlex"
-EURLEX_DIR.mkdir(parents=True, exist_ok=True)
 
 NS = "https://w3id.org/estleg/"
 
@@ -326,6 +325,7 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
             if not _is_valid_iso_date(deadline):
                 deadline = ""
             force = b.get("inforce", {}).get("value", "")
+            title = b.get("title", {}).get("value", "").strip()
             # Deduplicate: a work can have multiple authors → multiple rows.
             # ``by_celex`` maps CELEX -> its item dict so both merges below are
             # O(1) lookups (the prior list scan was O(n^2) over the growing
@@ -333,6 +333,10 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
             # returned list is byte-identical.
             if celex in by_celex:
                 item = by_celex[celex]
+                # Select the same Estonian variant as the source listing,
+                # independent of SPARQL result order and before truncation.
+                if title and (not item["title"] or title < item["title"]):
+                    item["title"] = title
                 # Merge author into existing item
                 author_uri = b.get("author", {}).get("value", "")
                 if author_uri and "/authority/country/" not in author_uri:
@@ -368,7 +372,7 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
             by_celex[celex] = {
                 "celex": celex,
                 "cellar_uri": b.get("work", {}).get("value", ""),
-                "title": b.get("title", {}).get("value", ""),
+                "title": title,
                 "title_en": b.get("title_en", {}).get("value", ""),
                 "date": b.get("date", {}).get("value", ""),
                 "in_force": force,
@@ -1013,11 +1017,9 @@ def apply_estonia_relevance_lens(
     relevant = collect_estonia_relevant_celex(root)
     stats = {"relevant_celex": len(relevant), "nodes_changed": 0, "peeps": 0}
     all_nodes: list[dict] = []
+    changed_docs = {}
     for path in sorted(eurlex_dir.glob("*_peep.json")):
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+        doc = json.loads(path.read_text(encoding="utf-8"))
         changed = False
         for node in doc.get("@graph") or []:
             if not isinstance(node, dict):
@@ -1032,17 +1034,24 @@ def apply_estonia_relevance_lens(
                 stats["nodes_changed"] += 1
         if changed:
             stats["peeps"] += 1
-            if not dry_run:
-                save_json(path, doc)
+            changed_docs[path] = doc
     index_path = eurlex_dir / "EURLEX_INDEX.json"
-    if index_path.exists() and not dry_run:
-        try:
-            index = json.loads(index_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            index = {}
-        if isinstance(index, dict):
-            index["lens"] = build_eurlex_lens(all_nodes, relevant)
-            save_json(index_path, index)
+    if index_path.exists():
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        counts = count_emitted_by_doc_type(all_nodes)
+        if index.get("total_acts", len(all_nodes)) != len(all_nodes):
+            raise ValueError("Incomplete EUR-Lex corpus for the offline lens")
+        by_type = index.setdefault("by_type", {})
+        for type_id in sorted(set(by_type) | counts.keys()):
+            bucket = counts.get(type_id, {})
+            entry = by_type.setdefault(type_id, {})
+            for field in ("total", "in_force", "not_in_force", "unknown"):
+                entry[field] = bucket.get(field, 0)
+        index["lens"] = build_eurlex_lens(all_nodes, relevant)
+        changed_docs[index_path] = index
+    if not dry_run:
+        for path, doc in changed_docs.items():
+            save_json(path, doc)
     return stats
 
 
@@ -1262,6 +1271,7 @@ def main():
 
     any_partial = any(partial_types.values())
     index = {
+        "fetched": date.today().isoformat(),
         "generated": BUILD_EVALUATION_DATE,  # #295: pinned deterministic stamp (no wall-clock churn in tracked artifact)
         "source": "https://eur-lex.europa.eu",
         "sparql_endpoint": SPARQL_ENDPOINT,

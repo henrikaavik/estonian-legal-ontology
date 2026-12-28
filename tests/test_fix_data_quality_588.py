@@ -194,3 +194,22 @@ def test_ep_fix_is_idempotent() -> None:
     doc = {"@graph": [{"@id": "estleg:Reg_x", "estleg:issuer": "Eesti Panga president"}]}
     fix_ep_doc(doc)
     assert fix_ep_doc(doc) == 0
+
+
+def test_order_peep_and_aggregate_are_fixed_together(tmp_path, monkeypatch):
+    import json
+    from estleg import fix_data_quality_588 as fix
+
+    curia = tmp_path / "curia"
+    curia.mkdir()
+    monkeypatch.setattr(fix, "KRR_DIR", tmp_path)
+    monkeypatch.setattr(fix, "CURIA_COMBINED", curia / "curia_combined.jsonld")
+    monkeypatch.setattr(fix, "EURLEX_FILE", tmp_path / "unused.json")
+    monkeypatch.setattr(fix, "EP_FILE", tmp_path / "unused.json")
+    paths = (curia / "curia_orders_peep.json", fix.CURIA_COMBINED)
+    for path in paths:
+        path.write_text(json.dumps({"@graph": [_curia_node()]}))
+    fix.main(["--apply"])
+    for path in paths:
+        node = json.loads(path.read_bytes())["@graph"][0]
+        assert node["estleg:celexNumber"] == "62016TT0624"

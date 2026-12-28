@@ -27,7 +27,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -55,7 +55,6 @@ from estleg.eurlex_common import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KRR_DIR = REPO_ROOT / "krr_outputs"
 CURIA_DIR = KRR_DIR / "curia"
-CURIA_DIR.mkdir(parents=True, exist_ok=True)
 
 NS = "https://w3id.org/estleg/"
 
@@ -324,8 +323,10 @@ def derive_case_number_from_celex(celex: str) -> str | None:
         return None
     year, code, number = match.group(1), match.group(2), match.group(3)
     letter = CELEX_CASE_LETTER.get(code)
-    if not letter:
+    if not letter or not int(number):
         return None
+    if celex.startswith("E"):
+        letter = "E"
     return f"{letter}-{int(number)}/{year[2:]}"
 
 
@@ -1085,6 +1086,7 @@ def main():
     # Generate index
     print("\n--- Generating index ---")
     index = {
+        "fetched": date.today().isoformat(),
         "generated": BUILD_EVALUATION_DATE,  # #295: pinned deterministic stamp (no wall-clock churn in tracked artifact)
         "source": "https://eur-lex.europa.eu",
         "sparql_endpoint": SPARQL_ENDPOINT,

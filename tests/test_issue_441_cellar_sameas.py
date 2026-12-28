@@ -67,6 +67,7 @@ def test_derive_case_number_from_celex_cj_cv_tt() -> None:
 
 
 def test_derive_case_number_for_efta_court() -> None:
+    assert mod.derive_case_number_from_celex("E2024CB0001") == "E-1/24"
     assert mod.derive_case_number_from_celex("E2014J0018") == "E-18/14"
 
 

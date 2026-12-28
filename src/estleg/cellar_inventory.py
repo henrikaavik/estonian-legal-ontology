@@ -10,12 +10,31 @@ from __future__ import annotations
 import re
 import time
 
+from requests import RequestException
+
 from estleg.eurlex_common import sparql_query_with_retry
+
+MAX_CONFIRMATIONS = 2000
+MAX_GAP_PERCENT = 2
+
+
+def excessive_gap(previous: set[str], missing: set[str]) -> bool:
+    """Exact lookups cannot discover new IDs lost to a truncated listing."""
+    budget = max(2, len(previous) * MAX_GAP_PERCENT // 100)
+    return len(missing) > min(MAX_CONFIRMATIONS, budget)
+
+
+def confirm_gaps(missing: set[str]) -> dict[str, str]:
+    """An invalid confirmation is never evidence for accepting a loss."""
+    try:
+        return confirm_titles(missing)
+    except (ValueError, KeyError, TypeError, AttributeError, RuntimeError, RequestException):
+        return {}
 
 
 def confirm_titles(missing: set[str]) -> dict[str, str]:
     """Look up small batches, leaving unconfirmed identifiers for the loss check."""
-    if len(missing) > 2000:
+    if len(missing) > MAX_CONFIRMATIONS:
         raise ValueError("Unexpectedly large CELLAR gap, review the bulk query")
     if any(not re.fullmatch(r"[A-Za-z0-9._()-]+", key) for key in missing):
         raise ValueError("Invalid CELEX identifier")
@@ -40,10 +59,17 @@ def confirm_titles(missing: set[str]) -> dict[str, str]:
                         cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/EST> ;
                         cdm:expression_title ?title .
                 }} # confirmation {attempt}"""
-            for row in sparql_query_with_retry(query):
+            try:
+                rows = sparql_query_with_retry(query)
+            except (RequestException, RuntimeError):
+                # The transport already exhausted its retries. Leave all
+                # unresolved IDs for notices or the identifier-loss report.
+                return titles
+            for row in rows:
                 key = row["celex"]["value"]
-                title = row["title"]["value"].strip()
-                if key not in batch or not title:
+                if key not in batch:
                     raise ValueError("Unexpected CELLAR confirmation")
-                titles[key] = min(titles.get(key, title), title)
+                title = row.get("title", {}).get("value", "").strip()
+                if title:
+                    titles[key] = min(titles.get(key, title), title)
     return titles

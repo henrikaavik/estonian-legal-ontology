@@ -52,3 +52,15 @@ def test_http_success_with_a_missing_record_retries_only_the_gap(monkeypatch):
     monkeypatch.setattr(ci, "sparql_query_with_retry", lookup)
     assert set(ci.confirm_titles(set(ids))) == set(ids)
     assert len(queries) == 2
+
+
+def test_blank_confirmation_cannot_erase_the_valid_subset(monkeypatch):
+    rows = [
+        {"celex": {"value": "32026L0001"}, "title": {"value": "  "}},
+        {"celex": {"value": "32026L0002"}, "title": {"value": " New "}},
+    ]
+    monkeypatch.setattr(ci.time, "sleep", lambda _: None)
+    monkeypatch.setattr(
+        ci, "sparql_query_with_retry", lambda q: [row for row in rows if row["celex"]["value"] in q]
+    )
+    assert ci.confirm_titles({"32026L0001", "32026L0002"}) == {"32026L0002": "New"}

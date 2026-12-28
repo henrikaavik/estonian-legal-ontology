@@ -91,10 +91,20 @@ even when the row count matches. Distinct documents in one case keep
 their own links and text cache entries.
 
 **EUR-Lex and CURIA.** The worker asks CELLAR for the Estonian titles of
-previously observed CELEX identifiers missing from the bulk results. It
-checks up to 2,000 gaps in batches of 80, retrying only unresolved IDs.
+previously observed CELEX identifiers missing from the bulk results.
+If more than 2% of previously listed identifiers are absent, the worker
+keeps the previous observation and writes the missing IDs to
+`<source>-missing.json`. This check allows two gaps in small inventories.
+It applies to the combined CURIA listing and to each EUR-Lex primary act
+type separately. Corrections and other sectors fall outside the primary
+queries. The overall limit is 2,000 lookups per source, in batches of
+80. Only unresolved IDs are retried. Even a successful lookup cannot
+establish whether a truncated response omitted newly issued documents.
 For EUR-Lex the extra titles, including corrections, go into
-`inputs/supplement-titles.json`. A remaining gap triggers the fallback
+`inputs/supplement-titles.json`. Their categories follow the CELEX type.
+When several Estonian titles are available, both the graph and the
+listing use the lexicographically first nonblank title after trimming.
+A remaining gap triggers the fallback
 to the previous observation. A missing legal force statement stays
 unknown in the graph and MCP index. When the baseline comes from the
 graph, the EUR-Lex title comparison uses the graph’s 500-character limit.
@@ -112,4 +122,5 @@ records the XML digest in `inputs/curia-notices.json`. It waits one second
 between checks and stops on HTTP 401, 403, 429 or five failed checks.
 Any unconfirmed loss retains the previous entire inventory. Review
 `curia-missing.json` before considering a removal. The list records
-identifiers only. It cannot prove full coverage of newly issued decisions.
+identifiers only. CURIA labels and search keys use CELEX, including on
+fallback from an older index that stored names in its titles.

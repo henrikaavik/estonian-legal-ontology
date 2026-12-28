@@ -88,6 +88,10 @@ def inventory(rows: list[dict], day: str) -> dict[str, dict]:
 _EU_TYPES = {"regulation": "R", "directive": "L", "decision": "D"}
 
 
+def _primary_act_pattern(letter: str) -> str:
+    return rf"3[0-9]{{4}}{letter}[0-9]+(?:[(][0-9]+[)])?"
+
+
 def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) -> dict[str, str]:
     # Separate queries avoid losing large classes from the DISTINCT/ORDER
     # BY result. The public endpoint may return HTTP 200 on truncation.
@@ -95,7 +99,7 @@ def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) ->
         # A CDM class alone misses subclasses, e.g. decision_implementing.
         # Keep the original legal acts, excluding separately numbered corrigenda.
         letter = _EU_TYPES[legislation]
-        pattern = rf"3[0-9]{{4}}{letter}[0-9]+(?:[(][0-9]+[)])?"
+        pattern = _primary_act_pattern(letter)
         selection = f'FILTER(REGEX(str(?celex),"^3[0-9]{{4}}{letter}[0-9]"))'
         columns = "?celex ?title"
     else:
@@ -118,7 +122,9 @@ def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) ->
         key = row["celex"]["value"]
         if legislation and not re.fullmatch(pattern, key):
             continue
-        title = row["title"]["value"] if legislation else key
+        title = row["title"]["value"].strip() if legislation else key
+        if not title:
+            continue
         result[key] = min(result.get(key, title), title)
     if not result:
         raise ValueError("No matching CELLAR results")
@@ -291,7 +297,7 @@ def fetch_lists(folder: Path, day: str) -> None:
         with closing(sqlite3.connect(INDEX.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             for source in ("curia", "eurlex"):
                 old = db.execute("SELECT identifier FROM records WHERE source=?", (source,))
-                supplement_cellar(folder, source, {row[0] for row in old})
+                supplement_cellar(folder, source, {row[0] for row in old}, report=True)
 
 
 def fetch_parliament(folder: Path):
@@ -318,7 +324,24 @@ def fetch_court(folder: Path, day: str) -> None:
         time.sleep(RATE_DELAY)
 
 
-def supplement_cellar(folder: Path, source: str, previous: set[str]) -> int:
+def _bulk_gap_too_large(source: str, previous: set[str], missing: set[str]) -> bool:
+    if source == "curia":
+        return cellar_inventory.excessive_gap(previous, missing)
+    # Corrections and other sectors cannot occur in the primary-act
+    # queries. Bound their lookups too, but measure truncation per query.
+    if len(missing) > cellar_inventory.MAX_CONFIRMATIONS:
+        return True
+    for letter in _EU_TYPES.values():
+        pattern = re.compile(_primary_act_pattern(letter))
+        expected = set(filter(pattern.fullmatch, previous))
+        if cellar_inventory.excessive_gap(expected, missing & expected):
+            return True
+    return False
+
+
+def supplement_cellar(
+    folder: Path, source: str, previous: set[str], *, report: bool = False
+) -> int:
     """Recheck the previous release's identifiers outside the current bulk query."""
     if source == "curia":
         current = set(_read(folder / "curia.json"))
@@ -326,7 +349,17 @@ def supplement_cellar(folder: Path, source: str, previous: set[str]) -> int:
         current = {key for kind in _EU_TYPES for key in _read(folder / f"{kind}-titles.json")}
     else:
         raise ValueError(f"Unknown CELLAR source: {source}")
-    confirmed = cellar_inventory.confirm_titles(previous - current)
+    missing = previous - current
+    confirmed = {}
+    if not _bulk_gap_too_large(source, previous, missing):
+        confirmed = cellar_inventory.confirm_gaps(missing)
+    if report:
+        path = folder / f"{source}-missing.json"
+        unresolved = missing - confirmed.keys()
+        if unresolved:
+            save_json(path, sorted(unresolved))
+        else:
+            path.unlink(missing_ok=True)
     if source == "curia":
         save_json(folder / "curia.json", sorted(current.union(confirmed)))
     else:
@@ -457,17 +490,23 @@ def _record(db, source, identifier, label, alias, **details):
     )
 
 
-def _mark(db, source, day, coverage):
+def _record_digest(db, source, *, prior=False):
+    table = "prior.records" if prior else "main.records"
     digest = hashlib.sha256()
     count = 0
     for row in db.execute(
-        "SELECT identifier,label,alias,details FROM records WHERE source=? ORDER BY identifier",
+        f"SELECT identifier,label,alias,details FROM {table} WHERE source=? ORDER BY identifier",
         (source,),
     ):
         count += 1
         digest.update(json.dumps(row, ensure_ascii=False).encode())
     if not count:
         raise ValueError(f"Refusing empty {source} inventory")
+    return count, digest
+
+
+def _mark(db, source, day, coverage):
+    count, digest = _record_digest(db, source)
     if source in RT_KINDS:
         for section in db.execute(
             """
@@ -620,6 +659,19 @@ def index_curia(db, folder: Path, day: str):
     _mark(db, "curia", day, "identifiers")
 
 
+def _supplement_category(celex: str) -> str:
+    from estleg.generate_eu_legislation import classify_eu_doc_type
+
+    for kind, letter in _EU_TYPES.items():
+        if re.match(rf"3[0-9]{{4}}{letter}[0-9]", celex):
+            return kind
+    # Reuse the graph's sector 4 and 5 overrides.
+    effective = classify_eu_doc_type(celex, "Regulation")
+    if effective is None:
+        raise ValueError(f"Unknown EUR-Lex document type for {celex}")
+    return effective.lower()
+
+
 def _index_celex(db, folder: Path, kinds):
     # No inference about legal force from the presence/absence of a CELEX.
     for kind in kinds:
@@ -634,7 +686,11 @@ def _index_celex(db, folder: Path, kinds):
             url = "https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:" + quote(
                 celex, safe=""
             )
-            _record(db, source, celex, title, celex, url=url, category=kind)
+            category = kind
+            if kind == "supplement":
+                # The supplement is a transport file, not a document type.
+                category = _supplement_category(celex)
+            _record(db, source, celex, title, celex, url=url, category=category)
 
 
 def missing_identifiers(db, source: str) -> list[str]:
@@ -709,6 +765,11 @@ def main():
         folder.mkdir(exist_ok=True, parents=True)
         (folder / "date").unlink(missing_ok=True)
         fetch_lists(folder, day)
+        unresolved = [s for s in ("curia", "eurlex") if (folder / f"{s}-missing.json").exists()]
+        if unresolved:
+            parser.error(
+                f"Identifier loss for {', '.join(unresolved)}. See {folder}/*-missing.json"
+            )
         (folder / "date").write_text(day)
     build(
         folder, day, CACHE / "sources" / "xml", INDEX, fetch=args.fetch, allow_gaps=args.allow_gaps

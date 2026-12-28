@@ -635,13 +635,15 @@ Each individual whose code is in the Publications Office corporate-body
 authority table carries `owl:sameAs`
 `<http://publications.europa.eu/resource/authority/corporate-body/{CODE}>`
 (#709). The code is `estleg:euInstitutionCode`, or the CELLAR author code the
-`EUInst_*` slug was minted from. 46 of the 66 individuals match, six of them
-on concepts the authority marks deprecated, such as `CST` (Civil Service
-Tribunal). The other 20 codes, such as the `EP*` committee codes and `CMT*`,
-are not in the table and get no link. The lookup is cached in
-`data/eu_corporate_body_authority.json` and read by `consolidate_tbox.py`.
+`EUInst_*` slug was minted from. The authority snapshot for the December
+2026 release matches all 94 individuals. The authority marks 13 of those
+codes as deprecated. New codes receive links only after a match in
+`data/eu_corporate_body_authority.json`, read by `consolidate_tbox.py`.
 
-The four rows above are the most common institutions; `estleg:EUInst_*` is an **open set**. The corpus materialises one `estleg:EUInstitution` individual per authoring body actually seen in EUR-Lex (currently ~66 distinct `EUInst_*` IRIs, e.g. agencies, joint bodies, and committees), so consumers should treat any `estleg:EUInst_*` IRI as a valid institution rather than filtering to a fixed list.
+The four rows above show the most common institutions. The set of
+`estleg:EUInst_*` identifiers is open. Each authoring body found in EUR-Lex
+has an `estleg:EUInstitution` individual, including agencies, joint bodies
+and committees. Consumers should accept new identifiers as they appear.
 
 ### EU Legislation Properties
 

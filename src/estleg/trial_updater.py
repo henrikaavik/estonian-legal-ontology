@@ -79,6 +79,20 @@ def reuse_sections(db, source, tid, gid):
 
 def carry_forward(db, source):
     """Copy the last intact source without advancing its observation date."""
+    day, coverage, count, digest = db.execute(
+        "SELECT as_of,coverage,records,digest FROM prior.inventory WHERE source=?", (source,)
+    ).fetchone()
+    if source == "curia":
+        # Validate before projecting away legacy titles. Never copy party
+        # names into the trial file, even temporarily in SQLite free pages.
+        actual, checksum = builder._record_digest(db, source, prior=True)
+        if (actual, checksum.hexdigest()) != (count, digest):
+            raise ValueError("Corrupt previous curia inventory")
+        db.execute("""INSERT INTO records
+            SELECT source,identifier,identifier,alias,lower(identifier),details
+            FROM prior.records WHERE source='curia'""")
+        builder._mark(db, source, day, coverage)
+        return
     db.execute("INSERT INTO records SELECT * FROM prior.records WHERE source=?", (source,))
     if source in builder.RT_KINDS:
         db.execute(
@@ -87,9 +101,6 @@ def carry_forward(db, source):
             WHERE r.source=?""",
             (source,),
         )
-    day, coverage, count, digest = db.execute(
-        "SELECT as_of,coverage,records,digest FROM prior.inventory WHERE source=?", (source,)
-    ).fetchone()
     builder._mark(db, source, day, coverage)
     if db.execute("SELECT records,digest FROM inventory WHERE source=?", (source,)).fetchone() != (
         count,
@@ -113,10 +124,13 @@ def complete_curia(db, folder):
     missing = previous - current
     save_json(folder / "curia-by-class.json", sorted(by_class))
     save_json(folder / "curia-by-type.json", sorted(by_type))
-    confirmed = cellar_inventory.confirm_titles(missing)
+    # Do not let either recovery path turn a truncated bulk response
+    # into a fresh observation. The normal loss check records every gap.
+    too_large = cellar_inventory.excessive_gap(previous, missing)
+    confirmed = {} if too_large else cellar_inventory.confirm_gaps(missing)
     current.update(confirmed)
     missing = previous - current
-    verified = curia_notices.reconcile(folder, missing) if missing else {}
+    verified = curia_notices.reconcile(folder, missing) if missing and not too_large else {}
     save_json(folder / "curia.json", sorted(current | (missing & verified.keys())))
     return {
         "class_records": len(by_class),

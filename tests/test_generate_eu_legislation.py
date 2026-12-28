@@ -581,3 +581,15 @@ def test_force_status_in_graph_supports_json_ld_boolean_and_lexical_forms():
     for value, expected in ((True, True), (False, False), ("1", True), ("0", False), ("?", None)):
         assert mod._node_in_force({"estleg:inForce": value}) is expected
         assert mod._node_in_force({"estleg:inForce": {"@value": value}}) is expected
+
+
+def test_title_variant_agrees_with_cellar_listing_in_both_orders(monkeypatch):
+    from estleg import build_source_index as builder
+
+    key = "32026L0001"
+    rows = [{**_celex_binding(key), "title": {"value": title}} for title in ("Z", "A")]
+    for order in (rows, rows[::-1]):
+        monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: order)
+        monkeypatch.setattr(builder, "sparql_query_with_retry", lambda _q: order)
+        items, _ = mod.fetch_legislation_type("cdm:directive")
+        assert items[0]["title"] == builder._cellar(legislation="directive")[key] == "A"
