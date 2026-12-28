@@ -433,14 +433,21 @@ def test_choose_canonical_decision_prefers_frozen_short_iri():
 @pytest.mark.corpus
 def test_every_committed_court_decision_iri_matches_frozen_scheme(corpus_krr):
     """Corpus gate: each CourtDecision @id is the frozen formula of its own fields."""
-    collisions = gcd.load_rk_iri_collisions()
+    import os
+
+    from ops.verify_court_holders import reserved_holder
+
+    scheme = gcd.RkIriScheme.frozen()
+    collisions = scheme.collisions
+    reference = Path(os.environ.get("ESTLEG_CHECK_INPUTS", corpus_krr.root.parent / "data"))
     rk_dir = corpus_krr.path("riigikohus")
     seen_twins = set()
     mismatches = []
     total = 0
     for path in sorted(rk_dir.glob("riigikohus_*_peep.json")):
         graph = json.loads(path.read_text(encoding="utf-8"))["@graph"]
-        ids = {n.get("@id") for n in graph}
+        ids = {n.get("@id"): gcd._unwrap_literal(n.get("estleg:rikObjectId")) for n in graph
+               if "estleg:CourtDecision" in _types(n)}
         for node in graph:
             if "estleg:CourtDecision" not in _types(node):
                 continue
@@ -452,7 +459,15 @@ def test_every_committed_court_decision_iri_matches_frozen_scheme(corpus_krr):
                 mismatches.append((path.name, node["@id"], expected))
             if (case_nr, oid) in collisions:
                 seen_twins.add((case_nr, oid))
-                assert gcd.rk_short_iri(case_nr) in ids, f"{node['@id']}: twin without short holder"
+                short = gcd.rk_short_iri(case_nr)
+                holder = scheme.holders[short]
+                if short in ids:
+                    assert ids[short] == holder, f"{short}: reassigned historical IRI"
+                else:
+                    year = int(path.stem.split("_")[1])
+                    assert reserved_holder(
+                        corpus_krr.root, reference, year, holder, oid, node["@id"]
+                    ), f"{node['@id']}: missing holder without evidence from the source year"
     assert not mismatches, mismatches[:10]
     assert seen_twins == set(collisions), "allowlist entries missing from the corpus"
     assert total >= 12_000

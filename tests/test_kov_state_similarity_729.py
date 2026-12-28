@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -156,12 +157,13 @@ def test_run_writes_index_and_merges_report(mini_krr: Path) -> None:
 
 @pytest.mark.corpus
 def test_committed_index_matches_a_fresh_build(corpus_krr) -> None:
-    committed = corpus_krr.path(ks.INDEX_RELPATH).read_text(encoding="utf-8")
+    check_root = Path(os.environ.get("ESTLEG_CHECK_INPUTS", corpus_krr.root.parent))
+    committed = (check_root / "krr_outputs" / ks.INDEX_RELPATH).read_text(encoding="utf-8")
     fresh = ks.dumps_index(ks.build_index(corpus_krr.root, verbose=False))
     assert fresh == committed, (
         "kov_state_similarity_index.json is stale; regenerate with "
         "`python3 scripts/generate_kov_state_similarity.py`"
     )
-    report = corpus_krr.read_json("reports/similarity_report.json")
+    report = json.loads((check_root / "krr_outputs" / ks.REPORT_RELPATH).read_bytes())
     assert report["provisions_by_type"]["kov"] > 0
     assert report["kov_state_topical"]["counts"] == json.loads(fresh)["counts"]

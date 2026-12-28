@@ -13,6 +13,7 @@ of the committed ``eval/benchmark/sample``.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from datetime import date
 from pathlib import Path
@@ -24,7 +25,7 @@ from estleg import build_legal_benchmark as bench
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = REPO / "tests" / "fixtures" / "legal_benchmark"
 SCHEMA = REPO / "eval" / "benchmark" / "item.schema.json"
-SAMPLE = REPO / "eval" / "benchmark" / "sample"
+SAMPLE = Path(os.environ.get("ESTLEG_CHECK_INPUTS", REPO)) / "eval" / "benchmark" / "sample"
 SENTINEL = "FIXTURE-SENTINEL"
 
 

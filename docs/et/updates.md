@@ -25,6 +25,13 @@
 - `partial` nõuab ülevaatust ka siis, kui protsessi tervisekontroll õnnestus. `fallback` tähendab, et selle allika eelmine seis säilis.
 - Vaata `report.json`, `changes.json` ja `graph-diff.json` koos. Võrdlus kasutab Fuseki laadimisfaile. Töötavat SPARQL-teenust kontrolli sisevõrgust eraldi.
 
+## Mille põhjal kontroll otsustab?
+
+- Seaduse allikakontrollis peab väljaande kuupäev kattuma Riigi Teataja allikaregistri kuupäevaga. Kui tervikteksti tunnus, redaktsiooni tunnus, lähteaadress ja XML-i kontrollsumma kattuvad, mõõdab server viimase kontrolli vanust. Varasem `estleg:kehtiv` säilib. Server võrdleb kolme näidisseaduse kõiki paragrahve Riigi Teataja XML-iga. Teksti, numbri, pealkirja või oleku erinevus peatab kontrolli. Kui paragrahvid kattuvad, aga XML-faili kontrollsumma erineb, kuvatakse haldusvaates hoiatus. Enne avaldamist kontrolli ka algfaili muutusi.
+- Alamastme kohtute muutumatut testnäidist kontrollitakse täpse taasloomisega. See ei näita päris kohtulahendite katvust. Muu kohtute väljavõtte puhul kehtib 120 päeva piir. Tegelike andmete salvestamine eeldab dokumenteeritud nõusolekut.
+- Riigikohtu püsitunnust ei anta teisele dokumendile. Kui varasem dokument puudub, peab aasta ametlik tunnuste loend kattuma serveri omaga. Tõend seotakse konkreetse väljaandega.
+- Registrid, failide arvuga kataloog ning testide võrdlusfailid asuvad serveris. Juba avaldatud väljaandele saab lisada kontrollitud kataloogi, mille erinevused piirduvad kahe faililoenduriga. Haldusvaade näitab vana ja parandatud arvu. Järgmise väljaande kataloog peab olema õige enne kontrollsummade arvutamist.
+
 ## Serveri andmeväljaande koostamine
 
 Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõltuvuste järgi järjestatud 36 sammu käsuga `python3 scripts/run_all_integration.py --dry-run`. [Sammude tabelis](../RELEASE.md#steps-dependencies-and-outputs) on iga sammu sisendid ja väljundid.

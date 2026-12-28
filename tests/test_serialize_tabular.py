@@ -24,7 +24,7 @@ from estleg import serialize_tabular as st
 from estleg.estleg_common import ONTOLOGY_VERSION
 
 REPO = Path(__file__).resolve().parents[1]
-EXPORTS = REPO / "krr_outputs" / "exports"
+EXPORTS = Path(os.environ.get("ESTLEG_CHECK_INPUTS", REPO)) / "krr_outputs" / "exports"
 COMPOSE = REPO / "docker-compose.yml"
 FETCH_SCRIPT = REPO / "scripts" / "compose_fetch_dump.sh"
 API_GUIDE = REPO / "docs" / "API_GUIDE.md"

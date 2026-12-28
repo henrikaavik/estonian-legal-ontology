@@ -755,6 +755,29 @@ function drawStatus(report) {
       true,
     );
   const quality = report.checks.json;
+  const freshness = report.checks.freshness;
+  if (freshness?.changed_xml?.length)
+    note(
+      "Riigi Teataja XML erineb väljaande failist (" +
+        freshness.changed_xml.join(", ") +
+        "). Nende aktide paragrahvid kattuvad. Enne uue väljaande avaldamist kontrolli XML-i erinevust.",
+      true,
+    );
+  if (freshness?.fixture)
+    note(
+      "Alamastme kohtute näidis kattub testfailiga. See ei näita uute kohtulahendite kättesaadavust.",
+    );
+  if (
+    quality?.release_catalogue &&
+    quality.release_catalogue !== quality.embedded_catalogue
+  )
+    note(
+      "Serveri kataloogis on " +
+        num(quality.release_catalogue) +
+        " faili. Algse väljaande kataloogis on veel vana arv " +
+        num(quality.embedded_catalogue) +
+        ".",
+    );
   if (quality?.unresolved)
     note("Lahendamata siseviiteid on " + num(quality.unresolved) + ".", true);
   if (quality?.extra)
@@ -825,6 +848,8 @@ function drawStatus(report) {
               num(c.warnings ?? 0) +
               " hoiatust"
             : "";
+        if (id === "freshness" && c?.matched_sections)
+          extra = num(c.matched_sections) + " paragrahvi kattus";
         if (c?.status === "running" && c.previous)
           extra =
             "Eelmine tulemus · " + (statusLabels[c.previous.status] || "–");

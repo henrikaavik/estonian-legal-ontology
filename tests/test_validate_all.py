@@ -2145,6 +2145,25 @@ def test_validate_amendment_duplicate_bloat_warns_on_duplicates(tmp_path):
     assert "6 events vs 1 unique" in printed
 
 
+def test_missing_publication_reference_does_not_merge_distinct_amending_acts(tmp_path):
+    krr = tmp_path / "krr_outputs"
+    events = [
+        {**_amendment_event(f"estleg:Test_{i}", "", "2025-01-01"),
+         "estleg:amendingAct": f"urn:test:{i}",
+         "estleg:amendmentDate": {"@value": "2024-12-01", "@type": "xsd:date"}}
+        for i in range(5)
+    ]
+    path = krr / "amendments" / "amendments_test.json"
+    write_json(path, {"@graph": events})
+    validate_all.validate_amendment_duplicate_bloat(krr)
+    assert not validate_all.warnings
+    for event in events:
+        event["estleg:amendingAct"] = "urn:test:same"
+    write_json(path, {"@graph": events})
+    validate_all.validate_amendment_duplicate_bloat(krr)
+    assert any("5 events vs 1 unique" in message for message in validate_all.warnings)
+
+
 def test_validate_amendment_duplicate_bloat_silent_on_clean_chain(tmp_path):
     """#384: a chain with one event per unique pair is silent."""
     krr = tmp_path / "krr_outputs"

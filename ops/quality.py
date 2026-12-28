@@ -9,10 +9,12 @@ import argparse
 from contextlib import closing
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess as sp
 import tempfile
@@ -257,7 +259,54 @@ def parity(release):
     )
 
 
-def command(release, name, args):
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check_inputs(release):
+    """Bind supplemental registries, catalog and frozen samples to one release."""
+    root = WORK / "inputs" / release.name
+    if not root.is_dir():
+        return None
+    src = release / "snapshot"
+    manifest = read(root / "checks.json")
+    if manifest["snapshot"] != digest(src / "SHA256SUMS"):
+        raise ValueError("Check inputs were built for another dataset")
+    files = {
+        f.relative_to(root).as_posix(): digest(f)
+        for f in root.rglob("*")
+        if f.is_file() and f != root / "checks.json"
+    }
+    if files != manifest["files"]:
+        raise ValueError("Changed check input")
+    # Additional reference tables are allowed, replacing any released data is not.
+    for path in (src / "data").rglob("*"):
+        if path.is_file() and files.get(path.relative_to(src).as_posix()) != digest(path):
+            raise ValueError("Reference data differs from active release")
+    if digest(src / "metadata.jsonld") != manifest["original_catalogue"]:
+        raise ValueError("Changed release catalog")
+    # The server catalogue may only repair the two file counts, which
+    # validate_all then recomputes independently against the active tree.
+    embedded = read(src / "metadata.jsonld")
+    current = read(root / "metadata.jsonld")
+
+    def counts(doc):
+        (dist,) = [
+            d
+            for d in doc["dcat:distribution"]
+            if d.get("dcterms:title") == "JSON-LD ontology files (complete dataset)"
+        ]
+        return doc["estleg:statistics"].pop("estleg:totalFiles"), dist.pop("estleg:fileCount")
+
+    counts(embedded)
+    counts(current)
+    if embedded != current:
+        raise ValueError("Unexpected change to catalog metadata")
+    return root
+
+
+def command(release, name, args, *, scratch=None):
     src = release / "snapshot"
     image = (WORK / "python-image").read_text().strip()
     if not re.fullmatch(r"python:[\w.-]+@sha256:[0-9a-f]{64}", image):
@@ -288,17 +337,105 @@ def command(release, name, args):
         "-w",
         "/work",
     ]
+    inputs = check_inputs(release)
+    reference = inputs or src
     mounts = [
         (WORK / "code", "/work"),
         (WORK / "deps", "/deps"),
         (WORK / "checks-deps", "/test-deps"),
         (src / "krr_outputs", "/work/krr_outputs"),
-        (src / "metadata.jsonld", "/work/metadata.jsonld"),
-        (src / "data", "/work/data"),
+        (reference / "metadata.jsonld", "/work/metadata.jsonld"),
+        (reference / "data", "/work/data"),
     ]
+    if inputs and name == "invariants":
+        cmd.extend(["-e", "ESTLEG_CHECK_INPUTS=/inputs"])
+        mounts.append((inputs, "/inputs"))
+    if scratch is not None:
+        cmd.extend(["--mount", f"type=bind,src={scratch},dst=/job"])
     for path, target in mounts:
         cmd.extend(["--mount", f"type=bind,src={path},dst={target},readonly"])
     return cmd + [image, "python", "-Bu", *args]
+
+
+LARGE_GRAPHS = {"shacl-laws", "shacl-sidecars", "shacl-kov", "combined"}
+
+
+def jena_command(name, scratch):
+    """Use the host's pinned Jena distribution in a networkless, bounded JVM."""
+    image = (WORK / "java-image").read_text().strip()
+    if not re.fullmatch(r"eclipse-temurin:[\w.-]+@sha256:[0-9a-f]{64}", image):
+        raise ValueError("Expected the pinned Java image")
+    jena = ROOT / "packages" / "apache-jena-6.4.0"
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        "estleg-verify-" + name,
+        "--hostname",
+        "localhost",
+        "--network",
+        "none",
+        "--read-only",
+        "--security-opt=no-new-privileges",
+        "--cap-drop=ALL",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=128m",
+        "--memory=5g",
+        "--memory-swap=5g",
+        "--cpus=1.25",
+        "--pids-limit=100",
+        "--user=10001:10001",
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "JENA_HOME=/jena",
+        "--mount",
+        f"type=bind,src={jena},dst=/jena,readonly",
+        "--mount",
+        f"type=bind,src={WORK / 'code/shacl'},dst=/shapes,readonly",
+        "--mount",
+        f"type=bind,src={scratch},dst=/job",
+        "-w",
+        "/job",
+        image,
+        "bash",
+        "-ec",
+        """export JVM_ARGS="-Xmx3800m -XX:ActiveProcessorCount=2 -XX:+UseParallelGC"
+f=data.nt
+if test -s schema.nt; then
+    JVM_ARGS="-Xmx700m" /jena/bin/riot --rdfs=schema.nt --output=nt data.nt > inferred.nt
+    f=inferred.nt
+fi
+/jena/bin/shacl validate --shapes=/shapes/estonian_legal_shapes.ttl --data="$f" > results.ttl
+""",
+    ]
+
+
+def run_job(release, name, args, out):
+    def execute(cmd):
+        return sp.run(cmd, stdout=out, stderr=sp.STDOUT, timeout=5400).returncode
+
+    if name not in LARGE_GRAPHS:
+        return execute(command(release, name, args))
+    if shutil.disk_usage(WORK).free < 8 * 2**30:
+        raise OSError("Insufficient scratch capacity for a complete graph")
+    # The source and shapes stay read-only. Only ephemeral N-Triples and
+    # the Turtle report cross container boundaries, one full bucket at a time.
+    with tempfile.TemporaryDirectory(dir=WORK, prefix="shacl-") as tmp:
+        os.chown(tmp, 10001, 10001)
+        script = "ops/shacl_stream.py"
+        job = [name.removeprefix("shacl-"), "/job"]
+        rc = execute(command(release, name, [script, *job], scratch=tmp))
+        if rc:
+            return rc
+        rc = execute(jena_command(name, tmp))
+        # Jena returns 1 for a complete negative report. The standalone
+        # policy still has to inspect every result and enforce class floors.
+        if rc not in (0, 1):
+            return rc
+        check = [script, "--check", "--jena-exit", str(rc), *job]
+        return execute(command(release, name, check, scratch=tmp))
 
 
 def overdue(log):
@@ -307,7 +444,7 @@ def overdue(log):
     limit = re.search(r"laws .budget (\d+)d", log)
     if limit:
         for name, day, age in re.findall(
-            r"^    (\w{1,12}): kehtiv=([0-9-]{10}), (\d+)d", log, re.M
+            r"^    (\w{1,12}): (?:kehtiv|verified)=([0-9-]{10}), (\d+)d", log, re.M
         ):
             if int(age) > int(limit[1]):
                 items.append(dict(name=name, day=day, age=int(age), limit=int(limit[1])))
@@ -356,9 +493,7 @@ def validate(release, name, args):
         else:
             with log.open("wb") as out:
                 try:
-                    rc = sp.run(
-                        command(release, name, args), stdout=out, stderr=sp.STDOUT, timeout=5400
-                    ).returncode
+                    rc = run_job(release, name, args, out)
                 except sp.TimeoutExpired:
                     sp.run(["docker", "stop", "-t", "5", "estleg-verify-" + name], timeout=30)
                     raise
@@ -370,12 +505,31 @@ def validate(release, name, args):
         if rc in (125, 126, 127, 137):
             state["status"] = "resource" if rc == 137 else "error"
         if name == "freshness":
-            state["overdue"] = overdue(log.read_text())
+            details = log.read_text()
+            state["fixture"] = "kohtud: offline fixture verified" in details
+            state["overdue"] = overdue(details)
+            state["changed_xml"] = re.findall(
+                r"^  (PKS|KarS|PS): xml_bytes_changed$", details, re.M
+            )
+            state["matched_sections"] = sum(
+                int(value)
+                for value in re.findall(
+                    r"^  (?:PKS|KarS|PS): matched_sections=(\d+)$", details, re.M
+                )
+            )
         if name == "json":
             state.update(validation_metrics(log))
+            inputs = check_inputs(release)
+            if inputs:
+                state["release_catalogue"] = read(inputs / "metadata.jsonld")["estleg:statistics"][
+                    "estleg:totalFiles"
+                ]
+                state["embedded_catalogue"] = read(release / "snapshot/metadata.jsonld")[
+                    "estleg:statistics"
+                ]["estleg:totalFiles"]
             if rc == 0 and not state.get("files"):
                 state["status"] = "error"
-    except (OSError, ValueError, sp.SubprocessError, RuntimeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError, RuntimeError) as exc:
         print(name, type(exc).__name__, flush=True)
         state["status"] = "error"
     state["completed"] = now()
@@ -440,7 +594,7 @@ def main():
         elif task == "daily":
             jobs = {
                 "parity": [],
-                "freshness": ["scripts/check_rt_staleness.py", "--fetch"],
+                "freshness": ["scripts/check_rt_staleness.py", "--fetch", "--release-inventory"],
                 "schema": ["scripts/check_rt_staleness.py", "--schema-canary"],
                 "fidelity": [
                     "scripts/check_text_fidelity.py",
