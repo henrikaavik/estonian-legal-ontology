@@ -16,19 +16,17 @@ import tempfile
 
 from estleg import build_source_index as index
 from estleg import generate_court_decisions as rk
-from estleg.estleg_common import KRR_DIR
+from estleg.estleg_common import KRR_DIR, jsonld_id_values, jsonld_text, jsonld_texts
 from estleg.eurlex_common import sanitize_celex
 from estleg.generate_eu_legislation import _node_in_force
 
 
 def _value(node, name):
-    value = node.get("estleg:" + name)
-    return value.get("@value") if isinstance(value, dict) else value
+    return jsonld_text(node.get("estleg:" + name)) or None
 
 
 def _refs(node, name):
-    value = node.get("estleg:" + name, [])
-    return [ref["@id"] for ref in (value if isinstance(value, list) else [value])]
+    return jsonld_id_values(node.get("estleg:" + name))
 
 
 def _nodes(root, source, day):
@@ -39,7 +37,10 @@ def _nodes(root, source, day):
         for entry in info.get("by_type", {}).values()
         if isinstance(entry, dict)
     )
-    if info["generated"] != day or info.get("partial") or info.get("partial_years") or partial_type:
+    observed = info.get("fetched", info.get("generated"))
+    if (info.get("full_text") or {}).get("unverified_documents"):
+        raise ValueError(f"{source} graph contains unverified document text")
+    if observed != day or info.get("partial") or info.get("partial_years") or partial_type:
         raise ValueError(f"{source} graph is partial or dated differently")
     seen = set()
     kind = {"eurlex": "EULegislation", "curia": "EUCourtDecision", "riigikohus": "CourtDecision"}
@@ -63,28 +64,24 @@ def _add_eu(db, source, node):
     prefix = "estleg:EUCJ_" if source == "curia" else "estleg:EU_"
     if not celex or node["@id"] != prefix + sanitize_celex(celex):
         raise ValueError(f"{source} graph identity does not match CELEX")
-    label = node["dcterms:title"]
-    if isinstance(label, list):
-        label = next(
-            (t.get("@value") for t in label if isinstance(t, dict) and t.get("@language") == "et"),
-            None,
-        )
-    elif isinstance(label, dict):
-        label = label.get("@value") if label.get("@language", "et") == "et" else None
-    if not isinstance(label, str) or not label.strip():
+    titles = jsonld_texts(node.get("dcterms:title"), prefer_language="et")
+    label = min((title.strip() for title in titles if title.strip()), default="")
+    if not label:
         raise ValueError(f"Missing Estonian title for {celex}")
     details = dict(
         graph_id=node["@id"], date=_value(node, "documentDate"), url=_value(node, "eurLexLink")
     )
     if source == "curia":
         alias = _value(node, "ecliIdentifier") or celex
-        cases = _value(node, "euCaseNumber") or []
+        # Court titles can contain party names. Do not copy them into
+        # either the label or the case-insensitive lookup column.
+        label = celex
         details.update(
             category="curia",
             court=_refs(node, "euCourt")[0],
             kind=_refs(node, "euCourtDecisionType")[0],
             ecli=_value(node, "ecliIdentifier"),
-            case_numbers=cases if isinstance(cases, list) else [cases],
+            case_numbers=jsonld_texts(node.get("estleg:euCaseNumber")),
             interprets_eu_law=_refs(node, "interpretsEULaw"),
         )
     else:
@@ -164,6 +161,8 @@ def refresh(root: Path, folder: Path, day: str) -> None:
                 src.backup(db)
             if db.execute("PRAGMA user_version").fetchone()[0] != 1:
                 raise ValueError("Unsupported source index")
+            # The prior database may have indexed CURIA party names.
+            db.execute("PRAGMA secure_delete=ON")
             with db:
                 for source in ("riigikohus", "curia", "eurlex"):
                     old = db.execute(

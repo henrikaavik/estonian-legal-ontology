@@ -66,7 +66,7 @@ all. A removal applied here reaches you only if you re-download.
 |---|---|---|---|
 | Estonian Supreme Court decisions (Riigikohus) | `krr_outputs/riigikohus/` | 12,104 | names in `estleg:summary` and `estleg:legalText`; panel names in `estleg:judge`; `rdfs:label` is `RK <case number>` and holds no names (measured, [section 7](#7-re-identification-check)) |
 | First/second-instance decisions (kohtud) | `krr_outputs/kohtud/` | 1 (sample) | The committed corpus is a **one-decision sample**, flagged `estleg:isSampleData: true` on the graph header and `"sample": true` in `KOHTUD_INDEX.json` (#689). It holds search metadata only. A live sweep may copy `kokkuvote` summaries that name persons, and is gated ([section 9](#9-lower-court-sweep-gate)). |
-| EU Court of Justice decisions (CURIA) | `krr_outputs/curia/` | ~22,290 | **party names** in `rdfs:label` |
+| EU Court of Justice decisions (CURIA) | `krr_outputs/curia/` | 45,303 records in the 2026-12-28 snapshot | **party names** in `rdfs:label` and `dcterms:title` |
 
 ### 3.1 Criminal-offence data (Article 10)
 
@@ -265,9 +265,10 @@ what tells the two apart.
 - **Refusal.** The script refuses (exit 2) unless `ESTLEG_LIVE_CANARY=1` is
   set and `rikos.rik.ee` is on `ALLOWED_HTTP_HOSTS`. It is.
 - **Query shape.** One GET per sampled decision to
-  `https://rikos.rik.ee/?asjaNr=<case number>`, through the same
+  `https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr=<case number>&failObjektId=<file ID>`, through the same
   `fetch_decision_text` extractor that produced the stored text, with the
   cache bypassed so the current official text is compared like for like.
+  A missing file ID or a mismatched document counts as a failed fetch.
 - **Rate limit.** At most one request every 2 seconds, sequential, with the
   pipeline's identifying User-Agent and its bounded retry.
 - **Sample.** 100 decisions drawn from those with unattributed `estleg:legalText` candidates,
@@ -321,7 +322,8 @@ Applies to requests under Art. 17 (erasure), Art. 21 (objection) and Art. 18
    | Riigikohus peeps | `estleg:judge` | `generate_court_decisions.extract_judges` / `backfill_rk_identity` (judges only) |
    | Local scrape cache | `krr_outputs/.cache/court_decisions/*.txt` | `fetch_decision_text`; git-ignored, delete the case's entry |
    | Lower-court peeps | `estleg:summary` | `generate_lower_court_decisions.decision_node` |
-   | CURIA peeps | `rdfs:label` | `generate_eu_court_decisions` |
+   | CURIA peeps | `rdfs:label` and `dcterms:title` | `generate_eu_court_decisions` |
+   | Legacy MCP indexes, including trial copies | CURIA titles in `records.label` and `records.lookup` | Rebuild `krr_outputs/.cache/sources.sqlite3` with `index_court_eu` and retire affected copies. New indexes use CELEX for both fields. |
    | Derived artefacts | named graphs (`serialize_named_graphs`), retrieval chunks (`generate_retrieval_projection`), tabular export (`serialize_tabular`), release assets (`build_release_assets`) | rebuilt from the peeps |
    | Consumers | MCP endpoint, Seadusloome | redeploy after the rebuild |
 

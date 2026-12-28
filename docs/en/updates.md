@@ -48,7 +48,7 @@ The local build and hosted trial updater run independently. Preview the 36 steps
 
 ### Court and EU source index
 
-When all three graph dates agree, update their entries together in the staging release’s existing MCP index. Point `--inventory` to the matching annual RIK lists starting with `rk1993.json`. Set `--as-of` to the date shared by the three graphs.
+When all three graph dates agree, update their entries together in the staging release’s existing MCP index. Point `--inventory` to the matching annual RIK lists starting with `rk1993.json`. Set `--as-of` to the common observation date in `fetched`. For older indexes without that field, use `generated`. The pinned build date can differ from the observation date.
 
 ```bash
 python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
@@ -56,7 +56,7 @@ python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$
 
 A partial graph, count mismatch or inconsistent RIK inventory leaves the previous index intact. Other sources retain their observation dates. Use the MCP tools `source_status` and `search_source_records` to check dates and `graph_id`. In EUR-Lex results, `in_force: null` means the source supplied no statement of legal force.
 
-If the RIK inventory directory contains a `date` file, its date must match `--as-of`. When RIK replaces a document with a new file ID, fetch the full text again and rebuild citations before indexing.
+If the RIK inventory directory contains a `date` file, its date must match `--as-of`. When RIK replaces a document with a new file ID, fetch the full text again and rebuild citations before indexing. For a shared case number, `--fetch-full-text` checks previously stored text against the individual file. Review any failed verifications before publication. Search CURIA by CELEX, a CELEX fragment or the complete ECLI. The MCP source index omits party names from court titles.
 
 The graph refresh stops if the existing index has a newer observation for any of the three sources. Both the graph refresh and a full index rebuild keep the previous index intact if a RIK or CELEX identifier disappears. Investigate missing identifiers even when the record count stays the same.
 

@@ -18,10 +18,10 @@ _GRAPH_STAMPS = {
     "riik": ("regulations/riik/REGULATIONS_RIIK_INDEX.json", "kehtiv"),
     "kov": ("regulations/kov/REGULATIONS_KOV_INDEX.json", "kehtiv"),
     "eelnoud": ("eelnoud/EELNOUD_INDEX.json", "generated"),
-    "riigikohus": ("riigikohus/RIIGIKOHUS_INDEX.json", "generated"),
+    "riigikohus": ("riigikohus/RIIGIKOHUS_INDEX.json", "fetched"),
     "kohtud": ("kohtud/KOHTUD_INDEX.json", "generated"),
-    "eurlex": ("eurlex/EURLEX_INDEX.json", "generated"),
-    "curia": ("curia/CURIA_INDEX.json", "generated"),
+    "eurlex": ("eurlex/EURLEX_INDEX.json", "fetched"),
+    "curia": ("curia/CURIA_INDEX.json", "fetched"),
 }
 
 
@@ -53,11 +53,14 @@ def _stamp(row: sqlite3.Row) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=32)
-def _graph_date(path: Path, field: str, mtime_ns: int) -> str | None:
+def _graph_date(path: Path, field: str, mtime_ns: int) -> tuple[str, str | None]:
     doc = data._load_json(path)
-    if isinstance(doc, dict) and doc.get(field):
-        return str(doc[field])[:10]
-    return None
+    if isinstance(doc, dict):
+        if field == "fetched" and "fetched" not in doc:
+            field = "generated"
+        if doc.get(field):
+            return field, str(doc[field])[:10]
+    return field, None
 
 
 def status() -> dict[str, Any]:
@@ -65,7 +68,7 @@ def status() -> dict[str, Any]:
     for key, (name, field) in _GRAPH_STAMPS.items():
         path = data.krr_dir() / name
         try:
-            stamp = _graph_date(path, field, path.stat().st_mtime_ns)
+            field, stamp = _graph_date(path, field, path.stat().st_mtime_ns)
         except OSError:
             stamp = None
         graph[key] = {"field": field, "date": stamp}
@@ -100,7 +103,10 @@ def status() -> dict[str, Any]:
 
 
 def _result(row: sqlite3.Row) -> dict[str, Any]:
-    return {"identifier": row["identifier"], "label": row["label"], **json.loads(row["details"])}
+    details = json.loads(row["details"])
+    for key in ("legal_text", "legalText", "estleg:legalText"):
+        details.pop(key, None)
+    return {**details, "identifier": row["identifier"], "label": row["label"]}
 
 
 def compare_law(act: data.Node | None) -> dict[str, Any] | None:
@@ -225,7 +231,8 @@ def search(source: str, query: str, limit: int) -> dict[str, Any]:
             # the same exact lookup when the alias holds an ECLI.
             if source in {"eurlex", "curia"}:
                 exact = db.execute(
-                    "SELECT identifier, label, details FROM records WHERE source=? AND identifier=?",
+                    """SELECT identifier, CASE WHEN source='curia' THEN identifier ELSE label END AS label,
+                              details FROM records WHERE source=? AND identifier=?""",
                     (source, key.upper()),
                 ).fetchone()
                 if exact:
@@ -235,15 +242,31 @@ def search(source: str, query: str, limit: int) -> dict[str, Any]:
                         "results": [_result(exact)],
                         "truncated": False,
                     }
-            # instr treats SQL wildcard characters in a legal title literally.
-            rows = db.execute(
+            # Older indexes used party names as the CURIA label and lookup.
+            # Exclude both columns from search and output even before a rebuild.
+            if source == "curia":
+                query_sql = """
+                    SELECT identifier, identifier AS label, details FROM records
+                    WHERE source='curia' AND (alias=:key OR instr(identifier, :celex))
+                    ORDER BY alias=:key DESC, length(identifier), identifier LIMIT :n
                 """
-                SELECT identifier, label, details FROM records
-                WHERE source=:source AND (identifier=:id OR alias=:key OR instr(lookup,:key))
-                ORDER BY identifier=:id DESC, alias=:key DESC, lookup=:key DESC,
-                         length(label), label, identifier LIMIT :n
-            """,
-                {"source": source, "id": query.strip(), "key": key, "n": limit + 1},
+            else:
+                # instr treats SQL wildcard characters in a legal title literally.
+                query_sql = """
+                    SELECT identifier, label, details FROM records
+                    WHERE source=:source AND (identifier=:id OR alias=:key OR instr(lookup,:key))
+                    ORDER BY identifier=:id DESC, alias=:key DESC, lookup=:key DESC,
+                             length(label), label, identifier LIMIT :n
+                """
+            rows = db.execute(
+                query_sql,
+                {
+                    "source": source,
+                    "id": query.strip(),
+                    "key": key,
+                    "celex": key.upper(),
+                    "n": limit + 1,
+                },
             ).fetchall()
             return {
                 "available": True,

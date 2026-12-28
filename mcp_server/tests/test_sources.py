@@ -238,11 +238,17 @@ def test_graph_metadata_reaches_mcp_without_copying_full_text(database, source, 
         )
         db.execute(
             "INSERT INTO records VALUES(?, ?, 'Sample', ?, 'sample', ?)",
-            (source, identifier, identifier.lower(), json.dumps(fields)),
+            (
+                source,
+                identifier,
+                identifier.lower(),
+                json.dumps({**fields, "legal_text": "private text"}),
+            ),
         )
     reply = server.search_source_records(source, identifier)
     assert reply["inventory"]["as_of"] == "2026-12-28"
-    assert reply["results"] == [{"identifier": identifier, "label": "Sample", **fields}]
+    label = identifier if source == "curia" else "Sample"
+    assert reply["results"] == [{"identifier": identifier, "label": label, **fields}]
 
 
 @pytest.mark.parametrize("celex", ["62026TJ0001(01)_EXT", "82026EE0001(01)"])
@@ -253,6 +259,19 @@ def test_curia_exact_celex_works_even_with_ecli_alias(database, celex):
             "INSERT INTO records VALUES('curia', ?, 'Sample', 'ecli:eu:t:2026:1', 'sample', '{}')",
             (celex,),
         )
-    for key in (celex, celex.lower(), "ECLI:EU:T:2026:1"):
+    assert not server.search_source_records("curia", "Sample")["results"]
+    for key in (celex, celex.lower(), celex[:8].lower(), "ECLI:EU:T:2026:1"):
         rows = server.search_source_records("curia", key)["results"]
         assert [row["identifier"] for row in rows] == [celex]
+        assert rows[0]["label"] == celex
+
+
+def test_court_and_eu_status_reports_observation_before_build_pin(database):
+    root = database.parent.parent
+    for name in ("riigikohus", "eurlex", "curia"):
+        path = root / name / f"{name.upper()}_INDEX.json"
+        path.parent.mkdir()
+        path.write_text(json.dumps({"generated": "2026-12-27", "fetched": "2027-01-15"}))
+    status = server.source_status()
+    for name in ("riigikohus", "eurlex", "curia"):
+        assert status["graph_indexes"][name] == {"field": "fetched", "date": "2027-01-15"}

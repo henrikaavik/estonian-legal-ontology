@@ -170,3 +170,78 @@ def test_graph_refresh_rejects_lost_identifiers_even_if_totals_match(tmp_path, s
     with pytest.raises(ValueError, match=f"{source} identifier loss"):
         publish.refresh(tmp_path, tmp_path, day)
     assert target.read_bytes() == before
+
+
+def test_curia_party_names_never_enter_the_search_index(tmp_path):
+    day, target = _fixture(tmp_path)
+    path = tmp_path / "curia/test_peep.json"
+    doc = json.loads(path.read_bytes())
+    doc["@graph"][0]["dcterms:title"] = "Example Party versus Example Authority"
+    path.write_text(json.dumps(doc))
+    publish.refresh(tmp_path, tmp_path, day)
+    with sqlite3.connect(target) as db:
+        row = db.execute("SELECT * FROM records WHERE source='curia'").fetchone()
+    db.close()
+    assert "example party" not in repr(row).lower()
+    assert row[2:5] == ("61991CV0001", "ecli:eu:c:1991:490", "61991cv0001")
+
+
+def test_graph_observation_controls_year_range_even_when_build_pin_is_older(tmp_path):
+    day, target = _fixture(tmp_path)
+    observed = "1994-01-15"
+    for src in ("riigikohus", "eurlex", "curia"):
+        path = tmp_path / src / f"{src.upper()}_INDEX.json"
+        info = json.loads(path.read_bytes())
+        assert info["generated"] == day
+        info["fetched"] = observed
+        path.write_text(json.dumps(info))
+    (tmp_path / "date").write_text(day)
+    with pytest.raises(ValueError, match="dated differently"):
+        publish.refresh(tmp_path, tmp_path, day)
+    (tmp_path / "date").write_text(observed)
+    (tmp_path / "rk1994.json").write_bytes(
+        (tmp_path / "rk1993.json").read_bytes().replace(b"01.02.1993", b"01.01.1994")
+    )
+    (tmp_path / "rk1993.json").write_text("[]")
+    peep = tmp_path / "riigikohus/test_peep.json"
+    peep.write_bytes(peep.read_bytes().replace(b"1993-02-01", b"1994-01-01"))
+    publish.refresh(tmp_path, tmp_path, observed)
+    with sqlite3.connect(target) as db:
+        assert db.execute("SELECT as_of FROM inventory WHERE source='riigikohus'").fetchone() == (
+            observed,
+        )
+    db.close()
+
+
+def test_unverified_shared_text_cannot_replace_the_index(tmp_path):
+    day, target = _fixture(tmp_path)
+    before = target.read_bytes()
+    path = tmp_path / "riigikohus/RIIGIKOHUS_INDEX.json"
+    info = json.loads(path.read_bytes())
+    info["full_text"] = {"unverified_documents": 1}
+    path.write_text(json.dumps(info))
+    with pytest.raises(ValueError, match="unverified"):
+        publish.refresh(tmp_path, tmp_path, day)
+    assert target.read_bytes() == before
+
+
+def test_import_does_not_create_output_directories():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            """
+import sys
+def audit(event, args):
+    if event == "os.mkdir" and "krr_outputs" in str(args[0]):
+        raise AssertionError(args[0])
+sys.addaudithook(audit)
+import estleg.index_court_eu
+""",
+        ],
+        check=True,
+    )

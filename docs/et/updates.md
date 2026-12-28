@@ -48,7 +48,7 @@ Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõl
 
 ### Kohtute ja ELi allikaindeks
 
-Kui kolme graafi kuupäevad kattuvad, saab nende kirjed prooviväljaande olemasolevas MCP indeksis koos asendada. Anna `--inventory` kaudu sama väljavõtte RIK-i aastaloendite kaust alates failist `rk1993.json`. `--as-of` peab kattuma kõigi kolme graafi kuupäevaga.
+Kui kolme graafi kuupäevad kattuvad, saab nende kirjed prooviväljaande olemasolevas MCP indeksis koos asendada. Anna `--inventory` kaudu sama väljavõtte RIK-i aastaloendite kaust alates failist `rk1993.json`. Parameetri `--as-of` väärtuseks pane kõigi kolme graafi ühine vaatluskuupäev väljalt `fetched`. Vanemas indeksis, kus see väli puudub, kasuta välja `generated`. Koostamiseks määratud kuupäev võib vaatluskuupäevast erineda.
 
 ```bash
 python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
@@ -56,7 +56,7 @@ python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$
 
 Osalise graafi, kirjete arvu lahknevuse või sobimatu RIK-i loendi korral jääb senine indeks alles. Teiste allikate vaatluskuupäevad ei muutu. Kontrolli MCP tööriistadega `source_status` ja `search_source_records` kuupäevi ning välja `graph_id`. EUR-Lexi märge `in_force: null` tähendab, et allikas ei andnud kehtivuse kohta vastust.
 
-Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama parameetrile `--as-of`. Kui RIK asendab dokumendi uue failitunnusega, laadi täistekst uuesti ja loo viited uuesti enne indekseerimist.
+Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama parameetrile `--as-of`. Kui RIK asendab dokumendi uue failitunnusega, laadi enne indekseerimist täistekst uuesti ja loo selle põhjal uued viited. Ühise kohtuasja numbriga dokumentide puhul kontrollib `--fetch-full-text` varasemat teksti iga faili tunnuse järgi. Vaata ebaõnnestunud kontrollid enne avaldamist üle. CURIA lahendeid saab otsida CELEX-i, selle osa või täieliku ECLI järgi. MCP allikaindeks ei salvesta lahendite pealkirjades esinevaid menetlusosaliste nimesid.
 
 Graafist uuendamine peatub, kui mõne allika kuupäev on olemasolevas indeksis uuem. Nii graafist uuendamine kui ka indeksi täisehitus jätavad senise indeksi alles, kui mõni varasem RIK-i või CELEX-i tunnus puudub. Kontrolli puuduvaid tunnuseid ka siis, kui kirjete koguarv on sama.
 
