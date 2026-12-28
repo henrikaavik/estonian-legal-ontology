@@ -336,3 +336,18 @@ def test_ntm_oversized_attachment_requires_reviewed_xml(tmp_path, monkeypatch):
     path.write_bytes(payload + b" ")
     with pytest.raises(ValueError, match="checksum mismatch"):
         ntm.parse_ntm_xml(path)
+
+
+def test_missing_evidence_only_rejects_the_oversized_xml(tmp_path, monkeypatch):
+    krr, rt = _fixture_corpus(tmp_path)
+    big = rt / "000.xml"
+    big.write_bytes(b"x" * 2049)
+    monkeypatch.setattr(ntm.rt_source_evidence, "_XML_MAX_BYTES", 2048)
+
+    def missing():
+        raise FileNotFoundError("no local evidence registry")
+
+    monkeypatch.setattr(ntm.rt_source_evidence, "load_evidence", missing)
+    stats = ntm.apply_ntm([rt], krr_dir=krr)
+    assert stats["xml_rejected"] == [big.name]
+    assert stats["files_changed"] > 0

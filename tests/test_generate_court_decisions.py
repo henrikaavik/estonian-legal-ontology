@@ -1366,3 +1366,95 @@ def test_replaced_file_cannot_inherit_text_or_citations_from_old_oid(tmp_path):
     assert "estleg:Citation_7" not in by_id
     assert "estleg:Citation_9" in by_id
     assert by_id[gcd.rk_short_iri(other["case_nr"])]["estleg:legalText"] == "old text"
+
+
+def test_blank_object_ids_do_not_retry_the_sweep_or_transfer_the_short_iri(monkeypatch):
+    record = dict(case_nr="1-26-123/1", date="01.02.2026", decision_type="Kohtuotsus")
+    empty = {**record, "object_id": ""}
+    other = {**record, "object_id": "9", "date": "02.02.2026"}
+    monkeypatch.setattr(gcd, "_fetch_year_pages", lambda _: [empty, empty, other])
+    monkeypatch.setattr(gcd.time, "sleep", lambda _: None)
+    decisions = gcd.fetch_year(2026)
+    assert [row["object_id"] for row in decisions if row["object_id"]] == ["9"]
+
+    scheme = gcd.RkIriScheme()
+    scheme.seed_from_graph([gcd.decision_to_node({**record, "object_id": "7"}, 2026, set())])
+    scheme.plan([empty, other])
+    assert scheme.mint(record["case_nr"], "9") == gcd.rk_collision_iri(record["case_nr"], "9")
+
+
+def test_full_text_identity_uses_the_document_container(monkeypatch):
+    monkeypatch.setattr(gcd, "DETAIL_RATE_DELAY", 0)
+    monkeypatch.setattr(gcd, "extract_decision_text", lambda _: "Decision text")
+    owner = "<div id='custom-data-container' data-faili-objekt-id='222'></div>"
+    sibling = '<a data-faili-objekt-id="111"></a>'
+    for page, valid in (
+        (owner, True),
+        (owner + sibling, True),
+        (owner + owner, True),
+        (owner + owner.replace("222", "111"), False),
+        (owner.replace("222", "111") + sibling.replace("111", "222"), False),
+        (sibling.replace("111", "222") + sibling, False),
+        ('<script>data-faili-objekt-id="222"</script>', False),
+    ):
+        monkeypatch.setattr(gcd, "_http_get_decision_page", lambda _: page)
+        text = gcd.fetch_decision_text("1-26-1", object_id="222", use_cache=False)
+        assert text == ("Decision text" if valid else None)
+
+
+def test_shared_case_rechecks_old_text_per_file_and_invalidates_only_stale_links(
+    _fake_rk_dir, monkeypatch
+):
+    path = _fake_rk_dir / "riigikohus_2026_peep.json"
+    case = "3-26-1/2"
+    _write_peep(path, 2026, [(case, "111"), (case, "222")])
+    doc = json.loads(path.read_bytes())
+    for node in doc["@graph"][1:3]:
+        node["estleg:legalText"] = "Text of 111"
+        node["estleg:judge"] = ["Old panel"]
+        node["estleg:interpretsLaw"] = {"@id": "estleg:OldLaw"}
+        doc["@graph"].append(
+            {
+                "@id": "estleg:Citation_" + node["estleg:rikObjectId"],
+                "estleg:citationSource": {"@id": node["@id"]},
+            }
+        )
+    path.write_text(json.dumps(doc))
+    calls = []
+
+    def official(case_nr, *, object_id, **kwargs):
+        kwargs["session_fetched"][:] = [True]
+        calls.append((case_nr, object_id))
+        return f"Text of {object_id}"
+
+    monkeypatch.setattr(gcd, "fetch_decision_text", official)
+    stats = gcd.enrich_full_text(limit=2)
+    assert calls == [(case, "111"), (case, "222")]
+    assert stats["with_full_text_total"] == 2
+    graph = json.loads(path.read_bytes())["@graph"]
+    assert graph[1]["estleg:judge"] == ["Old panel"]
+    assert graph[2]["estleg:legalText"] == "Text of 222"
+    assert "estleg:judge" not in graph[2] and "estleg:interpretsLaw" not in graph[2]
+    assert [n["@id"] for n in graph[3:]] == ["estleg:Citation_111"]
+
+
+def test_all_failed_rik_requests_are_not_reported_as_cli_success(_fake_rk_dir, monkeypatch):
+    monkeypatch.setattr(gcd, "fetch_decision_text", lambda *args, **kwargs: None)
+    with pytest.raises(SystemExit, match="No requested RIK document"):
+        gcd.main(["--fetch-full-text", "--full-text-limit", "1"])
+
+
+def test_verified_shared_cache_does_not_block_a_limited_run(_fake_rk_dir, monkeypatch):
+    path = _fake_rk_dir / "riigikohus_2026_peep.json"
+    case = "3-26-1/2"
+    _write_peep(path, 2026, [(case, "111"), (case, "222")])
+    doc = json.loads(path.read_bytes())
+    doc["@graph"][1]["estleg:legalText"] = "Already verified"
+    path.write_text(json.dumps(doc))
+    gcd.COURT_TEXT_CACHE_DIR.mkdir(parents=True)
+    gcd._court_text_cache_path(f"{case}#111").write_text("Already verified")
+    gcd._court_text_cache_path(f"{case}#222").write_text("Second document")
+    monkeypatch.setattr(gcd, "_http_get_decision_page", lambda *_: pytest.fail("No network"))
+    stats = gcd.enrich_full_text(limit=1)
+    assert stats["new_texts"] == stats["fetch_attempted"] == 1
+    assert json.loads(path.read_bytes())["@graph"][2]["estleg:legalText"] == "Second document"

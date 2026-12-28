@@ -15,7 +15,7 @@ Full decision text (issue #135)
 By default this script ingests only the search-result table (date,
 case number, decision type, a long abstract used as ``estleg:summary``,
 and the RIK object id). Each decision additionally has a detail page at
-``https://rikos.rik.ee/?asjaNr=<case_nr>`` that serves the *full*
+``https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr=<case_nr>&failObjektId=<oid>`` that serves the *full*
 decision text (``RIIGIKOHUS``, the operative part, ``ASJAOLUD``,
 reasoning, etc.) — for both the modern ``WordSection1`` layout and the
 older bare-``<P>`` layout.
@@ -26,7 +26,7 @@ Run with ``--fetch-full-text`` to enrich the existing
 then file order; ``0`` means *all* — a multi-hour ~12k-page scrape) it
 fetches the detail page and adds a plain-string ``estleg:legalText``
 literal to that decision node. Fetches are cached on disk under
-``krr_outputs/.cache/court_decisions/<safe_case_nr>_<digest>.txt`` so reruns
+``krr_outputs/.cache/court_decisions/<safe_case_and_object_id>_<digest>.txt`` so reruns
 are near-instant and the full run is resumable. Decisions not fetched in a
 given run keep their existing shape — ``estleg:legalText`` is optional.
 """
@@ -43,7 +43,9 @@ import re
 import sys
 import time
 import urllib.parse
+from collections import Counter
 from datetime import date, datetime
+from html.parser import HTMLParser
 from functools import partial
 from pathlib import Path
 
@@ -65,6 +67,7 @@ from estleg.estleg_common import (
     KNOWN_ABBREVIATIONS,
     add_derivation_method,
     allowed_get,
+    jsonld_id_values,
     save_json,
     screen_personal_data,
     stamp_personal_data_screening,
@@ -86,7 +89,6 @@ logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KRR_DIR = REPO_ROOT / "krr_outputs"
 RK_DIR = KRR_DIR / "riigikohus"
-RK_DIR.mkdir(parents=True, exist_ok=True)
 # #697: frozen allowlist of the Riigikohus IRI collisions (second document of
 # a caseNumber that already holds the short IRI).
 RK_IRI_COLLISIONS_PATH = REPO_ROOT / "data" / "rk_iri_collisions.json"
@@ -99,7 +101,7 @@ RATE_DELAY = 0.3  # seconds between requests
 
 # --- Full decision-text fetch (issue #135) ---------------------------------
 # Each decision's full text lives on a detail page reachable as
-# ``SEARCH_URL?asjaNr=<case_nr>``. The page is plain HTML; the modern
+# ``rikos_url_from_object_id(oid, case_nr)``. The page is plain HTML; the modern
 # layout wraps the text in ``<div class=WordSection1>`` while older
 # decisions emit bare ``<P>`` paragraphs straight under ``<body>``. We
 # extract every layout the same way: take the ``<body>``, drop scripts /
@@ -116,7 +118,7 @@ DETAIL_USER_AGENT = (
     "law-ontology/1.0 (+https://github.com/henrikaavik/law-ontology; "
     "Supreme Court decision-text ingestion, issue #135)"
 )
-# On-disk cache for fetched detail pages — one ``.txt`` per case number.
+# On-disk cache for fetched detail pages — one ``.txt`` per case and object ID.
 # Mirrors the per-CELEX cache pattern in ``generate_harmonisation_links.py``;
 # the directory is gitignored and lives outside any path the corpus
 # validators scan (they only look at ``riigikohus/*_peep.json`` and
@@ -593,7 +595,14 @@ def fetch_year(year: int) -> list[dict]:
     """
     for attempt in range(YEAR_RETRIES):
         rows = _fetch_year_pages(year)
-        distinct = len({row["object_id"] for row in rows})
+        # No document identity means there is nothing to mint or index.
+        usable = [r for r in rows if (r.get("object_id") or "").strip()]
+        if len(usable) < len(rows):
+            logger.warning(
+                "RIK year %s skipped %d rows without a file ID", year, len(rows) - len(usable)
+            )
+        rows = usable
+        distinct = len({row["object_id"].strip() for row in rows})
         if distinct == len(rows):
             return rows
         if attempt + 1 < YEAR_RETRIES:
@@ -899,23 +908,12 @@ def ecli_resolver_iris(ecli: str) -> list[str]:
     return [ecli_see_also_iri(value), rt_ecli_iri(value)]
 
 
-def _jsonld_id_values(value: object) -> list[str]:
-    items = value if isinstance(value, list) else ([] if value is None else [value])
-    iris: list[str] = []
-    for item in items:
-        if isinstance(item, dict):
-            iri = item.get("@id")
-            if isinstance(iri, str):
-                iris.append(iri)
-        elif isinstance(item, str):
-            iris.append(item)
-    return iris
-
-
 def _ensure_ecli_see_also(node: dict, ecli: str) -> bool:
     """Add resolver ``rdfs:seeAlso`` IRIs; idempotent."""
     missing = [
-        iri for iri in ecli_resolver_iris(ecli) if iri not in _jsonld_id_values(node.get("rdfs:seeAlso"))
+        iri
+        for iri in ecli_resolver_iris(ecli)
+        if iri not in jsonld_id_values(node.get("rdfs:seeAlso"))
     ]
     if not missing:
         return False
@@ -1171,7 +1169,8 @@ class RkIriScheme:
         for dec in decisions:
             short = rk_short_iri((dec.get("case_nr") or "").strip())
             key = self._short_keys.get(short)
-            if not key or len(groups.get(key[0], [])) != 1:
+            oid = (dec.get("object_id") or "").strip()
+            if not key or not oid or groups.get(key[0]) != [oid]:
                 continue
             if short in reserved:
                 continue
@@ -1183,7 +1182,7 @@ class RkIriScheme:
             except ValueError:
                 continue
             if key[0] == dec["case_nr"].strip() and key[1] == issued.isoformat():
-                self.holders[short] = groups[key[0]][0]
+                self.holders[short] = oid
         for case_nr, oids in groups.items():
             self.holders.setdefault(rk_short_iri(case_nr), min(oids, key=_oid_sort_key))
 
@@ -1751,7 +1750,7 @@ def _without_replaced_documents(doc: dict, existing: dict) -> dict:
             return True
         if node.get("@id") in replaced:
             return False
-        sources = _jsonld_id_values(node.get("estleg:citationSource"))
+        sources = jsonld_id_values(node.get("estleg:citationSource"))
         return replaced.isdisjoint(sources)
 
     logger.warning("RIK replaced %d files. Rebuild text and citations for them.", len(replaced))
@@ -2064,6 +2063,26 @@ def _http_get_decision_page(url: str) -> str:
     ) from last_exc
 
 
+class _DocumentIdentity(HTMLParser):
+    """Read only the document's own metadata, ignoring links to other files."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: set[str | None] = set()
+
+    def handle_starttag(self, tag, attrs):
+        if ("id", "custom-data-container") in attrs:
+            values = [value for key, value in attrs if key == "data-faili-objekt-id"]
+            self.ids.update(values or [None])
+
+
+def _matches_document(html_text: str, object_id: str) -> bool:
+    parser = _DocumentIdentity()
+    parser.feed(html_text)
+    parser.close()
+    return parser.ids == {object_id}
+
+
 def fetch_decision_text(
     case_nr: str, *, object_id: str = "", use_cache: bool = True,
     session_fetched: list[bool] | None = None,
@@ -2074,7 +2093,7 @@ def fetch_decision_text(
     (``COURT_TEXT_CACHE_DIR``); a fresh cache entry short-circuits both
     the HTTP request and the courtesy ``time.sleep`` that follows it, so
     reruns within the TTL never touch the network. On a cache miss it
-    GETs ``SEARCH_URL?asjaNr=<case_nr>`` (with a polite User-Agent and
+    GETs the document URL (with a polite User-Agent and
     bounded retry-on-transient-error), extracts the plain text, sleeps
     ``DETAIL_RATE_DELAY`` to be nice to the endpoint, and writes the
     result to the cache. Returns ``None`` when the case number is empty,
@@ -2115,7 +2134,7 @@ def fetch_decision_text(
         return None
 
     time.sleep(DETAIL_RATE_DELAY)
-    if object_id and re.findall(r'data-faili-objekt-id="(\d+)"', html_text) != [object_id]:
+    if object_id and not _matches_document(html_text, object_id):
         logger.warning("RIK did not return the requested document %s", object_id)
         return None
     text = extract_decision_text(html_text)
@@ -2172,6 +2191,20 @@ def _iter_decision_nodes_in_year_order() -> list[tuple[Path, dict, list[dict]]]:
     return result
 
 
+def _clear_text_derivatives(node: dict, case_nr: str) -> None:
+    """Discard metadata that may have come from a sibling's full text."""
+    for name in (
+        "chamber",
+        "judge",
+        "interpretsLaw",
+        "interpretsVersion",
+        "interpretationOutdated",
+        "earliestSupersedingDate",
+    ):
+        node.pop("estleg:" + name, None)
+    node["estleg:caseType"] = {"@id": f"estleg:CaseType_{classify_case(case_nr)[0]}"}
+
+
 def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = True) -> dict:
     """Add ``estleg:legalText`` to existing decision nodes (issue #135).
 
@@ -2181,8 +2214,9 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
     means all of them — it calls :func:`fetch_decision_text` on the
     node's ``estleg:caseNumber`` and, when text comes back, sets a plain
     ``xsd:string`` ``estleg:legalText`` literal on the node. Nodes
-    already carrying ``estleg:legalText`` are skipped (idempotent /
-    resumable). Returns a small stats dict that the caller folds into
+    already carrying ``estleg:legalText`` are skipped unless the case has
+    multiple documents and the text needs checking against the file ID.
+    Returns a small stats dict that the caller folds into
     ``RIIGIKOHUS_INDEX.json``.
     """
     year_files = _iter_decision_nodes_in_year_order()
@@ -2207,36 +2241,58 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
     succeeded = 0
     failed = 0
     cache_hits = 0
-    already_had = 0
+    cases = Counter(
+        _unwrap_literal(node.get("estleg:caseNumber")).strip()
+        for _, _, nodes in year_files
+        for node in nodes
+    )
+    already_had = sum("estleg:legalText" in node for _, _, nodes in year_files for node in nodes)
+    added = 0
+    unverified = 0
     files_modified = 0
     session_fetched: list[bool] = [False]
 
     for peep_path, doc, decision_nodes in year_files:
         modified = False
+        stale: set[str] = set()
         for node in decision_nodes:
             if not unbounded and attempted >= target:
                 break
-            if "estleg:legalText" in node:
-                already_had += 1
+            case_nr = _unwrap_literal(node.get("estleg:caseNumber")).strip()
+            oid = _unwrap_literal(node.get("estleg:rikObjectId")).strip()
+            existing = "estleg:legalText" in node
+            if not case_nr or (existing and cases[case_nr] == 1):
                 continue
-            case_nr = (node.get("estleg:caseNumber") or "").strip()
-            if not case_nr:
+            if not oid:
+                logger.warning("Cannot verify a RIK document without an object ID")
+                unverified += 1
                 continue
 
-            attempted += 1
             text = fetch_decision_text(
-                case_nr, object_id=_unwrap_literal(node.get("estleg:rikObjectId")),
-                use_cache=use_cache, session_fetched=session_fetched,
+                case_nr,
+                object_id=oid,
+                use_cache=use_cache,
+                session_fetched=session_fetched,
             )
-            # ``session_fetched`` is set to ``[False]`` by fetch_decision_text
-            # iff the call was served from cache (no network request).
-            if session_fetched and session_fetched[0] is False:
-                cache_hits += 1
-
             if text:
-                # #683: the scraped detail page is the main carrier of party
-                # isikukoodid — screen before the literal is ever written.
                 text, text_findings = screen_personal_data(text)
+                same = existing and _unwrap_literal(node["estleg:legalText"]) == text
+                # A verified object-specific cache entry must not exhaust the
+                # limit on every invocation before reaching the next document.
+                if same and not session_fetched[0]:
+                    continue
+            attempted += 1
+            if not session_fetched[0]:
+                cache_hits += 1
+            if text:
+                succeeded += 1
+                if same:
+                    continue
+                if existing:
+                    stale.add(node["@id"])
+                    _clear_text_derivatives(node, case_nr)
+                else:
+                    added += 1
                 # Plain Python str → JSON-LD plain string literal, which
                 # expands to ``xsd:string`` (matching the SHACL shape).
                 # NEVER language-tag this — the SHACL ``sh:datatype
@@ -2245,10 +2301,11 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
                 node["estleg:legalText"] = text
                 stamp_personal_data_screening(node, len(text_findings))
                 backfill_rk_identity(node)
-                succeeded += 1
                 modified = True
             else:
                 failed += 1
+                if existing:
+                    unverified += 1
 
             if attempted % 25 == 0:
                 print(
@@ -2256,16 +2313,24 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
                     f"({succeeded} ok, {failed} no-text, {cache_hits} from cache)"
                 )
 
+        if stale:
+            doc["@graph"] = [
+                n
+                for n in doc["@graph"]
+                if not isinstance(n, dict)
+                or stale.isdisjoint(jsonld_id_values(n.get("estleg:citationSource")))
+            ]
+            logger.warning("Rebuild citations for %d corrected RIK texts", len(stale))
         if modified:
             save_json(peep_path, doc)
             files_modified += 1
         if not unbounded and attempted >= target:
             break
 
-    remaining = total_decisions - already_had - succeeded
+    remaining = total_decisions - already_had - added
     print(
-        f"  Done: attempted={attempted}, with full text now={already_had + succeeded} "
-        f"(new={succeeded}, pre-existing={already_had}), failed={failed}, "
+        f"  Done: attempted={attempted}, with full text now={already_had + added} "
+        f"(new={added}, pre-existing={already_had}), failed={failed}, "
         f"cache hits={cache_hits}, files rewritten={files_modified}, "
         f"still without full text={remaining}"
     )
@@ -2274,7 +2339,9 @@ def enrich_full_text(limit: int = DEFAULT_FULL_TEXT_LIMIT, *, use_cache: bool = 
         "fetch_succeeded": succeeded,
         "fetch_failed": failed,
         "cache_hits": cache_hits,
-        "with_full_text_total": already_had + succeeded,
+        "with_full_text_total": already_had + added,
+        "unverified_documents": unverified,
+        "new_texts": added,
         "without_full_text_total": remaining,
         "total_decisions": total_decisions,
     }
@@ -2294,13 +2361,14 @@ def _update_index_full_text_stats(stats: dict) -> None:
         return
     index["full_text"] = {
         "generated": BUILD_EVALUATION_DATE,  # #295: pinned deterministic stamp (no wall-clock churn in tracked artifact)
-        "source": f"{SEARCH_URL}?asjaNr=<case_nr>",
+        "source": f"{_RIKOS_DOCUMENT_URL}?asjaNr=<case_nr>&failObjektId=<object_id>",
         "property": "estleg:legalText",
         "decisions_with_full_text": stats.get("with_full_text_total", 0),
         "decisions_without_full_text": stats.get("without_full_text_total", 0),
         "last_run_attempted": stats.get("fetch_attempted", 0),
         "last_run_succeeded": stats.get("fetch_succeeded", 0),
         "last_run_failed": stats.get("fetch_failed", 0),
+        "unverified_documents": stats.get("unverified_documents", 0),
         "last_run_cache_hits": stats.get("cache_hits", 0),
     }
     save_json(index_path, index)
@@ -2385,9 +2453,15 @@ def run_full_text_enrichment(args: argparse.Namespace) -> None:
     stats = enrich_full_text(limit=args.full_text_limit, use_cache=not args.no_cache)
     _update_index_full_text_stats(stats)
     print("\n" + "=" * 60)
+    if stats["fetch_attempted"] and not stats["fetch_succeeded"]:
+        raise SystemExit(
+            "No requested RIK document was verified. Check the source before retrying."
+        )
+    if stats.get("unverified_documents"):
+        raise SystemExit("Some RIK documents could not be verified against their object IDs.")
     print("Full decision-text enrichment complete!")
     print(f"  Decisions with estleg:legalText: {stats['with_full_text_total']}/{stats['total_decisions']}")
-    print(f"  New this run:                    {stats['fetch_succeeded']}")
+    print(f"  New this run:                    {stats['new_texts']}")
     print(f"  Failed fetches this run:         {stats['fetch_failed']}")
     print(f"  Cache hits this run:             {stats['cache_hits']}")
     if stats["without_full_text_total"]:

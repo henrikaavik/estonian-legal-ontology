@@ -1785,8 +1785,7 @@ def heuristic_confidence_for_node(node: dict) -> str | None:
 # committed-corpus baseline and can be overridden per-release via the
 # ``ESTLEG_BUILD_EVALUATION_DATE`` environment variable (YYYY-MM-DD); it MUST
 # stay in sync with the date the corpus was last regenerated. The orchestrator
-# (``run_all_integration``) declares the same value (overridable via the same
-# ``ESTLEG_BUILD_EVALUATION_DATE`` env var) and passes it to the temporal step
+# (``run_all_integration``) imports this value and passes it to the temporal step
 # via ``--evaluation-date``.
 BUILD_EVALUATION_DATE: str = os.environ.get(
     "ESTLEG_BUILD_EVALUATION_DATE", "2026-12-27"

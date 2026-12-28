@@ -119,6 +119,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from estleg import build_hash_manifest as hash_manifest
+from estleg.estleg_common import BUILD_EVALUATION_DATE
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -212,19 +213,8 @@ def step_tier(step: dict) -> str:
 # change, so two CI runs on different days diff. AGENTS.md forbids exactly
 # this kind of timestamp churn / nondeterministic output.
 #
-# The orchestrator therefore pins a fixed, declared evaluation date and
-# passes it explicitly (``--evaluation-date``) to the temporal step. The
-# value can be overridden per-run via the ``ESTLEG_BUILD_EVALUATION_DATE``
-# environment variable (YYYY-MM-DD) when a release is cut for a specific
-# effective date; the default below is the committed-corpus baseline and
-# MUST stay in sync with the date the corpus was last regenerated. Keep this
-# default identical to ``estleg_common.BUILD_EVALUATION_DATE`` (#295), which
-# generators stamp into git-tracked ``generated`` fields for the same
-# determinism reason — the two are a matched pair, and drift between them
-# desynchronises the corpus from its report/index dates.
-BUILD_EVALUATION_DATE: str = os.environ.get(
-    "ESTLEG_BUILD_EVALUATION_DATE", "2026-10-09"
-)
+# Use the same ESTLEG_BUILD_EVALUATION_DATE override and release pin as
+# the generators. Independent defaults can silently date the same act twice.
 
 STEPS: list[dict] = [
     # -- Phase 0: Ingest (network; recorded, run only with --with-ingest) ---

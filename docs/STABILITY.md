@@ -54,6 +54,14 @@ the formula, re-minting a listed IRI or removing an entry is MAJOR.
 `tests/test_ingest_regeneration_697.py` checks every committed decision
 against the formula (`pytest -m corpus`).
 
+RIK can replace the file for an existing decision. The short IRI stays
+with that decision only if the previous holder has disappeared, exactly
+one new file ID is present for the case, the decision date and type match
+and the case has no registered collision. A row without an object ID
+cannot take or transfer an IRI. The new file needs fresh text and citations.
+When two documents share a case number, the full-text pass checks each
+against its own file ID, including text from earlier case-only imports.
+
 Regulation provision IRIs (`estleg:Reg_<tid>_Par_*`) move from the positional
 legacy suffix to the law-pipeline suffix (`_paragraph_id_suffix` +
 `_dedupe_paragraph_suffix`) in a MAJOR release: 2,549 of 168,420 IRIs change

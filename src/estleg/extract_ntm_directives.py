@@ -287,7 +287,7 @@ def apply_ntm(
                     raise ValueError("Conflicting XML revision")
                 if parsed["tervikteksti_id"] and parsed["tervikteksti_id"] != tid:
                     raise ValueError("Conflicting XML group")
-        except (ET.ParseError, ValueError) as exc:
+        except (ET.ParseError, ValueError, FileNotFoundError) as exc:
             stats["xml_rejected"].append(xml_path.name)
             print(f"  SKIP {xml_path.name}: XML validation failed ({exc})")
             continue
