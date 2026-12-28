@@ -1,32 +1,8 @@
-"""Real-corpus invariant tests (#591).
+"""Server checks for real data.
 
-The rest of the suite is *fixtures-only*: every test that touches
-``combined_ontology.jsonld`` writes a synthetic one-node file under
-``tmp_path``, and the only real-data reads are ``controlled_vocabulary``
-+ ``harmonisation_report``. So ``pytest`` green has never said anything
-about the *shipped* graph — which is exactly how #561/#571/#574 all
-shipped green, and how two tests came to *certify* the #571/#574 bugs as
-expected output.
-
-This module is the structural fix: it loads the REAL committed
-``krr_outputs/`` artifacts and asserts golden facts + cross-artifact
-invariants, so a regression in the *data* (not just the generator code)
-fails ``pytest``.
-
-Two tiers, matched to what each CI job has on disk:
-
-* **Default (unmarked).** Load the non-LFS committed artifacts — the
-  1,190 ``*_peep.json`` files, ``INDEX.json``,
-  ``reports/transposition_mapping.json``, and the harmonisation report + the law
-  peeps PR #633 migrated — and assert real values. These need no git-LFS
-  and run in the lightweight ``pytest`` CI job: the first real-artifact
-  assertions the default suite has ever carried.
-* **``@pytest.mark.corpus`` (opt-in).** The checks that need the git-LFS
-  ``combined_ontology.jsonld`` materialised (the standalone zero-dangling
-  closure gate) or that sweep the whole version layer (#574 point-in-time
-  non-overlap). ``tests/conftest.py`` auto-skips the ``corpus`` marker, so
-  the default job skips these; the ``json-validation`` CI job — which
-  pulls the LFS combined graph — opts in with ``pytest -m corpus``.
+The committed tier covers version-specific samples from the protected
+regression inputs. The corpus tier checks the current release graph and
+version intervals. An absent combined file must fail the release check.
 """
 
 import json
@@ -378,8 +354,7 @@ def test_kars_par_121_carries_imprisonment_and_pecuniary_sanctions():
 
 
 # --------------------------------------------------------------------------- #
-# Opt-in tier — needs the git-LFS combined graph / sweeps the version layer.
-# The json-validation CI job pulls combined and runs `pytest -m corpus`.
+# Run on the server with the complete active snapshot.
 # --------------------------------------------------------------------------- #
 @pytest.mark.corpus
 def test_combined_graph_is_closed():
@@ -390,7 +365,7 @@ def test_combined_graph_is_closed():
 
     combined = KRR / "combined_ontology.jsonld"
     if not combined.exists() or validate_all._is_lfs_pointer(combined):
-        pytest.skip("combined_ontology.jsonld is an un-materialised LFS pointer")
+        pytest.fail("The server must provide a materialised combined graph")
 
     validate_all.errors.clear()
     validate_all.warnings.clear()

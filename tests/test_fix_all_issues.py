@@ -15,6 +15,16 @@ import pytest
 from estleg import fix_all_issues
 
 
+@pytest.fixture
+def seed_registry(tmp_path, monkeypatch):
+    seed = tmp_path / "synthetic-seed.json"
+    seed.write_text(json.dumps({"registry_exceptions": {
+        "kriminaalmenetluse_peep.json": {"category": "procedure_map"},
+        "deprecated_duplicates": {"reason": "#426"},
+    }}))
+    monkeypatch.setattr(fix_all_issues, "REGISTRY_EXCEPTIONS_PATH", seed)
+
+
 def write_json(path: Path, doc: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -520,6 +530,7 @@ def test_fix_intra_file_duplicates_preserves_head_references(tmp_path):
     assert other["estleg:references"][0]["@id"] == "estleg:N_1"
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_generate_index_stamps_build_evaluation_date(tmp_path, monkeypatch):
     """`INDEX.json.generated` is the declared build date, never the wall clock (#704).
 
@@ -574,6 +585,7 @@ def test_missing_registry_exception_seed_fails_loudly(tmp_path):
         fix_all_issues.load_registry_exceptions(tmp_path / "absent.json")
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_generate_index_excludes_derived_jsonld_and_preserves_exceptions(tmp_path, monkeypatch):
     monkeypatch.setattr(fix_all_issues, "KRR_DIR", tmp_path)
     write_json(
@@ -615,6 +627,7 @@ def test_generate_index_excludes_derived_jsonld_and_preserves_exceptions(tmp_pat
     )
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_active_exception_peeps_excluded_dead_ones_indexed(tmp_path, monkeypatch):
     """Only the active non-law registry peeps are excluded from the law index.
 
@@ -700,6 +713,7 @@ def test_load_deprecated_statutes_filters_by_verdict(tmp_path, monkeypatch):
     assert mapping == {"legacy_a_peep.json": "canonical_a_peep.json"}
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_generate_index_excludes_deprecated_and_emits_section(tmp_path, monkeypatch):
     """Deprecated duplicates (#426) leave the law count and get their own section.
 
@@ -798,6 +812,7 @@ def test_generate_index_excludes_deprecated_and_emits_section(tmp_path, monkeypa
     assert "#426" in index["registry_exceptions"]["deprecated_duplicates"]["reason"]
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_generate_index_deprecated_multipart_divergent_targets(tmp_path, monkeypatch):
     """Diverging part→canonical maps surface a sorted `replaced_by_files` list (#426).
 
@@ -855,6 +870,7 @@ def test_generate_index_deprecated_multipart_divergent_targets(tmp_path, monkeyp
     ]
 
 
+@pytest.mark.usefixtures("seed_registry")
 def test_generate_index_no_decisions_file_has_no_deprecated_section(tmp_path, monkeypatch):
     """Absent decisions file → no `deprecated_laws` section, no crash (#426)."""
     monkeypatch.setattr(fix_all_issues, "KRR_DIR", tmp_path)

@@ -2,18 +2,19 @@
 
 [Eesti keeles](../et/local.md) · [Home](../../README.en.md) · [Handbook](../README.en.md)
 
-The [hosted MCP service](access.md) works without a checkout. The commands below use the local `main` dataset. Run them from the repository root.
+The [hosted MCP service](access.md) works without a checkout. Git contains code and tests. Data examples require an isolated server workspace with `krr_outputs/`, `data/` and `metadata.jsonld` from one release. Keep the active release read-only.
 
 ## Prerequisites
 
-Use Python 3.11 or later and Git LFS. Large aggregate files may contain only a pointer until LFS fetches them.
+Use Python 3.11 or later. These commands run the offline tests.
 
 ```bash
-git lfs install
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/henrikaavik/estonian-legal-ontology.git
+git clone https://github.com/henrikaavik/estonian-legal-ontology.git
 cd estonian-legal-ontology
 python3 -m venv .venv
 source .venv/bin/activate
+python3 -m pip install -e ".[dev]" -c constraints.txt
+python3 -m pytest -q
 ```
 
 ## Quick Start
@@ -21,7 +22,7 @@ source .venv/bin/activate
 ### 5-minute start
 
 ```bash
-git lfs pull -I krr_outputs/combined_ontology.jsonld
+test -f krr_outputs/INDEX.json
 python3 -m pip install 'rdflib>=7.1,<8'
 python3 examples/quickstart.py
 ```
@@ -59,7 +60,7 @@ estleg-load regulation 1039736 --kov --rows provisions --format jsonl
 ### Load surfaces
 
 - `krr_outputs/combined_ontology.jsonld` contains laws, enrichment layers and references to other collections.
-- Add the relevant subdirectories for full texts, such as `riigikohus/`, `eurlex/`, `curia/`, `eelnoud/`, `regulations/` or `provision_versions/`. Fetch the LFS files with `git lfs pull`.
+- Add the relevant subdirectories for full texts, such as `riigikohus/`, `eurlex/`, `curia/`, `eelnoud/`, `regulations/` or `provision_versions/`.
 - `kohtud/` is a lower-court sample (`generate_lower_court_decisions`). Exclude auxiliary files `reports/similarity_index.json` and `reports/sanctions_report.json` when loading RDF.
 
 ### RDF serializations
@@ -76,6 +77,7 @@ python3 scripts/serialize_corpus.py --input krr_outputs/combined_ontology.jsonld
 Use the sample profile for a small test. Compose publishes port 7878. Run it in an access-controlled development environment.
 
 ```bash
+python3 -m estleg.serialize_named_graphs --write-sample
 docker compose --profile sample up sample-sparql
 ```
 
@@ -94,7 +96,7 @@ ESTLEG_DUMP=./krr_outputs/estleg_all.nq.gz docker compose up
 
 ### Tabular export
 
-`krr_outputs/exports` contains a sample. Write your own CSV files to a separate directory. Installing `pyarrow` also enables Parquet.
+Keep `krr_outputs/exports` outside Git. Write CSV files into a separate work directory. Parquet output requires `pyarrow`.
 
 ```bash
 python3 scripts/serialize_tabular.py --out /tmp/estleg-tabular \

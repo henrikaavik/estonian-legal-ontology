@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -94,24 +93,13 @@ def test_service_and_local_tool_catalogues() -> None:
     assert signatures[0] == signatures[1]
 
 
-def test_index_dates_and_regulation_counts() -> None:
-    for lang, page in zip(("et", "en"), DATA, strict=True):
-        text = page.read_text(encoding="utf-8")
-        table, details = text.split("<details>", 1)
-        entries = json.loads(details.split("```json\n", 1)[1].split("```", 1)[0])["corpora"]
-        for item in entries:
-            if item["key"] in {"riigikohus-full-text", "eurlex-in-force"}:
-                continue
-            count = f"{item['count']:,}"
-            if lang == "et":
-                count = count.replace(",", " ")
-            row = next(
-                line for line in table.splitlines() if f"| {count} | {item['stamp']} |" in line
-            )
-            if item["key"].startswith("regulations-"):
-                index = json.loads((ROOT / item["index"]).read_text(encoding="utf-8"))
-                active = f"{index['activeRegulations']:,}"
-                assert (active.replace(",", " ") if lang == "et" else active) in row
+def test_coverage_pages_point_to_runtime_data():
+    for page in DATA:
+        text = page.read_text()
+        assert "https://admin.estleg.ee/#data" in text
+        assert "source_status()" in text
+        assert "estleg:andmed-counts" not in text
+        assert "../metadata.jsonld" not in text
 
 
 def test_documented_build_order_and_dependencies() -> None:

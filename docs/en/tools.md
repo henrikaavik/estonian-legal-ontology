@@ -27,7 +27,7 @@ Take the intended act's `identifier` (TID) from the first result. Here it is `16
 
 ## The hosted service's 27 tools
 
-The first three use the separate source index. Local `main` provides the remaining 24 tools. Choose `language="et"` (default) or `language="en"` for the response. Legal quotations retain their original wording. Read the connected server's `tools/list` for the exact parameter schema.
+The first three use the separate source index. All 27 tools share one source tree. Choose `language="et"` (default) or `language="en"` for the response. Legal quotations retain their original wording. Read the connected server's `tools/list` for the exact parameter schema.
 
 | Tool | Purpose |
 | --- | --- |
@@ -38,15 +38,15 @@ The first three use the separate source index. Local `main` provides the remaini
 | `get_law(law, as_of=None)` | Overview, status and EuroVoc subjects |
 | `get_provision(law, paragraph, as_of=None, full_text=False)` | Section text at a selected date |
 | `provision_history(law, paragraph, full_text=False)` | Recorded versions of a section |
-| `who_references(law, paragraph=None)` | Incoming references |
+| `who_references(law, paragraph=None, limit=50, offset=0)` | Incoming references |
 | `references_of(law, paragraph=None)` | Outgoing references |
 | `drafts_affecting_law(law, limit=20)` | Drafts affecting a law |
 | `court_decisions_for_law(law, limit=20)` | Supreme Court decisions linked to a law |
 | `sanctions_for_law(law, limit=50)` | Extracted sanctions |
 | `competent_authority_for_law(law)` | Links to competent authorities |
 | `transposition(query)` | Links between an EU directive and Estonian laws in either direction |
-| `eu_case_law_for_directive(celex, limit=20)` | EU decisions citing a directive |
-| `define_term(term, limit=10)` | Look up a legal concept |
+| `eu_case_law_for_directive(celex, limit=20, evidence="all", decision_type="all", offset=0)` | EU decisions citing a directive |
+| `define_term(term, limit=10, law=None, full_text=False)` | Look up a legal concept |
 | `laws_for_subject(subject, limit=20)` | Find laws by EuroVoc subject |
 | `amendment_history(law, limit=50)` | Recorded amendments to a law |
 | `harmonisation_for_directive(celex, limit=20)` | Compare measures implementing the same directive across countries |

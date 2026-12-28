@@ -4,10 +4,10 @@ Tiers (see tests/README.md):
 
 * ``unit`` - default; hermetic (tmp_path, fixtures under tests/fixtures/).
   Applied automatically to every test that carries no other tier marker.
-* ``committed`` - reads committed, non-LFS data from the real checkout.
+* ``committed`` - requires a server dataset, input registry or real fixture.
   Applied automatically to tests that use ``corpus_krr`` without ``corpus``.
-* ``corpus`` - LFS-backed / whole-corpus invariant gates. Deselected by the
-  default ``-m "not corpus"`` in pyproject ``addopts``; run with
+* ``corpus`` - whole-corpus invariant gates. Deselected by the
+  default ``-m "not committed and not corpus and not live"`` in pyproject ``addopts``; run with
   ``pytest -m corpus``. Missing LFS inputs FAIL here instead of skipping.
 * ``live`` - talks to the network (Riigi Teataja). Skipped unless
   ``ESTLEG_LIVE_CANARY=1``; the only tier allowed to open sockets.
@@ -43,11 +43,32 @@ except ImportError:  # pragma: no cover - surfaced as a UsageError below
     pytest_socket = None
 
 
+# Tests that take real inputs in addition to the ones using corpus_krr.
+# Explicit IDs keep the selection stable regardless of what exists on disk.
+SERVER_CASES = {
+    line.strip() for line in Path(__file__).with_name("server_cases.txt").read_text().splitlines()
+    if line.strip() and not line.startswith("#")
+}
+GOLD_MODULES = {"test_golden_facts.py", "test_golden_peeps.py"}
+
+
+def pytest_addoption(parser):
+    parser.addoption("--server-data", action="store_true", help="Collect even real golden inputs")
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Both modules parameterize directly from protected server-side manifests.
+    if collection_path.name in GOLD_MODULES and not config.getoption("--server-data"):
+        return True
+    return None
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Register the tier markers and require the guard plugins."""
     for line in (
         "unit: hermetic test (default tier; applied automatically).",
-        "committed: reads committed non-LFS data from the real checkout "
+        "committed: requires a server dataset or real regression fixture "
         "(applied automatically to tests using the corpus_krr fixture).",
         "corpus: LFS / whole-corpus invariant gate; deselected by default, "
         "run with `pytest -m corpus`. Missing inputs fail, never skip.",
@@ -72,11 +93,15 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list) -> None:
     """Assign default tiers, gate ``live`` and widen heavy-test timeouts."""
     live_enabled = os.environ.get(LIVE_ENV) == "1"
     skip_live = pytest.mark.skip(reason=f"live network test; set {LIVE_ENV}=1 to run")
     for item in items:
+        node = item.nodeid.split("[", 1)[0].split("tests/")[-1]
+        if node in SERVER_CASES or item.path.name in GOLD_MODULES:
+            item.add_marker(pytest.mark.committed)
         if "live" in item.keywords and not live_enabled:
             item.add_marker(skip_live)
         if not any(item.get_closest_marker(m) for m in TIER_MARKERS):
@@ -151,6 +176,10 @@ _KRR_BASELINE = pytest.StashKey[dict]()
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
+    if session.config.getoption("--server-data"):
+        for required in ("krr_outputs/INDEX.json", "data/registry_exceptions.json", "metadata.jsonld"):
+            if not (REPO_ROOT / required).is_file():
+                raise pytest.UsageError(f"Missing server input: {required}")
     if _krr_guard_enabled(session.config):
         baseline = _krr_status()
         if baseline is not None:

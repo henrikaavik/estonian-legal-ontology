@@ -225,6 +225,8 @@ def merge_node(
     Existing key order is kept; keys new to this build are appended.
     """
     report = report if report is not None else MergeReport()
+    if existing.get("owl:deprecated") is True and "prov:Entity" in _type_list(existing.get("@type")):
+        return dict(new)
     out: dict = {}
     for key, old_value in existing.items():
         if key in layer.seed_keys:
@@ -418,6 +420,8 @@ def prepare_write(
     existing = existing_doc if existing_doc is not None else load_existing_doc(path)
     merged, report = merge_overlays(new_doc, existing, layer)
     if not replace_overlays:
+        if existing and layer.name in {"generate_all_laws", "generate_regulations"}:
+            retain_historical_iris(merged, existing)
         return merged, report
     if report.overlay_total:
         log.warning(
@@ -447,3 +451,38 @@ def log_replace_overlays_mode(layer: IngestLayer, enabled: bool, log: logging.Lo
             "will be DISCARDED (#697 opt-out).",
             layer.name,
         )
+
+
+def retain_historical_iris(doc: dict, prior: Mapping[str, Any]) -> int:
+    """Keep published RT identifiers addressable after a change of redaction.
+
+    Disappearance in XML alone does not establish repeal. Retain the identity,
+    label and earlier source, without exposing old text as current legislation
+    or reusing its number for a different node. A later reappearance wins.
+    """
+    new_nodes, old_nodes = doc.get("@graph") or [], prior.get("@graph") or []
+    if not new_nodes or not old_nodes:
+        return 0
+    current, old = new_nodes[0], old_nodes[0]
+    gid, previous = current.get("estleg:globalId"), old.get("estleg:globalId")
+    if (not gid or not previous or gid == previous or current.get("@id") != old.get("@id")
+            or not old.get("dcterms:source")):
+        return 0
+    live = {n.get("@id") for n in new_nodes}
+    count = 0
+    for node in old_nodes:
+        iri = node.get("@id")
+        if not iri or iri in live or "owl:NamedIndividual" not in _type_list(node.get("@type")):
+            continue
+        anchor = {
+            "@id": iri,
+            "@type": ["owl:NamedIndividual", "prov:Entity"],
+            "owl:deprecated": True,
+            "dcterms:source": node.get("dcterms:source", old["dcterms:source"]),
+        }
+        if "rdfs:label" in node:
+            anchor["rdfs:label"] = node["rdfs:label"]
+        new_nodes.append(anchor)
+        live.add(iri)
+        count += 1
+    return count

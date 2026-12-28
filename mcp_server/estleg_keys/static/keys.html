@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="et">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>API-võtmed · EstLeg</title>
+    <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body>
+    <a href="#main" class="skip">Liigu sisu juurde</a>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <img src="/assets/mark.svg" width="32" height="32" alt="" />EstLeg
+        </div>
+        <nav aria-label="Peamenüü">
+          <a href="#keys" id="toKeys">API-võtmed</a
+          ><a href="#requests" id="toRequests"
+            >Taotlused<span id="pending" hidden></span></a
+          ><a href="#data" id="toData">Andmed</a
+          ><a href="#history" id="toHistory">Tegevuslogi</a>
+        </nav>
+        <div class="account">
+          <span id="avatar"></span><span id="email"></span>
+          <button
+            class="icon"
+            id="logout"
+            title="Logi välja"
+            aria-label="Logi välja"
+            data-icon="out"
+          ></button>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap">
+      <p id="error" class="error" role="alert" hidden></p>
+      <section id="dataset" hidden aria-labelledby="dataHeading">
+        <div class="title">
+          <div>
+            <p class="eyebrow">EstLeg · MCP ja Fuseki</p>
+            <h1 id="dataHeading">Andmete seis</h1>
+          </div>
+          <button type="button" id="refreshData">Värskenda vaadet</button>
+        </div>
+        <p id="dataTime" role="status">Laen ülevaadet…</p>
+        <div id="metrics"></div>
+      </section>
+      <section id="keys">
+        <div class="title">
+          <div>
+            <p class="eyebrow">EstLeg MCP</p>
+            <h1>API-võtmed</h1>
+          </div>
+          <button class="primary" data-icon="add" id="new" disabled>
+            Loo võti
+          </button>
+        </div>
+        <div class="summary">
+          <div>
+            <p data-icon="key">Aktiivsed võtmed</p>
+            <strong id="active">–</strong><small id="keysCount"></small>
+          </div>
+          <div>
+            <p data-icon="activity">Päringuid täna</p>
+            <strong id="today">–</strong><small id="denied"></small>
+          </div>
+          <div>
+            <p data-icon="calendar">Viimased 7 päeva</p>
+            <strong id="week">–</strong>
+            <div class="bars" id="bars"></div>
+          </div>
+        </div>
+        <div class="controls">
+          <label class="search" data-icon="search"
+            ><input
+              aria-label="Otsi nime või kasutajat"
+              id="search"
+              name="search"
+              type="search"
+              placeholder="Otsi nime või kasutajat…"
+              autocomplete="off"
+          /></label>
+          <select aria-label="Filtreeri oleku järgi" id="status" name="status">
+            <option value="">Kõik olekud</option>
+            <option value="active">Aktiivsed</option>
+            <option value="paused">Peatatud</option>
+            <option value="expired">Aegunud</option>
+            <option value="revoked">Tühistatud</option>
+          </select>
+          <button
+            class="icon"
+            data-icon="refresh"
+            id="refresh"
+            aria-label="Värskenda andmeid"
+            title="Värskenda andmeid"
+          ></button>
+        </div>
+        <div class="list">
+          <div class="row heading" aria-hidden="true">
+            <span>Võti ja kasutaja</span><span>Olek</span
+            ><span>Piir minutis</span><span>Päringud</span
+            ><span>Viimati kasutatud</span><span>Kehtib kuni</span>
+          </div>
+          <div id="rows" aria-live="polite"></div>
+          <div class="below">
+            <span id="count" role="status">Laadin võtmeid…</span
+            ><small>Ajavöönd · Tallinn</small>
+          </div>
+        </div>
+        <div class="endpoint">
+          <span data-icon="link">MCP aadress</span
+          ><code>https://mcp.estleg.ee/mcp</code
+          ><button
+            class="icon"
+            data-icon="copy"
+            id="address"
+            title="Kopeeri aadress"
+            aria-label="Kopeeri MCP aadress"
+          ></button>
+        </div>
+      </section>
+      <section id="requests" hidden>
+        <div class="title">
+          <div>
+            <p class="eyebrow">EstLeg MCP</p>
+            <h1>Taotlused</h1>
+          </div>
+          <button id="refreshRequests" data-icon="refresh">Värskenda</button>
+        </div>
+        <div class="list" id="inbox" aria-live="polite"></div>
+      </section>
+      <section id="history" hidden>
+        <div class="title">
+          <div>
+            <p class="eyebrow">EstLeg MCP</p>
+            <h1>Tegevuslogi</h1>
+          </div>
+        </div>
+        <p>Viimased 100 võtmehalduse toimingut Eesti aja järgi.</p>
+        <div id="events" class="list"></div>
+      </section>
+    </main>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div class="modalTop">
+        <h2 id="modalTitle"></h2>
+        <button
+          class="icon"
+          id="close"
+          aria-label="Sulge"
+          data-icon="close"
+        ></button>
+      </div>
+      <div id="body"></div>
+      <p id="formError" class="error" role="alert" hidden></p>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script src="/assets/keys.js"></script>
+  </body>
+</html>

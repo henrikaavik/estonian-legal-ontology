@@ -27,7 +27,7 @@ Võta esimesest vastusest õige akti `identifier` (TID). Näites on see `161969`
 
 ## Avaliku teenuse 27 tööriista
 
-Esimesed kolm kasutavad eraldi allikaindeksit. Kohalik `main` sisaldab ülejäänud 24 tööriista. Keele valimiseks kasuta parameetrit `language="et"` (vaikimisi) või `language="en"`. Algteksti keel jääb samaks. Täpse parameetriskeemi annab ühendatud serveri `tools/list`.
+Esimesed kolm kasutavad eraldi allikaindeksit. Kõik 27 tööriista on samas lähtekoodis. Keele valimiseks kasuta parameetrit `language="et"` (vaikimisi) või `language="en"`. Algteksti keel jääb samaks. Täpse parameetriskeemi annab ühendatud serveri `tools/list`.
 
 | Tööriist | Milleks seda kasutada |
 | --- | --- |
@@ -38,15 +38,15 @@ Esimesed kolm kasutavad eraldi allikaindeksit. Kohalik `main` sisaldab ülejää
 | `get_law(law, as_of=None)` | Seaduse ülevaade, olek ja EuroVoci teemad |
 | `get_provision(law, paragraph, as_of=None, full_text=False)` | Paragrahv ja selle redaktsioon valitud kuupäeval |
 | `provision_history(law, paragraph, full_text=False)` | Paragrahvi teadaolevad redaktsioonid |
-| `who_references(law, paragraph=None)` | Sissetulevad viited |
+| `who_references(law, paragraph=None, limit=50, offset=0)` | Sissetulevad viited |
 | `references_of(law, paragraph=None)` | Väljuvad viited |
 | `drafts_affecting_law(law, limit=20)` | Seadust puudutavad eelnõud |
 | `court_decisions_for_law(law, limit=20)` | Seadusega seotud Riigikohtu lahendid |
 | `sanctions_for_law(law, limit=50)` | Tuvastatud sanktsioonid |
 | `competent_authority_for_law(law)` | Pädevate asutuste seosed |
 | `transposition(query)` | ELi direktiivi ja Eesti seaduse ülevõtuseosed mõlemas suunas |
-| `eu_case_law_for_directive(celex, limit=20)` | Direktiivile viitavad ELi kohtulahendid |
-| `define_term(term, limit=10)` | Mõiste otsing |
+| `eu_case_law_for_directive(celex, limit=20, evidence="all", decision_type="all", offset=0)` | Direktiivile viitavad ELi kohtulahendid |
+| `define_term(term, limit=10, law=None, full_text=False)` | Mõiste otsing |
 | `laws_for_subject(subject, limit=20)` | Seadused EuroVoci teema järgi |
 | `amendment_history(law, limit=50)` | Seaduse muudatused |
 | `harmonisation_for_directive(celex, limit=20)` | Sama direktiivi rakendamise võrdlus riikide vahel |

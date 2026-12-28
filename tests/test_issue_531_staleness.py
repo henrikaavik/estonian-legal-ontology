@@ -172,15 +172,11 @@ def test_main_laws_only_passes_at_build_pin(capsys: pytest.CaptureFixture[str]) 
     assert "SLA PASS" in capsys.readouterr().out
 
 
-def test_workflow_runs_check_rt_staleness() -> None:
-    text = VALIDATE_YML.read_text(encoding="utf-8")
-    job = text.split("  rt-staleness:\n", 1)[1].split("\n  json-validation:\n", 1)[0]
-    assert "check_rt_staleness.py" in job
-    assert "--fetch" in text
-    # #693: CI measures against today, never a pinned date.
-    assert "--evaluation-date" not in job
-    # #691: the live schema canary runs as its own step in the same job.
-    assert "check_rt_staleness.py --schema-canary" in job
+def test_server_runs_freshness_and_schema_check():
+    assert "check_rt_staleness.py" not in VALIDATE_YML.read_text()
+    jobs = (VALIDATE_YML.parents[2] / "ops/quality.py").read_text()
+    assert "check_rt_staleness.py" in jobs and "--schema-canary" in jobs
+    assert "--fetch" in jobs and "--evaluation-date" not in jobs
 
 
 def test_metadata_accrual_periodicity_is_monthly() -> None:

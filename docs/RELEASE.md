@@ -115,7 +115,7 @@ XML and stays operator-run. Inter-release IRI deltas are published as
 `scripts/emit_release_changes.py`, docs/AMENDMENT_HISTORY.md).
 `changes-0.11.0.jsonld` is the legacy law-level snapshot.
 
-The committed tree is recorded in
+The server release is recorded in
 `krr_outputs/dataset_build_manifest.json` (dataset version, git SHA,
 pinned `generated` / `evaluationDate`, sample `estleg:kehtiv` dates,
 catalog counts). Regenerate with
@@ -140,17 +140,10 @@ URLs) are #473 and are not produced by this in-repo record.
    `## [<version>] - <date>` heading.
 3. Regenerate `combined_ontology.jsonld` so its header carries the new version,
    and run the [release build](#running-a-release-build) + all gates.
-4. After merge, tag the release: `git tag v<version> && git push origin v<version>`,
-   and create the GitHub release (this is an outward-facing publish step — do it
-   deliberately, not from CI). After tagging, rerun the retrieval generator
-   (`generate_retrieval_projection.py`) so `llms.txt` and `manifest.json` point
-   at `releases/download/v<ONTOLOGY_VERSION>/chunks.jsonl.gz` (#723). Today the
-   v1.0.0 link returns 404, because that release has no chunks asset.
-5. Attach `NOTICE`, `LICENSE`, `docs/DATA_RIGHTS.md`, and
-   `docs/DATA_PROTECTION.md` as **release assets** (#684). A downloader who takes
-   only the release tarball must get the layered-rights and personal-data notices
-   with it — CC BY 4.0 covers the compilation layer only, and the court
-   subcorpora carry personal data.
+4. Version the source separately. Keep the candidate artifacts and manifests on the server.
+   Include the rights and data protection notices with the server release. Do not
+   attach legal files, database exports or generated reports to a GitHub Release.
+5. Check references from downstream clients before retiring an older download.
 6. Before relying on a new version IRI, submit the generalised SemVer rule in
    `w3id/estleg/.htaccess` to `perma-id/w3id.org` and verify it is deployed
    (#690). This repository contains a staging copy; merging it here does not
@@ -168,10 +161,9 @@ On 2026-12-28 the latest published tag was
 release lacks `estleg_all.nq.gz`. See the [local SPARQL guide](en/local.md)
 for the sample profile and full build.
 
-The [default branch counts](ANDMED.en.md) and [generated validation
-summary](VALIDATION_REPORT.md) refer to a later tree. The freshness check
-on 2026-12-28 exceeded the age limits in every monitored group.
-Check [service source dates](en/updates.md) separately.
+The [data statement](ANDMED.en.md) explains coverage. Historical reports in
+this handbook describe older builds. Check the [live admin dashboard](https://admin.estleg.ee/#data)
+for the current release and the results of [server checks](../ops/README.md).
 
 The required merge checks are `lint`, `pytest`, and `estleg-mcp tests`.
 They are distinct from the full release gates below. Passing them permits
@@ -642,9 +634,7 @@ unrelated files are preserved. `SHA256SUMS` lists only assets built by this
 run. `--skip-rdf-dumps` (which also skips
 `estleg_all.nq.gz`), `--skip-named-graphs` and `--skip-chunks` shorten a
 local run, but the release gate rejects packages with skipped assets or
-unstamped heads. Upload the assets listed in `SHA256SUMS`, together with
-`SHA256SUMS` and `release_assets.json`, to the GitHub Release by hand;
-that publish step stays manual.
+unstamped heads. Store the release assets, checksums and manifest in the private server release directory.
 
 ---
 
@@ -822,12 +812,9 @@ pushed commit and delete its entry. A test pins the allowed set. A report
 regenerated from an unpushed or squashed commit fails the gate once that
 commit is gone.
 
-**Corpus test tier (#706).** The default `pytest` run (`-n auto` in CI)
-excludes the `corpus`-marked tests. Run `python3 -m pytest -q -m corpus`
-after `git lfs pull`. Corpus gates fail, not skip, on missing LFS inputs, and
-the default run excludes them. The session fails if a test modified
-`krr_outputs/`; set `ESTLEG_ALLOW_KRR_WRITES=1` only for intentional data
-work.
+**Corpus test tier (#706).** GitHub runs offline tests only. The server runs
+`python3 -m pytest -q -m corpus` against a read-only release. See the
+[separate regression tier](../tests/README.md) for historical test inputs.
 
 ---
 
@@ -888,20 +875,9 @@ delete and rebuild).
 - the committed-tree record `krr_outputs/dataset_build_manifest.json`
   (issue #548; tagged GitHub Release assets are #473)
 
-The largest generated artifacts are committed through Git LFS:
-`combined_ontology.jsonld`, `reports/similarity_index.json`,
-`reports/eurovoc_classification.json`, `annotations/oiguskantsler_seisukohad.jsonld`,
-`curia/curia_combined.jsonld`, and `eurlex/eurlex_combined.jsonld`. Run
-`git lfs install` before cloning or validating the full release surface.
-
-This release introduces Git LFS for the repository; earlier commits still
-contain these artifacts as normal Git blobs. `#480` is **keep-LFS**: we
-are not dropping these blobs from git, not opening a second data remote,
-and not running a destructive `git lfs migrate import --everything`
-history rewrite. Clone size for historical revisions is unchanged;
-operators checking out old commits should treat those files as regular
-Git-tracked JSON/JSON-LD rather than LFS-managed artifacts. See
-`docs/ARCHITECTURE.md`.
+The current checkout excludes generated data. The server holds full release
+files and checksums. Historical Git and LFS objects are separate migration
+artifacts and must never be treated as the active release.
 
 The release `contentHash` in `release_manifest.json` is computed over the
 subset highlighted in the manifest (`combined_ontology.jsonld`,

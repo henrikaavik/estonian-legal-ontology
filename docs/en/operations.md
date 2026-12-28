@@ -12,7 +12,7 @@ MCP checks each request. An accepted request can finish after revocation. The pe
 
 ## Deployment checklist
 
-- Use the [service source tree](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228). The web service requires `mcp_server[admin]` and static assets. Static key settings on `main` belong to the local server.
+- Deploy the [service source](../../mcp_server/README.md) with `mcp_server[admin]` and static assets.
 - Run one web process. Restarting clears in-memory sessions. Preserve the original `Host` through the proxy and redirect HTTP to HTTPS.
 - Match each Google web client to its own origin. Configuration uses `client_id`, `portal_client` and `email`. Keep actual values outside Git.
 - Set `ESTLEG_KEYS_DB=/grants/keys.db` and `ESTLEG_USAGE_DB=/usage/usage.db`. Remove static tokens and anonymous access settings in this mode. Check [mount permissions](architecture.md).

@@ -35,6 +35,10 @@ flowchart TB
     R -.->|"Võrdlusalus"| W["Prooviuuendaja"]
     X["Allikate uued seisud"] --> W
     W --> V["Eraldi indeks ja võrdlusaruanne"]
+    R --> Q["Serveri andmekontrollid"]
+    V --> D["Koondseis iga 2 minuti järel"]
+    Q --> D
+    D --> H["admin.estleg.ee/#data"]
 ```
 
 MCP loeb faile otse. Fuseki ei asu MCP-päringu teel. Graaf ja allikaindeks võivad sama väljaande sees kirjeldada eri kuupäeval kogutud andmeid. Kontrolli [allikate kuupäevi](tools.md) enne kahe vastuse kõrvutamist.
@@ -49,11 +53,15 @@ MCP loeb faile otse. Fuseki ei asu MCP-päringu teel. Graaf ja allikaindeks või
 | `/usage/usage.db` | MCP kirjutab kasutusloendurid, veebiteenus loeb. |
 | `/state/` | Uuendaja eraldi prooviväljaanded ja aruanded. |
 
+## Andmeseisu jälgimine
+
+GitHubis hoitakse koodi, dokumentatsiooni ja teste. Serveri `systemd` loeb Coolify EstLegi teenuste tegelikke andmekatalooge. Kontrollide aruanded jäävad serverisse. [Haldusvaade](https://admin.estleg.ee/#data) saab ainult kahe minuti järel uueneva kokkuvõtte. Halduskonteiner ei vaja Dockerile ega andmekogule ligipääsu.
+
 ## Plaanitud avaldamine
 
 Praegu lõpeb automaatne töö aruandega. Kavandatud avaldamisel kontrollitakse esmalt ühest külmutatud sisendist valminud MCP ja Fuseki koopiat, seejärel lülitatakse mõlemad samale versioonile. Eelmise paari säilitamine võimaldab taastamist. Kontod, võtmed ja kasutusloendurid jäävad andmevahetusest välja.
 
-[Teenuse lähtekood](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) · [Joonistega HTML-fail](../eesti-oigusontoloogia-arhitektuur.html) · [Põhiharu tehniline lisa inglise keeles](../ARCHITECTURE.md)
+[Teenuse lähtekood](../../mcp_server/README.md) · [Joonistega HTML-fail](../eesti-oigusontoloogia-arhitektuur.html) · [Põhiharu tehniline lisa inglise keeles](../ARCHITECTURE.md)
 
 ---
 

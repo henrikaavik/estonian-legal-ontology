@@ -6,67 +6,11 @@
 
 EstLeg connects Estonian and EU legal sources in a JSON-LD knowledge graph. Check the linked act or decision at the original source for official wording and validity.
 
-**For the hosted service**, call `source_status()` [through MCP](en/access.md). Compare the `source_index` and `graph_indexes` dates separately. **The counts below refer to the default GitHub branch.** The active dataset, repository copy and tagged release can differ.
+For the **running service**, call `source_status()` [over MCP](en/access.md). Compare dates in `source_index` and `graph_indexes`. Administrators can also see checks and trial changes on the [data overview](https://admin.estleg.ee/#data).
 
 ## 2. Coverage
 
-Indexes checked on 2026-12-28. Dates identify the index or snapshot. Some records supply just a title and an identifier.
-
-| Collection | Records | Date | Coverage |
-| --- | ---: | --- | --- |
-| Laws | 1,127 | 2026-10-09 | 1,200 law files. A law can span multiple parts. |
-| National regulations | 3,893 | 2026-10-09 | 3,888 active in the index. |
-| Municipal regulations | 11,845 | 2026-10-09 | 11,775 active in the index. Loaded separately. |
-| Parliamentary resolutions | 253 | 2026-06-01 | Title index with selected texts. |
-| Presidential decrees | 123 | 2026-06-01 | Title index with selected texts. |
-| Drafts | 22,832 | 2026-03-07 | Procedure records. A draft can pass through several stages. |
-| Supreme Court decisions | 12,104 | 2026-03-03 | Full text available for 10,941 decisions as of 2026-05-26. |
-| Lower courts | 1 | 2026-06-01 | One sample (`estleg:isSampleData`). |
-| EU acts | 33,242 | 2026-03-03 | 12,131 marked in force. |
-| EU decisions | 22,290 | 2026-03-03 | Court of Justice, General Court and Civil Service Tribunal. |
-
-The [catalogue](../metadata.jsonld) lists 28,624 JSON and JSON-LD files. The [validation report](VALIDATION_REPORT.md) covers 28,572 files with **0 errors / 1 warning**. The total includes indexes, reports and other files excluded from validation.
-
-### Supreme Court decisions by case type
-
-| Case type | Count |
-| --- | ---: |
-| Civil | 4,988 |
-| Criminal | 3,686 |
-| Administrative | 2,434 |
-| Constitutional Review | 800 |
-| Misdemeanor | 107 |
-| Other | 89 |
-
-<details>
-<summary>Machine-readable index checks</summary>
-
-<!-- estleg:andmed-counts -->
-```json
-{
-  "measuredOn": "2026-10-09",
-  "ontologyVersion": "1.0.0",
-  "versionIRI": "https://w3id.org/estleg/1.0.0",
-  "snapshotDate": "2026-10-09",
-  "lawFileCount": 1200,
-  "corpora": [
-    {"key": "laws", "index": "krr_outputs/INDEX.json", "countField": "total_laws", "count": 1127, "stampField": "generated", "stamp": "2026-10-09"},
-    {"key": "regulations-riik", "index": "krr_outputs/regulations/riik/REGULATIONS_RIIK_INDEX.json", "countField": "totalRegulations", "count": 3893, "stampField": "kehtiv", "stamp": "2026-10-09"},
-    {"key": "regulations-kov", "index": "krr_outputs/regulations/kov/REGULATIONS_KOV_INDEX.json", "countField": "totalRegulations", "count": 11845, "stampField": "kehtiv", "stamp": "2026-10-09"},
-    {"key": "resolutions-otsus", "index": "krr_outputs/resolutions/RESOLUTIONS_INDEX.json", "countField": "kinds.otsus.rt_total", "count": 253, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "resolutions-seadlus", "index": "krr_outputs/resolutions/RESOLUTIONS_INDEX.json", "countField": "kinds.seadlus.rt_total", "count": 123, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "eelnoud", "index": "krr_outputs/eelnoud/EELNOUD_INDEX.json", "countField": "total_drafts", "count": 22832, "stampField": "generated", "stamp": "2026-03-07"},
-    {"key": "riigikohus", "index": "krr_outputs/riigikohus/RIIGIKOHUS_INDEX.json", "countField": "total_decisions", "count": 12104, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "riigikohus-full-text", "index": "krr_outputs/riigikohus/RIIGIKOHUS_INDEX.json", "countField": "full_text.decisions_with_full_text", "count": 10941, "stampField": "full_text.generated", "stamp": "2026-05-26"},
-    {"key": "kohtud-sample", "index": "krr_outputs/kohtud/KOHTUD_INDEX.json", "countField": "ingested", "count": 1, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "eurlex", "index": "krr_outputs/eurlex/EURLEX_INDEX.json", "countField": "total_acts", "count": 33242, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "eurlex-in-force", "index": "krr_outputs/eurlex/EURLEX_INDEX.json", "countField": "lens.in_force", "count": 12131, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "curia", "index": "krr_outputs/curia/CURIA_INDEX.json", "countField": "total_decisions", "count": 22290, "stampField": "generated", "stamp": "2026-03-03"}
-  ]
-}
-```
-
-</details>
+The server indexes laws, national and municipal regulations, resolutions, parliamentary and EIS proceedings, Chancellor of Justice opinions, Supreme Court decisions, EUR-Lex and CURIA documents. Some records contain only an identifier and title. Lower court coverage is a sample. Verify each revision at its original source.
 
 ## 3. Sources
 
@@ -83,13 +27,13 @@ The [catalogue](../metadata.jsonld) lists 28,624 JSON and JSON-LD files. The [va
 
 `estleg:kehtiv` records the reference date for the text. Index build time and the catalogue's `dcterms:modified` can differ from it.
 
-| Default branch check | Maximum age |
+| Server check | Maximum age |
 | --- | --- |
 | Monitored laws | 45 days |
 | Regulations and drafts | 60 days |
 | Court decisions and EU acts | 120 days |
 
-On 2026-12-28 all monitored groups exceeded the [age limits](../src/estleg/check_rt_staleness.py). The sampled laws and regulations were dated 2026-10-09. See the [update process](en/updates.md) and check current law at the original source.
+The server checks [age limits](../src/estleg/check_rt_staleness.py) against the current date. See the [update process](en/updates.md) and check the original source for changes.
 
 ## 5. Source text and derived layers
 

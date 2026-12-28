@@ -2,25 +2,19 @@
 
 [Eestikeelne juhend](../docs/et/project.md) · [English guide](../docs/en/project.md) · [Handbook](../docs/README.en.md)
 
-`tests/conftest.py` defines five markers. A test without a tier marker is
-`unit` automatically.
-
-| Marker      | What it may touch                                      | Default run | How to select |
-|-------------|--------------------------------------------------------|-------------|---------------|
-| `unit`      | `tmp_path`, `tests/fixtures/`, no network              | yes         | `-m unit` |
-| `committed` | committed, non-LFS data in the checkout (read only)    | yes         | `-m committed` |
-| `corpus`    | Git LFS artifacts and whole-corpus invariants (read only) | **no**   | `-m corpus` (after `git lfs pull`) |
-| `live`      | the network (Riigi Teataja)                            | skipped     | `ESTLEG_LIVE_CANARY=1 pytest -m live` |
-| `slow`      | orthogonal; long corpus-iterating checks               | yes         | `-m "not slow"` to skip |
-
-`pyproject.toml` sets `addopts = ["-m", "not corpus"]`. Any `-m` on the
-command line replaces it, so `pytest -m corpus` runs only the corpus gates
-and `pytest -m "corpus or not corpus"` runs everything.
+The default run selects offline unit tests. Tests that need real snapshots use
+the historical `committed` marker (server regression inputs) or `corpus`
+(active full-release checks). The explicit list in [server_cases.txt](server_cases.txt)
+covers mixed modules alongside existing markers and `corpus_krr`. Golden test
+modules read their manifests during collection and require `--server-data`.
+Run them in a separate server workspace with a matching release and the archived
+fixtures. Do not copy fixture extracts back into Git.
 
 ```bash
-python3 -m pytest -q -n auto                     # default: unit + committed (+ slow)
-python3 -m pytest -q -m corpus                   # LFS / invariant gates
-ESTLEG_LIVE_CANARY=1 python3 -m pytest -q -m live  # network canaries
+python3 -m pytest -q
+python3 -m pytest -q -m corpus
+python3 -m pytest -q --server-data -m committed
+ESTLEG_LIVE_CANARY=1 python3 -m pytest -q -m live
 ```
 
 ## Guards

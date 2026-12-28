@@ -1,44 +1,64 @@
-"""CI schedule trigger for committed-artifact drift (#479)."""
+"""Production checks belong to the EstLeg host. CI has no access to the snapshot."""
 
-from __future__ import annotations
-
-import re
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-VALIDATE_YML = REPO / ".github" / "workflows" / "validate.yml"
+import pytest
+import yaml
+
+from scripts.check_source_tree import prohibited
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_validate_yml_declares_weekly_schedule() -> None:
-    text = VALIDATE_YML.read_text(encoding="utf-8")
-    assert re.search(r"(?m)^  schedule:\s*$", text), (
-        "validate.yml must declare on.schedule for the weekly drift check (#479)"
-    )
-    cron = re.search(r"""cron:\s*['\"]([^'\"]+)['\"]""", text)
-    assert cron is not None, "validate.yml schedule must include a cron string"
-    fields = cron.group(1).split()
-    assert len(fields) == 5, (
-        f"GitHub cron must have 5 fields, got {cron.group(1)!r}"
-    )
+def test_validate_yml_is_source_only():
+    workflow = (ROOT / ".github/workflows/validate.yml").read_text()
+    spec = yaml.load(workflow, Loader=yaml.BaseLoader)
+    assert "schedule" not in spec["on"]
+    assert spec["permissions"] == {"contents": "read"}
+    assert "scripts/check_source_tree.py" in workflow
+    for cmd in (
+        "git lfs",
+        "validate_all.py",
+        "shacl_validate_all.py",
+        "check_rt_staleness.py",
+        "--current-corpus",
+        "ESTLEG_CORPUS",
+        "git push",
+        "secrets.",
+    ):
+        assert cmd not in workflow
+    for name in ("daily", "gates", "summary"):
+        timer = (ROOT / f"ops/estleg-quality@{name}.timer").read_text()
+        assert "timers.target" in timer
 
 
-def test_validate_yml_has_integration_dry_run_and_generator_smoke() -> None:
-    """#479: CI must run a generator smoke and the DAG dry-run."""
-    text = VALIDATE_YML.read_text(encoding="utf-8")
-    assert "integration-dry-run:" in text
-    assert "run_all_integration.py --dry-run --release --validate-only" in text
-    assert "generator-smoke:" in text
-    assert "tests/test_rt_schema_canary.py" in text
-    assert "tests/test_generate_all_laws.py" in text
-    assert "check_rt_staleness.py" in text
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "data/evidence.json",
+        "krr_outputs/new",
+        "secrets/key.pem",
+        "release.nq.gz",
+        ".env.prod",
+        "nested/keys.db",
+        "metadata.jsonld",
+        "eval/benchmark/sample/x.jsonl",
+        "records.jsonld",
+        "backup.tar.zst",
+    ],
+)
+def test_blocks_accidental_data_upload(filename):
+    assert prohibited(filename)
 
 
-def test_corpus_invariants_run_after_hygiene_failure_but_require_lfs() -> None:
-    text = VALIDATE_YML.read_text(encoding="utf-8")
-    job = text.split("  json-validation:\n", 1)[1].split("  semantic-validation:\n", 1)[0]
-    assert "id: corpus-lfs" in job.split("- name: No legacy", 1)[0]
-    step = job.split("- name: Real-corpus pytest invariants", 1)[1]
-    # An explicit status function overrides Actions' implicit success() check;
-    # the LFS prerequisite prevents a pointer-only checkout from running it.
-    assert "if: ${{ !cancelled() && steps.corpus-lfs.outcome == 'success' }}" in step
-    assert "run: python3 -m pytest -q -m corpus" in step
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "tests/test_loader.py",
+        "shacl/schema.ttl",
+        "docs/en/tools.md",
+        "mcp_server/estleg_keys/static/keys.js",
+    ],
+)
+def test_allows_source(filename):
+    assert not prohibited(filename)

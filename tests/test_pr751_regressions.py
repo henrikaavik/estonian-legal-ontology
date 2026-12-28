@@ -1,7 +1,5 @@
 """Repeat refreshes and rollback must preserve previously published state."""
 import json
-import os
-import subprocess
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -98,41 +96,7 @@ def test_superscript_section_display_survives_regulation_generation():
     assert nodes[0]["@id"] == "estleg:Reg_1_Par_1_2"
 
 
-def test_refresh_workflow_can_update_existing_branch_from_shallow_checkout(tmp_path):
-    import yaml
-
-    def git(*args, cwd=tmp_path):
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
-
-    remote = tmp_path / "remote.git"
-    repo = tmp_path / "repo"
-    git("init", "--bare", str(remote))
-    git("init", "-b", "main", str(repo))
-    git("config", "user.name", "Test", cwd=repo)
-    git("config", "user.email", "test@example.invalid", cwd=repo)
-    target = repo / "krr_outputs/regulations/data.json"
-    target.parent.mkdir(parents=True)
-    target.write_text("original")
-    git("add", ".", cwd=repo)
-    git("commit", "-m", "initial", cwd=repo)
-    git("remote", "add", "origin", str(remote), cwd=repo)
-    branch = "refresh/regulations-2026-10-01"
-    git("push", "origin", f"HEAD:refs/heads/{branch}", cwd=repo)
-    expected = git("rev-parse", "HEAD", cwd=repo)
-    # checkout@actions fetches main alone, so the refresh remote-tracking
-    # branch is unavailable. An implicit force-with-lease wrongly expects absence.
-    git("update-ref", "-d", f"refs/remotes/origin/{branch}", cwd=repo)
-    target.write_text("refreshed")
-    shim = tmp_path / "bin"
-    shim.mkdir()
-    (shim / "gh").write_text("#!/bin/sh\nexit 0\n")
-    (shim / "gh").chmod(0o755)
-    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/refresh-regulations.yml"
-    steps = yaml.safe_load(workflow.read_text())["jobs"]["refresh"]["steps"]
-    script = next(step["run"] for step in steps if step.get("name") == "Open the pull request")
-    result = subprocess.run(["bash", "-e", "-c", script], cwd=repo, text=True, capture_output=True,
-                            env={**os.environ, "PATH": f"{shim}:{os.environ['PATH']}",
-                                 "BRANCH": branch, "KEHTIV": "2026-10-01", "EXPECTED_HEAD": expected,
-                                 "RUNNER_TEMP": str(tmp_path)})
-    assert result.returncode == 0, result.stderr
-    assert git("show", f"{branch}:krr_outputs/regulations/data.json", cwd=remote) == "refreshed"
+def test_ci_cannot_push_regenerated_corpora():
+    workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+    assert not (workflows / "refresh-regulations.yml").exists()
+    assert "git push" not in (workflows / "validate.yml").read_text()

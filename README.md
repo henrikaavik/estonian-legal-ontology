@@ -27,6 +27,8 @@ flowchart LR
     C["MCP-klient"] -->|"HTTPS ja API-võti"| M
     M --> K["Võtmeregister"]
     S --> N["N-Quads"] --> F["Jena Fuseki · privaatne SPARQL"]
+    V["Serveri andmekontrollid"] --> H["Administraatori andmevaade"]
+    R --> H
     U["Uuendaja proovikäik"] --> R["Eraldi kontrollaruanne"]
 ```
 
@@ -36,7 +38,7 @@ flowchart LR
 
 MCP ja Fuseki loevad sama väljaande eri vorminguid. Uuendaja kontrollib allikaid proovirežiimis. Uute andmete avaldamine vajab eraldi kontrolli ja otsust.
 
-**GitHubi põhiharu** sisaldab varasemat andmekoopiat ja 24 tööriistaga kohalikku serverit. [Teenuse lähtekoodi eraldi haru](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) sisaldab 27 tööriista, võtmehaldust ja prooviuuendajat. [Käsiraamatus](docs/README.md) on kirjas, kuidas nende versioonide seisu kontrollida.
+**GitHubis** on 27 tööriistaga MCP lähtekood, administraatori veebirakendus, uuendaja, testid ja dokumentatsioon. Server hoiab andmeid ning kontrollib nende värskust ja terviklust. Vaata [andmeallikaid](docs/ANDMED.et.md) või administraatorina [andmete seisu ja prooviuuendusi](https://admin.estleg.ee/#data).
 
 [Tarkvara MIT-litsents](LICENSE) ei laiene õigusandmetele. [Kasutustingimused ja viitamine](docs/et/privacy.md) · [Varasemad tööd](docs/et/archive.md)
 

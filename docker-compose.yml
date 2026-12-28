@@ -9,10 +9,8 @@
 #   2. release/estleg_all.nq.gz              built by
 #      `python3 scripts/build_release_assets.py`, checked against
 #      release/SHA256SUMS;
-#   3. otherwise the tagged release asset
-#      https://github.com/henrikaavik/estonian-legal-ontology/releases/download/v${ESTLEG_VERSION}/estleg_all.nq.gz
-#      (ESTLEG_VERSION defaults to the ontology version), downloaded with its
-#      SHA256SUMS, verified and cached in the `dumpvol` volume.
+# No remote fallback. Generate the synthetic sample before using its profile:
+#   python3 -m estleg.serialize_named_graphs --write-sample
 #
 # Resources for the full dump: ~200 MB download, ~2.4 GB decompressed N-Quads
 # in `dumpvol`, plus the Oxigraph (RocksDB) store in `store`. Oxigraph is a
@@ -32,14 +30,13 @@ services:
   dump:
     <<: *dump-tool
     environment:
-      ESTLEG_VERSION: ${ESTLEG_VERSION:-1.0.0}
       ESTLEG_DUMP_OVERRIDE: ${ESTLEG_DUMP:+1}
     volumes:
       - ./scripts/compose_fetch_dump.sh:/usr/local/bin/compose_fetch_dump.sh:ro
       - ./release:/release:ro
       # Mounted only so ESTLEG_DUMP can point at any host file; the script
       # ignores it unless ESTLEG_DUMP is set (the fixture is never a fallback).
-      - ${ESTLEG_DUMP:-./krr_outputs/exports/estleg_all_sample.nq.gz}:/override/dump.nq.gz:ro
+      - ${ESTLEG_DUMP:-./scripts/compose_fetch_dump.sh}:/override/dump.nq.gz:ro
       - dumpvol:/out
     entrypoint: ["sh", "/usr/local/bin/compose_fetch_dump.sh"]
 
@@ -64,7 +61,7 @@ services:
       - store:/data
     command: ["serve", "--location", "/data", "--bind", "0.0.0.0:7878"]
 
-  # --profile sample: the committed 7-graph fixture (14 quads), in its own
+  # --profile sample: the synthetic 7-graph fixture (14 quads), in its own
   # volumes. Name the service so the full chain above does not start too:
   #   docker compose --profile sample up sample-sparql
   sample-dump:

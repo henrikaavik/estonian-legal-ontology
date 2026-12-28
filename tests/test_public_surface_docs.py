@@ -1,17 +1,9 @@
-"""Public adoption surface contract (#715).
-
-Pins the Estonian data statement (``docs/ANDMED.et.md``), the refreshed
-ministry overview HTML, the README audience router and the operator runbook
-to the committed index files. Every input here is a regular (non-LFS) file,
-so the module runs in the default ``unit`` tier.
-"""
+"""Public data guidance, links, runbook, permissions and audience navigation."""
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -33,113 +25,6 @@ VERSION_IRI = "https://w3id.org/estleg/1.0.0"
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
-
-def _counts_block() -> dict[str, Any]:
-    text = _read(ANDMED)
-    assert COUNTS_MARKER in text, "ANDMED.et.md lost its machine-readable counts marker"
-    tail = text.split(COUNTS_MARKER, 1)[1]
-    match = re.match(r"\s*```json\n(.*?)\n```", tail, re.DOTALL)
-    assert match, "the counts marker must be followed by a ```json block"
-    return json.loads(match.group(1))
-
-
-def _dig(doc: Any, dotted: str) -> Any:
-    for part in dotted.split("."):
-        assert isinstance(doc, dict) and part in doc, f"missing index field {dotted}"
-        doc = doc[part]
-    return doc
-
-
-def _load_index(rel: str) -> dict[str, Any]:
-    path = REPO / rel
-    head = path.read_bytes()[:64]
-    assert not head.startswith(b"version https://git-lfs"), f"{rel} is an LFS pointer"
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _et_number(value: int) -> str:
-    """Estonian thousands grouping as used in the HTML: ``22 832``."""
-    return f"{value:,}".replace(",", " ")
-
-
-def _normalise_spaces(text: str) -> str:
-    return text.replace("&nbsp;", " ").replace(" ", " ").replace(" ", " ")
-
-
-# --------------------------------------------------------------------------
-# ANDMED.et.md
-# --------------------------------------------------------------------------
-
-
-def _corpus_ids() -> list[str]:
-    return [entry["key"] for entry in _counts_block()["corpora"]]
-
-
-@pytest.mark.parametrize("key", _corpus_ids())
-def test_andmed_counts_match_indexes(key: str) -> None:
-    entry = next(e for e in _counts_block()["corpora"] if e["key"] == key)
-    index = _load_index(entry["index"])
-    assert _dig(index, entry["countField"]) == entry["count"], (
-        f"{key}: ANDMED.et.md says {entry['count']}, "
-        f"{entry['index']}:{entry['countField']} says {_dig(index, entry['countField'])}"
-    )
-    stamp = str(_dig(index, entry["stampField"]))[:10]
-    assert stamp == entry["stamp"], f"{key}: snapshot stamp drifted ({stamp})"
-
-
-def test_andmed_block_covers_every_required_corpus() -> None:
-    keys = set(_corpus_ids())
-    required = {
-        "laws",
-        "regulations-riik",
-        "regulations-kov",
-        "eelnoud",
-        "riigikohus",
-        "eurlex",
-        "curia",
-    }
-    assert required <= keys, f"missing corpora: {sorted(required - keys)}"
-
-
-def test_andmed_law_file_count_and_snapshot() -> None:
-    block = _counts_block()
-    assert block["lawFileCount"] == len(list(KRR.glob("*_peep.json")))
-    assert block["snapshotDate"] == _load_index("krr_outputs/INDEX.json")["generated"]
-    assert block["versionIRI"] == VERSION_IRI
-    meta = json.loads(_read(REPO / "metadata.jsonld"))
-    assert block["ontologyVersion"] == meta["owl:versionInfo"]
-
-
-def test_andmed_prose_table_repeats_block_counts() -> None:
-    text = _read(ANDMED).split(COUNTS_MARKER, 1)[0]
-    for entry in _counts_block()["corpora"]:
-        if entry["key"] in {"riigikohus-full-text", "eurlex-in-force"}:
-            continue
-        assert _et_number(entry["count"]) in text, (
-            f"coverage table lacks {entry['key']}={_et_number(entry['count'])}"
-        )
-
-
-def test_public_file_counts_match_metadata_and_generated_report() -> None:
-    metadata = json.loads(_read(REPO / "metadata.jsonld"))
-    total = metadata["estleg:statistics"]["estleg:totalFiles"]
-    report = _read(DOCS / "VALIDATION_REPORT.md").split(
-        "<!-- BEGIN GENERATED: validation-summary -->", 1
-    )[1].split("<!-- END GENERATED: validation-summary -->", 1)[0]
-    validated = int(re.search(r"\| Files validated \| ([\d,]+) \|", report).group(1).replace(",", ""))
-    errors = int(re.search(r"\| Errors \| (\d+) \|", report).group(1))
-    warnings = int(re.search(r"\| Warnings \| (\d+) \|", report).group(1))
-    for path in (ANDMED, OVERVIEW):
-        text = _normalise_spaces(_read(path))
-        assert _et_number(total) in text, f"{path.name}: total file count is stale"
-        assert _et_number(validated) in text, f"{path.name}: validated file count is stale"
-    noun = "warning" if warnings == 1 else "warnings"
-    assert f"**{errors} errors / {warnings} {noun}**" in _read(DOCS / "ANDMED.en.md")
-    noun_et = "hoiatus" if warnings == 1 else "hoiatust"
-    assert f"**{errors} viga ja {warnings} {noun_et}**" in _read(ANDMED)
-    assert f"<td>Hoiatused</td><td>{warnings}</td>" in _read(OVERVIEW)
-    assert f"<td>JSON/JSON-LD vead</td><td>{errors}</td>" in _read(OVERVIEW)
 
 
 def test_andmed_has_required_sections_and_contact() -> None:
@@ -199,31 +84,6 @@ def test_overview_has_new_sections() -> None:
         assert needle.lower() in lower, f"overview lacks {needle!r}"
     for doc in ("ANDMED.et.md", "DATA_PROTECTION.md", "DATA_RIGHTS.md"):
         assert doc in text, f"overview does not link {doc}"
-
-
-def test_overview_carries_measured_counts() -> None:
-    text = _normalise_spaces(_read(OVERVIEW))
-    for entry in _counts_block()["corpora"]:
-        if entry["key"] in {
-            "laws",
-            "regulations-riik",
-            "regulations-kov",
-            "eelnoud",
-            "riigikohus",
-            "eurlex",
-            "curia",
-        }:
-            assert _et_number(entry["count"]) in text, (
-                f"overview stats lack {entry['key']}={_et_number(entry['count'])}"
-            )
-    assert _et_number(_counts_block()["lawFileCount"]) in text
-    for stale in ("1 145", "1 190", "23 113", "htmlpreview"):
-        assert stale not in text, f"overview still carries stale {stale!r}"
-
-
-# --------------------------------------------------------------------------
-# README router and runbook move
-# --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("language", ["et", "en"])

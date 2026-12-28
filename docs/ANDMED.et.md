@@ -6,67 +6,11 @@
 
 EstLegi teadmusgraaf ühendab Eesti ja ELi õigusallikad JSON-LD kujul. Ametliku sõnastuse ja kehtivuse kontrollimiseks ava viidatud õigusakt või lahend algallikas.
 
-**Töötava teenuse** puhul küsi [MCP kaudu](et/access.md) `source_status()`. Vaata eraldi `source_index` ja `graph_indexes` kuupäevi. **Allpool toodud arvud käivad GitHubi põhiharu kohta.** Teenuse andmeväljaanne, hoidlakoopia ja sildiga väljalase võivad erineda.
+**Töötava teenuse** puhul küsi [MCP kaudu](et/access.md) `source_status()`. Võrdle `source_index` ja `graph_indexes` kuupäevi. Administraator näeb [andmeseisu](https://admin.estleg.ee/#data) lehel ka iga kontrolli tulemust ja viimaste katsete muutusi.
 
 ## 2. Katvus
 
-Indeksid on kontrollitud 28.12.2026. Kuupäev näitab indeksi või väljavõtte seisu. Mõne kirje kohta on olemas üksnes pealkiri ja tunnus.
-
-| Andmekogu | Kirjeid | Kuupäev | Katvuse piir |
-| --- | ---: | --- | --- |
-| Seadused | 1 127 | 2026-10-09 | 1 200 seadusefaili. Ühel seadusel võib olla mitu osa. |
-| Riigi määrused | 3 893 | 2026-10-09 | Indeksi järgi kehtis 3 888. |
-| Kohaliku omavalitsuse määrused | 11 845 | 2026-10-09 | Indeksi järgi kehtis 11 775. Laaditakse eraldi. |
-| Riigikogu otsused | 253 | 2026-06-01 | Pealkirjaindeks ja valik tekste. |
-| Presidendi seadlused | 123 | 2026-06-01 | Pealkirjaindeks ja valik tekste. |
-| Eelnõud | 22 832 | 2026-03-07 | Menetlusandmed. Sama eelnõu võib läbida mitu etappi. |
-| Riigikohtu lahendid | 12 104 | 2026-03-03 | Täistekst on 10 941 lahendil 26.05.2026 seisuga. |
-| Alama astme kohtud | 1 | 2026-06-01 | Üks näidis (`estleg:isSampleData`). |
-| ELi õigusaktid | 33 242 | 2026-03-03 | Kehtivaks märgitud 12 131. |
-| ELi kohtulahendid | 22 290 | 2026-03-03 | Euroopa Kohus, Üldkohus ja Avaliku Teenistuse Kohus. |
-
-[Kataloogis](../metadata.jsonld) on 28 624 JSON- ja JSON-LD faili. [Kontrolliaruandes](VALIDATION_REPORT.md) on 28 572 kontrollitud faili ning **0 viga ja 1 hoiatus**. Koondarv sisaldab ka indekseid, aruandeid ja muid kontrollist välja jäävaid faile.
-
-### Riigikohtu lahendid liigiti
-
-| Liik | Arv |
-| --- | ---: |
-| Tsiviilasi | 4 988 |
-| Kriminaalasi | 3 686 |
-| Haldusasi | 2 434 |
-| Põhiseaduslikkuse järelevalve | 800 |
-| Väärteoasi | 107 |
-| Muu | 89 |
-
-<details>
-<summary>Indeksite kontrollarvud masinloetaval kujul</summary>
-
-<!-- estleg:andmed-counts -->
-```json
-{
-  "measuredOn": "2026-10-09",
-  "ontologyVersion": "1.0.0",
-  "versionIRI": "https://w3id.org/estleg/1.0.0",
-  "snapshotDate": "2026-10-09",
-  "lawFileCount": 1200,
-  "corpora": [
-    {"key": "laws", "index": "krr_outputs/INDEX.json", "countField": "total_laws", "count": 1127, "stampField": "generated", "stamp": "2026-10-09"},
-    {"key": "regulations-riik", "index": "krr_outputs/regulations/riik/REGULATIONS_RIIK_INDEX.json", "countField": "totalRegulations", "count": 3893, "stampField": "kehtiv", "stamp": "2026-10-09"},
-    {"key": "regulations-kov", "index": "krr_outputs/regulations/kov/REGULATIONS_KOV_INDEX.json", "countField": "totalRegulations", "count": 11845, "stampField": "kehtiv", "stamp": "2026-10-09"},
-    {"key": "resolutions-otsus", "index": "krr_outputs/resolutions/RESOLUTIONS_INDEX.json", "countField": "kinds.otsus.rt_total", "count": 253, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "resolutions-seadlus", "index": "krr_outputs/resolutions/RESOLUTIONS_INDEX.json", "countField": "kinds.seadlus.rt_total", "count": 123, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "eelnoud", "index": "krr_outputs/eelnoud/EELNOUD_INDEX.json", "countField": "total_drafts", "count": 22832, "stampField": "generated", "stamp": "2026-03-07"},
-    {"key": "riigikohus", "index": "krr_outputs/riigikohus/RIIGIKOHUS_INDEX.json", "countField": "total_decisions", "count": 12104, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "riigikohus-full-text", "index": "krr_outputs/riigikohus/RIIGIKOHUS_INDEX.json", "countField": "full_text.decisions_with_full_text", "count": 10941, "stampField": "full_text.generated", "stamp": "2026-05-26"},
-    {"key": "kohtud-sample", "index": "krr_outputs/kohtud/KOHTUD_INDEX.json", "countField": "ingested", "count": 1, "stampField": "generated", "stamp": "2026-06-01"},
-    {"key": "eurlex", "index": "krr_outputs/eurlex/EURLEX_INDEX.json", "countField": "total_acts", "count": 33242, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "eurlex-in-force", "index": "krr_outputs/eurlex/EURLEX_INDEX.json", "countField": "lens.in_force", "count": 12131, "stampField": "generated", "stamp": "2026-03-03"},
-    {"key": "curia", "index": "krr_outputs/curia/CURIA_INDEX.json", "countField": "total_decisions", "count": 22290, "stampField": "generated", "stamp": "2026-03-03"}
-  ]
-}
-```
-
-</details>
+Serveri allikaindeks katab seadusi, riigi ja kohalikke määrusi, otsuseid, Riigikogu ja EIS-i menetlusi, õiguskantsleri arvamusi, Riigikohtu lahendeid, EUR-Lexi ning CURIA dokumente. Indeksikirje võib sisaldada üksnes tunnust ja pealkirja. Alamastme kohtute andmed on näidis. Õigusakti redaktsiooni kontrolli algallikast.
 
 ## 3. Allikad
 
@@ -83,13 +27,13 @@ Indeksid on kontrollitud 28.12.2026. Kuupäev näitab indeksi või väljavõtte 
 
 `estleg:kehtiv` näitab, mis kuupäeva seisuga tekst koguti. Indeksi koostamise aeg ja kataloogi muutmisaeg `dcterms:modified` võivad sellest erineda.
 
-| Põhiharu kontroll | Lubatud vanus |
+| Serveri kontroll | Lubatud vanus |
 | --- | --- |
 | Seaduste kontrollvalim | 45 päeva |
 | Määrused ja eelnõud | 60 päeva |
 | Kohtulahendid ja ELi õigusaktid | 120 päeva |
 
-28.12.2026 ületasid kõik kontrollitud rühmad [lubatud vanuse](../src/estleg/check_rt_staleness.py). Kontrollvalimi seaduste ja määruste seis oli 09.10.2026. Vaata [uuendusprotsessi](et/updates.md) ning kontrolli värsket õigust otse allikast.
+Serveri [vanusepiiride kontroll](../src/estleg/check_rt_staleness.py) kasutab jooksva päeva kuupäeva. Vaata [uuendusprotsessi](et/updates.md) ja kontrolli ajakohasust ka algallikast.
 
 ## 5. Ametlik tekst ja tuletatud kihid
 

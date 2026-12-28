@@ -35,6 +35,10 @@ flowchart TB
     R -.->|"Read-only baseline"| W["Trial updater"]
     X["New observations"] --> W
     W --> V["Separate index and comparison report"]
+    R --> Q["Server data checks"]
+    V --> D["Summary every 2 minutes"]
+    Q --> D
+    D --> H["admin.estleg.ee/#data"]
 ```
 
 MCP reads files directly. Calls to MCP do not pass through Fuseki. The graph and source index in a single release can contain observations from different dates. Check [source dates](tools.md) before comparing answers.
@@ -49,11 +53,15 @@ MCP reads files directly. Calls to MCP do not pass through Fuseki. The graph and
 | `/usage/usage.db` | MCP writes usage counters, the web service reads them. |
 | `/state/` | Trial builds and reports in separate storage. |
 
+## Monitoring data health
+
+GitHub stores code, documentation and tests. The host uses `systemd` to identify mounts used by the EstLeg services in Coolify. Reports stay on the server. The [admin view](https://admin.estleg.ee/#data) receives only a summary updated every two minutes. The web container has no Docker or corpus access.
+
 ## Planned publication process
 
 Automation currently ends with a report. The planned publication process tests staged MCP and Fuseki copies from one frozen input before switching both to that version. Keeping the previous pair enables rollback. Account, grant and usage databases stay independent of dataset changes.
 
-[Service code](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) · [Illustrated HTML supplement in Estonian](../eesti-oigusontoloogia-arhitektuur.html) · [Default branch technical reference](../ARCHITECTURE.md)
+[Service code](../../mcp_server/README.md) · [Illustrated HTML supplement in Estonian](../eesti-oigusontoloogia-arhitektuur.html) · [Default branch technical reference](../ARCHITECTURE.md)
 
 ---
 

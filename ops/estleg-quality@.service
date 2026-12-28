@@ -1,0 +1,14 @@
+[Unit]
+Description=EstLeg data checks (%i)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=10
+TimeoutStartSec=18h
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -B /srv/estleg/quality/quality.py %i

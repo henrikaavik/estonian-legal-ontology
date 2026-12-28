@@ -392,6 +392,29 @@ def test_validate_combined_ontology_passes_on_clean_corpus(tmp_path):
     assert validate_all.errors == [], validate_all.errors
 
 
+@pytest.mark.parametrize("as_of,conflict", [("2026-10-09", True), ("2026-12-27", False)])
+def test_combined_and_analytical_dates_agree_after_iri_expansion(tmp_path, as_of, conflict):
+    krr = tmp_path / "krr_outputs"
+    key = "estleg:coverageFlagAsOf"
+    act = _provision_node("estleg:A_1")
+    write_json(krr / "law_a_peep.json", {"@graph": [act]})
+    _write_combined(krr, [{**act, key: {"@value": "2026-12-27", "@type": "xsd:date"}}])
+    write_json(
+        krr / "analytical" / "analytical_overlay.jsonld",
+        {"@graph": [
+            {"@id": "https://w3id.org/estleg/A_1", key: {"@value": as_of, "@type": "xsd:date"}},
+            {"@id": "estleg:EU_32011L0037", key: {"@value": "2026-10-09", "@type": "xsd:date"}},
+        ]},
+    )
+    validate_all.validate_combined_ontology(krr)
+    if conflict:
+        assert len(validate_all.errors) == 1
+        assert "1 conflicting estleg:coverageFlagAsOf" in validate_all.errors[0]
+        assert "estleg:A_1" in validate_all.errors[0]
+    else:
+        assert not validate_all.errors
+
+
 def test_validate_institution_duplicates_reports_normalized_label_collision(tmp_path):
     validate_all.errors.clear()
     inst = tmp_path / "krr_outputs" / "institutions"

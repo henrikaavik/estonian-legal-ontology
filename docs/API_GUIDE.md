@@ -6,7 +6,7 @@
 
 For hosted queries, request an API key on [estleg.ee](https://estleg.ee/), check the decision on your account page and reveal the approved key once. Use `https://mcp.estleg.ee/mcp` with Streamable HTTP and Bearer authentication. The hosted service offers 27 tools, including `source_status()`. See the [API key guide](../mcp_server/KEYS.md) and [client settings](../mcp_server/README.md#connect-a-client-to-the-remote-endpoint).
 
-The examples below use local Python and SPARQL. The [server implementation in this branch](../mcp_server/README.md#tools) exposes 24 tools. The hosted SPARQL endpoint is internal. Run Python examples from the repository root after the [setup steps](../README.md#setup). Use [project status](README.en.md#project-status) and [VALIDATION_REPORT.md](VALIDATION_REPORT.md) to assess corpus limitations.
+The [MCP implementation](../mcp_server/README.md#tools) exposes 27 tools. The Fuseki endpoint is internal. Run Python and SPARQL examples with a [mounted server snapshot](en/local.md). See [source coverage](ANDMED.en.md) and [monitoring](../ops/README.md).
 
 For the counts and scope of the repository corpus, see the [catalogue](../metadata.jsonld) and [data statement](ANDMED.en.md).
 
@@ -465,25 +465,21 @@ The in-repo quickstart is Oxigraph via `docker compose up` →
 is a named graph (`https://w3id.org/estleg/graph/laws` and siblings). The
 default loads the real seven-graph dump `estleg_all.nq.gz` (10.06 M quads,
 196 MB gzipped, 2.4 GB as N-Quads). `scripts/compose_fetch_dump.sh` picks the
-first of three sources:
+first of two local sources:
 
 1. **`ESTLEG_DUMP`** — an explicit host file:
    `ESTLEG_DUMP=/path/to/dump.nq.gz docker compose up`.
 2. **`release/estleg_all.nq.gz`** — built locally by
    `python3 scripts/build_release_assets.py` and checked against
    `release/SHA256SUMS`.
-3. **The tagged GitHub release asset** —
-   `https://github.com/henrikaavik/estonian-legal-ontology/releases/download/v<version>/estleg_all.nq.gz`
-   with its `SHA256SUMS`, verified before loading and cached in the `dumpvol`
-   volume. `<version>` is `ESTLEG_VERSION` (default: the ontology version).
-
-The `v1.0.0` GitHub release lacks `estleg_all.nq.gz`. For that version use a
-verified local dump or the sample profile. See [local setup](en/local.md).
+If neither local file exists, loading fails without accessing GitHub.
+See [local setup](en/local.md).
 
 The 14-quad fixture `krr_outputs/exports/estleg_all_sample.nq.gz` is only for
 smoke tests and loads into separate volumes:
 
 ```bash
+python3 -m estleg.serialize_named_graphs --write-sample
 docker compose --profile sample up sample-sparql
 ```
 

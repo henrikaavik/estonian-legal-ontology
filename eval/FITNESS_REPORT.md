@@ -1,5 +1,7 @@
 # Fitness-for-purpose evaluation
 
+> Historical snapshot. See [current data checks](../ops/README.md) and the [service guide](../docs/en/architecture.md) for the deployed configuration.
+
 _Generated (pinned): 2026-10-09T00:00:00+00:00 · ontology 1.0.0_
 
 Generated from numbers by `python3 scripts/eval_harness.py --report eval/FITNESS_REPORT.md`; `--check` fails CI-style when this file is stale. Coverage metrics are objective counts over the indexed root-law corpus; the accuracy block comes from the adjudicated items of the legal gold sets (`eval/gold_sets/`, #698).

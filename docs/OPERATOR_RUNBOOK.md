@@ -14,15 +14,20 @@ the two disagree, RELEASE.md and the code win.
 
 ## Hosted service and local release builds
 
-The commands below operate on a local corpus. The deployed [trial updater](https://github.com/henrikaavik/estonian-legal-ontology/blob/estleg/code-only-20261228/docs/UPDATER_TRIAL.md) builds a separate candidate without replacing the active MCP or Fuseki release. Review the [deployment layout](ARCHITECTURE.md#hosted-estleg-service) before planning a release.
+The commands below operate on a local corpus. The deployed [trial updater](UPDATER_TRIAL.md) builds a separate candidate without replacing the active MCP or Fuseki release. Review the [deployment layout](ARCHITECTURE.md#hosted-estleg-service) before planning a release.
 
 For access issues, consult the [key guide](../mcp_server/KEYS.md). The hosted MCP URL is `https://mcp.estleg.ee/mcp`. Keep credentials, private configuration, application records and usage counters outside the legal release and source control.
 
 ## 0. Before you start
 
+Use a private server staging workspace with the matching inputs, never the active
+read-only release. [Server monitoring](../ops/README.md) runs independently of CI.
+Inspect [Data health](https://admin.estleg.ee/#data) for the release, latest trial
+and individual checks. Git history and release downloads are not runtime inputs.
+
 ```bash
 python3 -m pip install -e ".[dev]" -c constraints.txt   # Python 3.11+
-git lfs pull                                            # combined aggregates are LFS
+test -s krr_outputs/INDEX.json && test -s data/registry_exceptions.json
 python3 scripts/check_rt_staleness.py                   # which corpora are behind budget
 ```
 
@@ -31,7 +36,7 @@ Every `python3 scripts/<name>.py` command below is a shim onto
 `estleg-generate-laws`, `estleg-run-pipeline` and `estleg-validate`.
 
 Choose one snapshot date (`--kehtiv YYYY-MM-DD`) for the whole refresh and
-record it in the commit message. A zero exit status is not proof of a complete
+record it in the server manifest. A zero exit status is not proof of a complete
 refresh: read the manifest or index each generator writes.
 
 ## 1. Refresh the source corpora (network)
@@ -162,7 +167,7 @@ never into the generated files.
 ```bash
 python3 -m ruff check scripts/ src/estleg/ tests/ mcp_server/
 python3 -m pytest -q                    # default tier, no LFS needed
-python3 -m pytest -q -m corpus          # LFS / whole-corpus gates
+python3 -m pytest -q -m corpus          # mounted release checks
 python3 scripts/validate_all.py
 python3 scripts/shacl_validate_all.py --all
 python3 scripts/validate_seadusloome_sync.py
@@ -194,8 +199,7 @@ python3 scripts/build_release_assets.py                           # release/ + S
 `--release` writes `krr_outputs/reports/integration/release_manifest.json` and
 exits 0 only when `release_ok` is true. `build_release_assets.py` writes the
 downloadable files to the git-ignored `release/` directory and refuses
-unstamped combined heads unless `--allow-unstamped` is given. Uploading
-`release/` to the GitHub Release stays a manual step. Versioning rules are in
+unstamped combined heads unless `--allow-unstamped` is given. Keep the generated files in private server storage. Versioning rules are in
 [RELEASE.md](RELEASE.md#versioning-policy).
 
 ## 5. Freshness budgets

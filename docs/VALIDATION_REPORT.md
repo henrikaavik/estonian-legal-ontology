@@ -1,5 +1,7 @@
 # Validation Report
 
+> Historical snapshot. See [current data checks](../ops/README.md) and the [service guide](../docs/en/architecture.md) for the deployed configuration.
+
 **Last updated:** 2026-10-10 (wave-six review and corpus checks)
 **Primary validator:** `scripts/validate_all.py`
 

@@ -341,7 +341,7 @@ def test_compose_default_loads_the_real_dump() -> None:
     mounts = " ".join(dump["volumes"])
     assert "./scripts/compose_fetch_dump.sh:/usr/local/bin/compose_fetch_dump.sh:ro" in mounts
     assert "./release:/release:ro" in mounts
-    assert dump["environment"]["ESTLEG_VERSION"] == f"${{ESTLEG_VERSION:-{ONTOLOGY_VERSION}}}"
+    assert "ESTLEG_VERSION" not in dump["environment"]
     assert dump["environment"]["ESTLEG_DUMP_OVERRIDE"] == "${ESTLEG_DUMP:+1}"
     # the fixture is only reachable through the sample profile or ESTLEG_DUMP
     sample_mounts = " ".join(services["sample-dump"]["volumes"])
@@ -358,8 +358,8 @@ def test_fetch_script_is_executable_and_verifies_checksums() -> None:
     assert os.access(FETCH_SCRIPT, os.X_OK)
     text = FETCH_SCRIPT.read_text(encoding="utf-8")
     assert "SHA256SUMS" in text and "sha256sum" in text
-    assert "releases/download/v$VERSION" in text
-    assert "henrikaavik/estonian-legal-ontology" in text
+    assert "releases/download/" not in text
+    assert "wget" not in text and "curl" not in text
     assert "estleg_all.nq.gz" in text
     sh = shutil.which("sh")
     if sh:
@@ -412,7 +412,7 @@ def test_fetch_script_offline_paths(tmp_path: Path) -> None:
     assert (out / "dump.nq").read_text(encoding="utf-8") == "a\nb\n"
 
 
-def test_api_guide_documents_every_column_and_the_three_dump_paths() -> None:
+def test_api_guide_documents_columns_and_local_dump_paths() -> None:
     guide = API_GUIDE.read_text(encoding="utf-8")
     csv_part = guide.split("## CSV Exports", 1)[1].split("## SPARQL Queries", 1)[0]
     for name, columns in st.TABLE_COLUMNS.items():
@@ -422,7 +422,7 @@ def test_api_guide_documents_every_column_and_the_three_dump_paths() -> None:
     for needle in (
         "ESTLEG_DUMP=",
         "release/estleg_all.nq.gz",
-        "releases/download/v<version>/estleg_all.nq.gz",
+        "--write-sample",
         "--profile sample",
         "SHA256SUMS",
     ):

@@ -20,9 +20,14 @@ class TestExtractPreambleCitations:
     Each sample asserts what real KOV / state regulation preamble text
     looks like in the wild — see fixtures/kov_layer2b/preamble_samples.json."""
 
-    @pytest.mark.parametrize("sample", load_preamble_samples(),
-                              ids=lambda s: s["id"])
-    def test_sample(self, sample):
+    @pytest.mark.committed
+    def test_sample(self):
+        samples = load_preamble_samples()
+        assert samples
+        for sample in samples:
+            self.check_sample(sample)
+
+    def check_sample(self, sample):
         from estleg.extract_cross_references import extract_preamble_citations
 
         cits = extract_preamble_citations(sample["text"])

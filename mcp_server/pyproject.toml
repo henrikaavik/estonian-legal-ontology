@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "estleg-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Stdio MCP server exposing the Estonian Legal Ontology as a natural-language tool set for lawmakers."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,6 +20,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+admin = [
+  "starlette>=1.0,<2",
+  "uvicorn>=0.35,<1",
+  "PyJWT[crypto]>=2.12,<3",
+]
 http = [
   "uvicorn>=0.30",
   # #728: the /id/{local} and /vocabulary resolver routes serialise Turtle,
@@ -27,6 +32,7 @@ http = [
   "rdflib>=7,<8",
 ]
 dev = [
+  "PyJWT[crypto]>=2.12,<3",
   "pytest>=8,<10",
   "httpx>=0.27,<1",  # Starlette TestClient, independent of the MCP SDK's HTTP client.
   # Pinned to the 0.16 line (#677): the ``[tool.ruff.lint] select`` below
@@ -39,7 +45,10 @@ dev = [
 estleg-mcp = "estleg_mcp.server:main"
 
 [tool.setuptools]
-packages = ["estleg_mcp"]
+packages = ["estleg_mcp", "estleg_keys"]
+
+[tool.setuptools.package-data]
+estleg_keys = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

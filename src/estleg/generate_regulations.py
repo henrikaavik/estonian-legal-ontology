@@ -938,8 +938,8 @@ def gather_regulations(
 ) -> tuple[dict[str, dict], dict]:
     """Run the search API and return ``{terviktekstID: act_info}``.
 
-    De-duplication: keep the entry with the largest globalID per terviktekstID
-    (matches the convention used for laws — newest redaction wins).
+    Select by validity start within a terviktekstID. The numeric ID is
+    only a tie-breaker, just as in the law generator.
     """
     by_tid: dict[str, dict] = {}
     seen = 0
@@ -969,7 +969,7 @@ def gather_regulations(
         if not tid:
             continue
         prev = by_tid.get(tid)
-        if prev is None or _gid_rank(gid) > _gid_rank(str(prev.get("gid", ""))):
+        if prev is None or riigiteataja_common.redaction_rank(act) > riigiteataja_common.redaction_rank(prev):
             by_tid[tid] = {
                 "tid": tid,
                 "gid": gid,
@@ -986,7 +986,9 @@ def gather_regulations(
     # A terminal fetch failure under --allow-partial makes ``fetch_acts``
     # stop early without raising; detect that here so the run is marked
     # incomplete rather than masquerading as a full snapshot.
-    completed = page_stats["pagesFailed"] == 0
+    if page_stats.get("pageLimitHit") and not allow_partial:
+        raise riigiteataja_common.SourceListFetchError("Regulation search pagination cap reached")
+    completed = page_stats["pagesFailed"] == 0 and not page_stats.get("pageLimitHit")
     print(f"  Pulled {seen} search rows -> {len(by_tid)} unique regulations")
     return by_tid, {
         "requestedDocument": "määrus",
@@ -1669,14 +1671,25 @@ def make_throttled_fetch(
     the XML already on disk) bypasses the throttle entirely, so a resumed
     run replays cached acts at disk speed.
     """
+    from estleg import rt_source_evidence as proof
+
     fetcher = fetch or fetch_xml
+    attestations = proof.load_evidence()
 
     def _fetch(task: dict) -> ET.Element | None:
         cache_name = task["cache_name"]
-        cached = (not refresh) and _xml_cache_path(cache_subdir, cache_name).is_file()
+        path = _xml_cache_path(cache_subdir, cache_name)
+        cached = not refresh and path.is_file()
         if not cached:
             throttle.before_request()
         try:
+            info = task.get("info") or {}
+            gid = info.get("gid")
+            if gid in attestations:
+                pin = attestations[gid]
+                if not cached:
+                    proof.download_pinned(path, gid, pin["sha256"])
+                return proof.verified_regulation(path, info, pin)
             return fetcher(
                 task["url"],
                 cache_name=cache_name,

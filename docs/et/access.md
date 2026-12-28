@@ -31,7 +31,7 @@ Värskenda kliendis tööriistu. Palu rakendusel käivitada `source_status()` ja
 | `401` | Kontrolli võtme olekut ja tähtaega kontol ning veendu, et `Bearer` ei kordu päises. |
 | `429` | Oota päises `Retry-After` näidatud aeg ja vähenda päringusagedust. |
 | `503` | Kontrolli teenuse seisundit ja proovi hiljem uuesti. |
-| `source_status` puudub | Kontrolli serveri aadressi. Kohaliku `main` haru serveri tööriistade valik on väiksem. |
+| `source_status` puudub | Kontrolli MCP aadressi, ühenda klient uuesti ja värskenda tööriistade loendit. |
 | Võti jäi salvestamata, kadus või lekkis | Tühista võti kohe [oma kontol](https://estleg.ee/), esita uus taotlus ja asenda võti kõigis klientides. |
 
 [Veebijuhend](https://estleg.ee/kasutamine) · [Konto kustutamine ja privaatsus](privacy.md) · [Haldaja juhend](operations.md)

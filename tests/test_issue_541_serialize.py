@@ -115,10 +115,9 @@ def _skip_if_missing_or_lfs(path: Path) -> None:
         pytest.skip(f"{path.name} is an LFS pointer; git lfs pull required")
 
 
-def test_gitattributes_lfs_tracks_combined_serializations() -> None:
-    text = GITATTRIBUTES.read_text(encoding="utf-8")
-    for ext in (".nt", ".nq", ".ttl"):
-        assert f"krr_outputs/combined_ontology{ext} filter=lfs" in text
+def test_combined_serializations_stay_out_of_git():
+    assert "filter=lfs" not in GITATTRIBUTES.read_text()
+    assert "/krr_outputs/" in (GITATTRIBUTES.parent / ".gitignore").read_text()
 
 
 def test_combined_nt_streams_expected_triple_count() -> None:

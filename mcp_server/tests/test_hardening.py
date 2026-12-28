@@ -25,6 +25,7 @@ _ACCESS_ENV = (
     "ESTLEG_ALLOWED_HOSTS",
 )
 EXPECTED_TOOLS = {
+    "source_status", "search_source_records", "get_rt_provision",
     "search_laws", "get_law", "get_provision", "who_references", "references_of",
     "drafts_affecting_law", "court_decisions_for_law", "sanctions_for_law",
     "competent_authority_for_law", "transposition", "provision_history",
@@ -450,3 +451,16 @@ def test_corpus_identity_prefers_entrypoint_env(monkeypatch) -> None:
         assert ident["corpus_ref"] == "v1.0.0"
     finally:
         provenance.corpus_identity.cache_clear()
+
+
+def test_source_tools_work_over_the_wire_without_an_index(monkeypatch, tmp_path, audit_sink):
+    monkeypatch.setattr(data, "krr_dir", lambda: tmp_path)
+    for name, args in [
+        ("source_status", {}),
+        ("search_source_records", {"source": "eis", "query": "Eelnõu"}),
+        ("get_rt_provision", {"tid": "339043", "paragraph": "101"}),
+    ]:
+        out = _call(name, {**args, "language": "en"})
+        assert out["available"] is False
+        assert out["snapshot"]["language"] == "en"
+        assert "Source index" in out["note"]
