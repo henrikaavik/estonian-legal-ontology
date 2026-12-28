@@ -1,5 +1,7 @@
 # estleg-mcp — handoff / where this stands
 
+> Historical snapshot. See [current data checks](../ops/README.md) and the [service guide](../docs/en/architecture.md) for the deployed configuration.
+
 [Eestikeelne juhend](../docs/et/tools.md) · [English guide](../docs/en/tools.md) · [Handbook](../docs/README.en.md)
 
 _Source status checked 2026-10-08 on branch `tier1/wave4` (`estleg-mcp`

@@ -1,0 +1,100 @@
+# EstLeg trial updater
+
+This is a shadow build. It checks sources, builds a separate SQLite index and
+reports changes relative to the installed release. There is no publish command.
+The worker cannot replace the serving files, load TDB2 or restart services.
+
+## Deployment
+
+Run `python -Bu -m estleg.trial_updater serve` in a dedicated container with
+`PYTHONPATH=/app/src`, Python 3.13, the locked requests and Beautiful Soup
+dependencies and Europe/Tallinn timezone data. Run as an unprivileged user.
+The worker needs outbound access to the public sources. It needs no inbound
+ports, Docker socket, SSH key, MCP token or GitHub token.
+
+| Mount | Access | Contents |
+| --- | --- | --- |
+| `/app` | Read | Exported source tree with a separately provisioned server copy of `data/riigiteataja/rt_source_evidence.json`, `REVISION` containing the commit SHA, empty `krr_outputs/{riigikohus,eelnoud}` directories for imports, and an installation-specific `baseline.json` |
+| `/baseline` | Read | Installed snapshot with `SHA256SUMS`, JSON-LD files and `krr_outputs/.cache/sources.sqlite3` |
+| `/graphs` | Read | Seven installed compressed N-Quads inputs and `SHA256SUMS` |
+| `/state` | Write | Persistent trial directory dedicated to this baseline |
+
+Bind the snapshot and graph manifest SHA-256 values from the verified release
+to the keys `snapshot` and `graphs` in `baseline.json`. Use a new state directory
+for a different baseline. Retain the previous baseline until the new one has
+been checked. Keep server paths and operational manifests outside Git.
+
+The worker starts a trial on first launch, then checks daily at 04:15 in
+Europe/Tallinn, including a catch-up after downtime. The scheduler lives in
+the worker. Do not configure a second cron job. A manual `run` is protected
+by the same file lock. The `health` command detects failed or overdue jobs.
+A partial result is operationally healthy and **requires review**.
+
+## What to check
+
+- Inspect `attempt.json` for the latest attempt and `latest.json` for the latest
+  completed report. A failed build never replaces the previous report.
+- The report lists each source's original observation date, row count, digest,
+  changes, and status. First-run `staged` batches are complete source downloads
+  collected on the same day and pinned by `bootstrap/ready.json`. Later runs
+  check six sources online plus the EIS inbox daily. The Supreme Court and EU
+  inventories refresh every seven days,
+  or on the next run after a failure.
+- Unchanged RT revisions reuse indexed sections with the same source, TID,
+  GID and verified XML digest. New revisions require valid XML. A failed
+  source is rolled back as a unit and marked `fallback`. Changes from a
+  truncated weekly feed are quarantined. Review the missing-ID file.
+- Each completed trial stores its own `sources.sqlite3`, `changes.json`,
+  `graph-diff.json` and `report.json`. Only the two latest completed trial
+  directories are kept. Trials require 15 GiB free before starting and
+  check for 12 GiB free between sources.
+- The RT check compares identifiers and stored law hashes against JSON-LD
+  files and Fuseki **load files**. Test the actual running SPARQL endpoint
+  separately using `estleg.check_rt_release` from the service network.
+  A matching identifier does not establish full-text equivalence.
+- Treat all trial outputs as unpublished. Before an actual release, rebuild
+  the graphs from the same frozen inputs, verify freshness, run corpus parity
+  and SHACL checks, and test the staged MCP and Fuseki together. Do not use
+  the trial database as a standalone replacement for the active database.
+
+## Handling incomplete sources
+
+**EIS.** The scheduled worker never crawls the portal. Until a supported
+feed is available, a trusted operator can supply a complete UTF-8 snapshot
+at `/state/inbox/eis/YYYY-MM-DD.json` before the scheduled run. Copy to a
+temporary name, then rename it into place on the same filesystem. Grant the
+worker read access. Retain the original source and retrieval record outside
+Git. The following schema belongs to EstLeg. It does not imply the availability
+of an EIS export service.
+
+- `source` must be `https://eelnoud.valitsus.ee/main`. The top-level `as_of`
+  and filename must equal the actual Tallinn observation date of this run.
+- `totals` contains positive integer counts for `publicConsult`, `review`
+  and `submission`. `rows` contains all three sets, including repeated stages.
+- Each row contains exactly `code`, `title`, `phase`, `stage`, `kind`,
+  `date` (YYYY-MM-DD) and `deadline`. Values are strings, with null also
+  allowed for a missing deadline. The file limit is 64 MB.
+- The worker checks these declarations, counts and previous identifiers.
+  It cannot authenticate the origin of a supplied file. Never redate an old
+  snapshot or substitute an RSS window. A missing file produces
+  `awaiting_authorized_export`. Missing or rejected input retains the
+  previous observation and marks the report partial.
+
+**Chancellor of Justice.** The [public listing](https://www.oiguskantsler.ee/seisukohad-ja-algatused/seisukohad)
+is a rolling first-page sample. The identified EstLeg client checks HTTP
+status, HTML, the displayed range, row count (up to 20), unique keys, dates
+and official links. Entries leaving this window are not confirmed deletions.
+
+**CURIA.** Each weekly run queries the Publications Office
+[knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)
+by CDM class and by explicit resource type. Each path requires a titled
+Estonian expression. The two inventories in `inputs/curia-by-class.json`
+and `inputs/curia-by-type.json` support review of the combined list.
+If older identifiers are absent from both, the worker can check up to 250
+[branch notices](https://op.europa.eu/en/web/cellar/cellar-data/metadata/metadata-notices).
+It validates the CELEX, document type, work link, language and title and
+records the XML digest in `inputs/curia-notices.json`. It waits one second
+between checks and stops on HTTP 401, 403, 429 or five failed checks.
+Any unconfirmed loss retains the previous entire inventory. Review
+`curia-missing.json` before considering a removal. The list records
+identifiers only. It cannot prove full coverage of newly issued decisions.

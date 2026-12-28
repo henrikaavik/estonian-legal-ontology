@@ -31,7 +31,7 @@ and [Security model](#security-model-714).
 
 [API key guide](KEYS.md) · [Client settings](#connect-a-client-to-the-remote-endpoint) · [Connection guide in Estonian](https://estleg.ee/kasutamine)
 
-This branch contains the earlier 24-tool server. The [deployed source snapshot](https://github.com/henrikaavik/estonian-legal-ontology/blob/estleg/code-only-20261228/mcp_server/README.md#tools) adds `source_status`, `search_source_records` and `get_rt_provision`. Its managed key registry is separate from the static token settings described below.
+The public service and this source tree share the [27-tool catalogue](../docs/en/tools.md). The dataset lives on the server.
 
 ## What it queries
 
@@ -39,7 +39,7 @@ The service reads the active legal release. MCP uses JSON-LD files and a SQLite 
 
 ## Install
 
-From the repository root (the directory containing `krr_outputs/`):
+From the repository root, install the package, then mount a verified snapshot for local queries.
 
 ```bash
 python3 -m venv .venv
@@ -105,7 +105,7 @@ On Windows the command is `C:\\...\\estonian-legal-ontology\\.venv\\Scripts\\est
 
 The hosted deployment uses a read-only legal release and checks the managed registry on every MCP request. The web service records approvals and can revoke access without restarting MCP. See [key administration](KEYS.md) for storage permissions, account isolation and recovery.
 
-The settings below describe running your own server. The Docker example with a Git checkout is a separate deployment option.
+The self-hosted Docker example requires a server-side snapshot.
 
 ### Configuration (environment)
 
@@ -125,9 +125,9 @@ The settings below describe running your own server. The Docker example with a G
 | `ESTLEG_ALLOWED_HOSTS` | (unset) | comma-separated `Host` allow-list for MCP's DNS-rebinding protection (`host` or `host:port`; `host:*` = any port). **Unset = protection off**, so a request through a reverse proxy is not rejected. Set it to your public host(s) to re-enable the check. |
 | `ESTLEG_ALLOWED_ORIGINS` | (unset) | comma-separated `Origin` allow-list (only used when `ESTLEG_ALLOWED_HOSTS` is set; for browser clients) |
 | `ESTLEG_CORPUS` | auto | corpus dir (the one holding `krr_outputs/INDEX.json`) |
-| `ESTLEG_CORPUS_REPO` | public repo | container entrypoint: where to clone the corpus from |
-| `ESTLEG_CORPUS_REF` | `v1.0.0` | container entrypoint: the corpus **release tag** to check out (a branch works but is not reproducible). Also stamped on every `snapshot` / audit line. `ESTLEG_CORPUS_BRANCH` is a deprecated alias. |
-| `ESTLEG_CORPUS_COMMIT` | (from `.git`) | set by the entrypoint to the checked-out commit; otherwise the server reads `HEAD` from the corpus checkout |
+| `ESTLEG_CORPUS` | `/corpus` | Read-only release mount in Docker |
+| `ESTLEG_CORPUS_REF` | required in Docker | Approved release identifier |
+| `ESTLEG_SNAPSHOT_SHA256` | required in Docker | Digest of the verified snapshot manifest |
 | `ESTLEG_ALLOW_EMPTY_PROVISIONS` | (unset) | set to `1` to start even when the startup provision check fails (see below). Applies to **both** transports. |
 | `ESTLEG_RESOLVER` | on | `off` unmounts the public w3id resolver routes (`/id/{local}`, `/vocabulary`); they then answer `401` like every other path (see [w3id resolver](#w3id-resolver-728)) |
 | `ESTLEG_RESOLVER_RATE_LIMIT` | `ESTLEG_RATE_LIMIT` | rate for the **single shared** anonymous resolver bucket (same syntax); unset = the shared per-consumer limit applies to that bucket |
@@ -200,36 +200,7 @@ tool calls either. Use the reverse proxy's access log for those.
 
 ### Docker / Coolify
 
-`docker/Dockerfile` builds an alternative self-hosted image using python:3.13-slim and uv. The server runs as the **non-root user `estleg`
-(uid/gid 10001)**. The corpus is **not** baked in: `docker/entrypoint.sh`
-checks out the **release tag** `ESTLEG_CORPUS_REF` (default `v1.0.0`) onto a
-persistent volume at boot, exports the commit it checked out as
-`ESTLEG_CORPUS_COMMIT`, and `exec`s the server. Raise `ESTLEG_CORPUS_REF` to a
-newer tag to serve a newer corpus; answers stay reproducible because every
-result names the tag and commit.
-
-Volume and LFS expectations:
-
-- `/data` must be a persistent volume writable by uid 10001. A fresh named
-  volume inherits that ownership from the image. A volume created by the old
-  root-run image (or a root-owned bind mount) needs a one-off
-  `docker run --rm -u 0 -v <volume>:/data <image> chown -R 10001:10001 /data`;
-  the entrypoint detects an unwritable `/data` and prints exactly that.
-- The clone is shallow (`--depth 1`) and skips Git LFS
-  (`GIT_LFS_SKIP_SMUDGE=1`). The server reads only regular git blobs: the
-  per-law `*_peep.json` files and the sidecars listed by `layers_available()`.
-  The LFS artifacts (`combined_ontology.jsonld`, `similarity_index.json`,
-  `analytical/analytical_overlay.jsonld`, `eurlex/eurlex_combined.jsonld`)
-  stay pointers and are never needed; budget about 3.5 GB for the checkout.
-- If the fetch of the tag fails at boot, the existing checkout is served and
-  its commit is still reported in every `snapshot`.
-- The new tools need the corpus layers they read (`provision_versions/`,
-  `amendments/` with `resultedInVersion`, `eurlex/eurlex_directives_peep.json`,
-  KOV `implementsCitation` targets). An older tag that predates a layer makes
-  the corresponding tool answer empty or with a `note`; check
-  `layers_available()` after changing `ESTLEG_CORPUS_REF`.
-
-For this self-hosted image, use the `mcp_server` build directory, `docker/Dockerfile`, a persistent `/data` volume, private static credentials and a host allowlist matching your own domain. Proxy HTTPS to port 8000 and use `/healthz` for liveness.
+Build `docker/Dockerfile` with `mcp_server` as the build context. Bind the release snapshot to `/corpus` read-only for UID/GID 10001. Set `ESTLEG_CORPUS_REF` and `ESTLEG_SNAPSHOT_SHA256` from the approved release. The entrypoint verifies the manifest and files before starting. Configure credentials outside Git. A new release requires switching the snapshot and corresponding Fuseki database together.
 
 ### Connect a client to the remote endpoint
 
@@ -282,7 +253,7 @@ Operating model, measurements and open decisions:
 
 ## Tools
 
-The local `main` server registers **24 tools**. See the [hosted catalogue](../docs/en/tools.md) for all 27. Law tools accept a title, official
+The server registers [27 tools](../docs/en/tools.md). Law tools accept a title, official
 abbreviation such as `KarS` / `VÕS` / `PKS`, or corpus slug; other tools accept
 the term, EuroVoc subject, CELEX, or issuer described below. Lists are capped
 by `limit` where noted, and long legal text is truncated explicitly
@@ -350,7 +321,7 @@ assessing an empty result.
 - **`transposition_gaps`** applies the #701 `noTranspositionEdgeInCorpus`
   rule from the regular-blob sources (`eurlex/eurlex_directives_peep.json`
   `inForce` + `transposedBy`, plus `reports/transposition_mapping.json`)
-  instead of the LFS analytical overlay. It is a **corpus-coverage fact, not a
+  instead of the server analytical overlay. It is a **corpus-coverage fact, not a
   legal finding**, and every answer says so in `caveat`. Directives whose
   force is unknown are never reported as gaps.
 - **`kov_regulations_citing`** resolves each municipal regulation's
@@ -453,10 +424,10 @@ returns this table at runtime (`status` = `wired` / `loadable` / `excluded`).
 | `curia/curia_*_peep.json` | wired | `eu_case_law_for_directive` (CELEX substring; no `#418` interprets edges) |
 | `transposition_mapping.json` | wired | `transposition`, `transposition_gaps` |
 | `eurlex/eurlex_directives_peep.json` | wired | `transposition_gaps` (`inForce` + `transposedBy`) |
-| other `eurlex/` peeps, `eurlex_combined.jsonld` | excluded | CELEX/EUR-Lex URLs only; the combined file is Git LFS |
+| other `eurlex/` peeps, `eurlex_combined.jsonld` | excluded | CELEX/EUR-Lex URLs only; the combined file stays on the server |
 | `annotations/` | excluded | no MCP reader |
 | `concepts/concept_crossref_report.json` | excluded | build report only |
-| `similarity_index.json`, `combined_ontology.jsonld` | excluded | Git LFS; not loaded (see semantic-search note below) |
+| `similarity_index.json`, `combined_ontology.jsonld` | excluded | server artifacts, excluded from MCP (see semantic-search note below) |
 
 Harmonisation is **not** a full-layer index: only the matching `harm_<celex>.json`
 is opened. Concepts **are** fully wired through `define_term`.
@@ -480,9 +451,6 @@ corpus.
 
 ## Follow-up: semantic search (v1 limitation)
 
-This version does **not** offer semantic / similarity search. The corpus's
-`krr_outputs/reports/similarity_index.json` and `krr_outputs/combined_ontology.jsonld`
-ship as Git LFS pointers and are not real JSON in a plain clone, so the server
-reads per-file and never loads the combined graph. A semantic-search tool is a
-natural follow-up, gated on `git lfs pull` to materialise those artifacts (and
-an embedding/index step over the provision summaries).
+This server reads individual JSON-LD files and SQLite source records.
+The similarity index and combined graph are separate server artifacts.
+Semantic vector search would require a separately built and versioned index.

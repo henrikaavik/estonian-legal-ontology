@@ -17,10 +17,9 @@ def test_architecture_doc_exists_and_names_surfaces():
     assert "mcp_server" in text
     assert "Release status and follow-ups" in text
     assert "VALIDATION_REPORT.md" in text
-    assert "release-asset-first" in text
-    assert "keep-LFS" in text
-    assert "measurably smaller clone" in text
-    assert "follow-up after consumers" not in text
+    assert "https://admin.estleg.ee/#data" in text
+    assert "../ops/README.md" in text
+    assert "stay on the server" in text
 
 
 def test_citation_cff_version_matches_ontology():

@@ -37,6 +37,7 @@ Confirmed corpus predicate names (verified by inspecting real law files such as
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -701,39 +702,87 @@ def laws_for_subject(subject: str, limit: int = 20) -> list[dict[str, str]]:
     return out
 
 
-def define_term(term: str, limit: int = 10) -> list[dict[str, str]]:
-    """Lookup ``estleg:LegalConcept`` / Concept nodes by prefLabel (#501/#540).
+def _heading(node: Node) -> str:
+    """Strip only the section number, never match inside the provision text."""
+    return re.sub(r"^§\s*[\d⁰¹²³⁴⁵⁶⁷⁸⁹_]+\.\s*", "", provision_label(node)).strip()
 
-    Reads ``krr_outputs/concepts/concepts_combined.jsonld`` via the overlay
-    loader -- not the law peeps. Each row carries the citation of the act that
-    defines the term (#714): ``defined_in`` (the first ``estleg:definedIn``
-    provision IRI, or ""), ``source_act`` (its title as recorded on the
-    concept) and ``rt_url`` (that act's riigiteataja.ee URL, or "" when the
-    defining act is unknown or records no riigiteataja source).
-    """
+
+@lru_cache(maxsize=1)
+def _heading_index() -> dict[str, list[str]]:
+    """Index exact headings by law, leaving section text in the source files."""
+    index: dict[str, list[str]] = {}
+    for slug, rec in _records_by_slug().items():
+        headings = {_fold(_heading(n)) for n in provision_nodes(load_law_graph(rec))}
+        for heading in headings:
+            if heading:
+                index.setdefault(heading, []).append(slug)
+    return index
+
+
+def define_term(
+    term: str, limit: int = 10, law: LawRecord | None = None
+) -> list[dict[str, str]]:
+    """Rank exact statutory headings before concept definitions and partial hits."""
     if not term or not term.strip() or limit <= 0:
         return []
     needle = _fold(term.strip())
-    graph = overlay_graph("concepts")
     out: list[dict[str, str]] = []
-    for node in graph:
+    sections: set[str] = set()
+    laws = [law] if law else [_records_by_slug()[slug] for slug in _heading_index().get(needle, [])]
+    for rec in laws:
+        graph = load_law_graph(rec)
+        act = act_node(graph)
+        for node in provision_nodes(graph):
+            if _fold(_heading(node)) != needle:
+                continue
+            iri = _id_of(node)
+            text = _text(node.get("estleg:legalText"))
+            if not iri or iri in sections or not text:
+                continue
+            sections.add(iri)
+            url = rt_url(act)
+            key = paragraph_key_from_iri(iri)
+            out.append({
+                "id": iri,
+                "label": provision_label(node),
+                "definition": text,
+                "match_basis": "section_heading",
+                "defined_in": iri,
+                "source_act": act_title(act) or rec.title,
+                "rt_url": f"{url}#para{key}" if url and key.isdigit() else url,
+            })
+            if len(out) >= limit:
+                return out
+
+    matches = []
+    for node in overlay_graph("concepts"):
         types = _types_of(node)
         if "estleg:LegalConcept" not in types and "estleg:Concept" not in types:
             continue
         label = _text(node.get("skos:prefLabel")) or _text(node.get("rdfs:label"))
-        if needle not in _fold(label):
+        folded = _fold(label)
+        if needle not in folded:
             continue
-        defined_in = next(iter(_ids_of(node.get("estleg:definedIn"))), "")
-        out.append(
-            {
-                "id": _id_of(node) or "",
-                "label": label,
-                "definition": _text(node.get("skos:definition") or node.get("estleg:definition")),
-                "defined_in": defined_in,
-                "source_act": _text(node.get("estleg:sourceAct")),
-                "rt_url": citation_url_for_iri(defined_in),
-            }
-        )
+        refs = _ids_of(node.get("estleg:definedIn"))
+        if not refs and node.get("estleg:hasDefinitionNode"):
+            continue  # aggregate concept repeats its individual definitions
+        if law:
+            refs = [iri for iri in refs if law_slug_for_iri(iri) == law.name]
+            if not refs:
+                continue
+        defined_in = refs[0] if refs else ""
+        if defined_in not in sections:
+            matches.append((folded != needle, node, label, defined_in))
+    for _, node, label, defined_in in sorted(matches, key=lambda match: match[0]):
+        out.append({
+            "id": _id_of(node),
+            "label": label,
+            "definition": _text(node.get("skos:definition") or node.get("estleg:definition")),
+            "match_basis": "concept",
+            "defined_in": defined_in,
+            "source_act": _text(node.get("estleg:sourceAct")),
+            "rt_url": citation_url_for_iri(defined_in),
+        })
         if len(out) >= limit:
             break
     return out
@@ -1085,7 +1134,8 @@ def citation_url_for_iri(iri: str) -> str:
         return ""
     m = _REG_IRI.match(iri)
     if m:
-        return _regulation_rt_by_reg_id().get(m.group(1), "")
+        rec = _regulation_by_file_id(m.group(1))
+        return rec.rt_url if rec else _regulation_rt_by_reg_id().get(m.group(1), "")
     slug = law_slug_for_iri(iri)
     return rt_url_for_slug(slug) if slug else ""
 
@@ -1102,8 +1152,8 @@ def normalize_celex(raw: str) -> str:
     """Normalise a CELEX query the same way the EU tools accept one.
 
     Strips surrounding whitespace and internal spaces, drops a leading
-    ``CELEX:`` wrapper, and uppercases. ``32000 L0060`` and ``celex:32000l0060``
-    both become ``32000L0060``. Returns ``""`` for an empty input.
+    ``CELEX:`` wrapper, and uppercases. ``32000 L0060``, ``celex:32000l0060``
+    and ``2000/60/EC`` all become ``32000L0060``. Returns ``""`` for an empty input.
     """
     text = (raw or "").strip()
     if not text:
@@ -1111,7 +1161,23 @@ def normalize_celex(raw: str) -> str:
     text = re.sub(r"\s+", "", text)
     if text[:6].upper() == "CELEX:":
         text = text[6:]
-    return text.upper()
+    text = text.upper()
+    directive = re.fullmatch(
+        r"(?:DIRECTIVE|DIREKTIIV)?(\d{4})/(\d{1,4})/(?:EU|EL|EC|EÜ|EEC|EMÜ)", text
+    )
+    if directive:
+        return f"3{directive[1]}L{directive[2].zfill(4)}"
+    return text
+
+
+def _linked_celexes(value: Any) -> list[str]:
+    """Extract CELEX identifiers from compact or expanded EU act references."""
+    numbers = []
+    for iri in _ids_of(value):
+        match = re.fullmatch(r"(?:estleg:|https://w3id\.org/estleg/)EU_([A-Za-z0-9]+)", iri)
+        if match:
+            numbers.append(match[1].upper())
+    return numbers
 
 
 # ---------------------------------------------------------------------------
@@ -1140,9 +1206,12 @@ def _normalise_paragraph(raw: str) -> str:
     text = _nfc(raw).strip().lower()
     # HTML superscript wrappers -> a "^" boundary before the ordinal digits.
     text = text.replace("<sup>", "^").replace("</sup>", "")
-    # Unicode superscripts -> "^" + the plain digit.
-    for sup, digit in _SUPERSCRIPT_MAP.items():
-        text = text.replace(sup, f"^{digit}")
+    # One boundary per ordinal, including multi-digit ordinals like § 22¹².
+    text = re.sub(
+        r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+",
+        lambda match: "^" + "".join(_SUPERSCRIPT_MAP[c] for c in match.group()),
+        text,
+    )
     # Explicit user separators between the section number and its ordinal.
     for sep in ("-", "‑", "_", "/"):
         text = text.replace(sep, "^")
@@ -1499,42 +1568,65 @@ def _sanction_graph_for(record: LawRecord) -> Graph:
 # ---------------------------------------------------------------------------
 @lru_cache(maxsize=1)
 def _transposition_mappings() -> list[Node]:
-    """Return the ``mappings`` list from ``transposition_mapping.json``."""
+    """Merge CELLAR notifications and RT technical notes per directive and act."""
+    pairs: dict[tuple[str, str], Node] = {}
+
+    def add(celex: str, slug: str, row: Node, evidence: str) -> None:
+        if not celex or not slug:
+            return
+        key = (celex, slug)
+        if key not in pairs:
+            pairs[key] = {**row, "directive_celex": celex, "matched_law_name": slug, "evidence": []}
+        sources = pairs[key]["evidence"]
+        if evidence not in sources:
+            sources.append(evidence)
+
     doc = _load_json(krr_dir() / "reports" / "transposition_mapping.json")
-    if isinstance(doc, dict):
-        mappings = doc.get("mappings")
-        if isinstance(mappings, list):
-            return [m for m in mappings if isinstance(m, dict)]
-    return []
+    mappings = doc.get("mappings") if isinstance(doc, dict) else None
+    if isinstance(mappings, list):
+        for row in mappings:
+            if isinstance(row, dict):
+                add(
+                    _text(row.get("directive_celex")),
+                    _text(row.get("matched_law_name")),
+                    row,
+                    "cellar_nim",
+                )
+
+    for slug, rec in _records_by_slug().items():
+        for filename in rec.files:
+            act = act_node(_graph_of(krr_dir() / filename))
+            if not act:
+                continue
+            for field, evidence in (
+                ("estleg:transposesDirective", "cellar_nim"),
+                ("estleg:transposesDirectiveAsserted", "rt_ntm"),
+            ):
+                for celex in _linked_celexes(act.get(field)):
+                    add(celex, slug, {"national_title": act_title(act) or rec.title}, evidence)
+    return list(pairs.values())
 
 
 def transposition_matches(query: str) -> list[Node]:
-    """Return transposition rows matching a CELEX number or law name/abbrev.
-
-    Matches a row when the query (accent-folded) appears in the directive CELEX,
-    the national title, or the matched law slug, OR when the query resolves to a
-    law whose slug equals the row's ``matched_law_name``. Covers both query
-    directions (EU -> EE and EE -> EU).
-    """
+    """Look up a specific directive or law, retaining free-text title search."""
     q = (query or "").strip()
     if not q:
         return []
-    needle = _fold(q)
+    celex = normalize_celex(q)
+    if re.fullmatch(r"3\d{4}L\d{4}", celex):
+        return [r for r in _transposition_mappings() if r["directive_celex"] == celex]
     rec = resolve_law(q)
-    target_slug = rec.name if rec else None
-
-    matches: list[Node] = []
-    for row in _transposition_mappings():
-        celex = _fold(_text(row.get("directive_celex")))
-        title = _fold(_text(row.get("national_title")))
-        slug = _text(row.get("matched_law_name"))
-        slug_folded = _fold(slug)
-        if (
-            (needle and (needle in celex or needle in title or needle in slug_folded))
-            or (target_slug is not None and slug == target_slug)
-        ):
-            matches.append(row)
-    return matches
+    if rec:
+        return [r for r in _transposition_mappings() if r["matched_law_name"] == rec.name]
+    needle = _fold(q)
+    return [
+        row
+        for row in _transposition_mappings()
+        if any(
+            needle in _fold(_text(row.get(field)))
+            for field in ("directive_celex", "national_title", "matched_law_name")
+        )
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1860,34 +1952,43 @@ def _regulation_record_from_graph(
 
 
 @lru_cache(maxsize=1)
-def _regulation_records() -> list[RegulationRecord]:
-    """Scan every regulation file once into a cached list of records.
-
-    Reads ``regulations/riik/*_peep.json`` and
-    ``regulations/kov/<municipality>/*_peep.json`` (the whole määrus subcorpus,
-    ~15k files) a single time, mirroring how :func:`_court_decision_index` scans
-    the riigikohus subcorpus once. Files are visited in sorted order so every
-    derived list is deterministic. Returns ``[]`` when the subcorpus is absent.
-    """
+def _regulation_paths() -> list[Path]:
+    """Stable state-then-municipal order, without opening any regulation files."""
     base = krr_dir() / "regulations"
-    records: list[RegulationRecord] = []
-    riik = base / "riik"
-    if riik.is_dir():
-        for path in sorted(riik.glob("*_peep.json")):
-            rec = _regulation_record_from_graph(
-                _graph_of(path), str(path.relative_to(krr_dir())), ""
-            )
-            if rec is not None:
-                records.append(rec)
-    kov = base / "kov"
-    if kov.is_dir():
-        for path in sorted(kov.glob("*/*_peep.json")):
-            rec = _regulation_record_from_graph(
-                _graph_of(path), str(path.relative_to(krr_dir())), path.parent.name
-            )
-            if rec is not None:
-                records.append(rec)
-    return records
+    return sorted((base / "riik").glob("*_peep.json")) + sorted(
+        (base / "kov").glob("*/*_peep.json")
+    )
+
+
+def _read_regulation(path: Path) -> RegulationRecord | None:
+    relative = path.relative_to(krr_dir())
+    municipality = path.parent.name if relative.parts[1] == "kov" else ""
+    return _regulation_record_from_graph(_graph_of(path), str(relative), municipality)
+
+
+@lru_cache(maxsize=1)
+def _regulation_paths_by_id() -> dict[str, Path | None]:
+    paths: dict[str, Path | None] = {}
+    for path in _regulation_paths():
+        if match := re.search(r"_t(\d+)_peep\.json$", path.name):
+            # An ambiguous filename needs the full index.
+            paths[match[1]] = None if match[1] in paths else path
+    return paths
+
+
+@lru_cache(maxsize=1024)
+def _regulation_by_file_id(reg_id: str) -> RegulationRecord | None:
+    path = _regulation_paths_by_id().get(reg_id)
+    if path is None:
+        return None
+    rec = _read_regulation(path)
+    return rec if rec and rec.reg_id == reg_id else None
+
+
+@lru_cache(maxsize=1)
+def _regulation_records() -> list[RegulationRecord]:
+    """Scan all regulations once for searches that need the full index."""
+    return [rec for path in _regulation_paths() if (rec := _read_regulation(path))]
 
 
 @lru_cache(maxsize=1)
@@ -1980,8 +2081,37 @@ def _regulations_by_key() -> dict[str, RegulationRecord]:
     return out
 
 
+def _linked_regulations(law_slug: str) -> list[RegulationRecord] | None:
+    """Follow a counted inverse index only if every forward link checks out."""
+    law = _records_by_slug().get(law_slug)
+    if law is None or len(law.files) != 1:
+        return None
+    act = act_node(load_law_graph(law)) or {}
+    refs = _ids_of(act.get("estleg:implementedBy"))
+    if not refs or act.get("estleg:implementedByCount") != len(refs) or len(set(refs)) != len(refs):
+        return None
+    # Resolving every unrelated co-parent can trigger a scan of all statutes.
+    # Check the target once and use its exact IRI for the forward links.
+    target = _id_of(act)
+    if not target or _law_slug_from_issued_under(target) != law_slug:
+        return None
+    rows = []
+    for ref in refs:
+        match = re.fullmatch(r"estleg:Reg_(\d+)_Map", ref)
+        rec = _regulation_by_file_id(match[1]) if match else None
+        if not rec or target not in rec.issued_under:
+            return None
+        rows.append(rec)
+    return sorted(rows, key=lambda rec: (rec.is_kov, Path(rec.file)))
+
+
+@lru_cache(maxsize=128)
 def regulations_for_law(law_slug: str) -> list[RegulationRecord]:
-    """Regulations issued under / implementing the statute with ``law_slug``."""
+    """Use the act's inverse links where reliable, else scan by issuedUnder."""
+    if not _regulations_by_law.cache_info().currsize:
+        linked = _linked_regulations(law_slug)
+        if linked is not None:
+            return linked
     return _regulations_by_law().get(law_slug, [])
 
 
@@ -2129,7 +2259,8 @@ def layers_available() -> list[dict[str, str]]:
             "*_peep.json",
             "INDEX.json",
             "wired",
-            "search_laws, get_law, get_provision",
+            "search_laws, get_law, get_provision, define_term, transposition, "
+            "transposition_gaps, regulations_for_law",
             "Per-law peeps; never combined_ontology.jsonld",
         ),
         (
@@ -2196,7 +2327,7 @@ def layers_available() -> list[dict[str, str]]:
             "curia",
             "wired",
             "eu_case_law_for_directive",
-            "No interprets edges (#418); CELEX substring match",
+            "interpretsEULaw links and CELEX mentions",
         ),
         (
             "eelnoud",
@@ -2327,7 +2458,7 @@ def _curia_decisions() -> tuple[Node, ...]:
     """All ``estleg:EUCourtDecision`` nodes from the CURIA peeps.
 
     Cached for the process lifetime. Tests should monkeypatch this (or
-    :func:`_curia_peep_paths`) rather than parse the ~22k-decision corpus.
+    :func:`_curia_peep_paths`) to isolate fixtures from the on-disk corpus.
     """
     out: list[Node] = []
     for path in _curia_peep_paths():
@@ -2337,15 +2468,12 @@ def _curia_decisions() -> tuple[Node, ...]:
     return tuple(out)
 
 
-def _node_mentions_celex(node: Node, celex: str) -> bool:
-    """True when label / celexNumber / sameAs / source / text mention ``celex``.
+def _node_mentions_celex(node: Node, celex: str, pattern: re.Pattern[str]) -> bool:
+    """Legacy fallback for a complete CELEX token in text or metadata."""
+    def mentions(value: str) -> bool:
+        # Reject the common miss before testing token boundaries on long titles.
+        return celex in value.upper() and pattern.search(value) is not None
 
-    CURIA has no ``estleg:interprets`` edges (#418), so a CELEX substring on
-    those fields is the join the MCP surface can actually evaluate.
-    """
-    if not celex:
-        return False
-    needle = celex.casefold()
     for field in (
         "estleg:celexNumber",
         "rdfs:label",
@@ -2354,13 +2482,13 @@ def _node_mentions_celex(node: Node, celex: str) -> bool:
         "dcterms:title",
         "dc:description",
     ):
-        if needle in _text(node.get(field)).casefold():
+        if mentions(_text(node.get(field))):
             return True
     for field in ("owl:sameAs", "dcterms:source", "dc:source"):
-        if needle in _text(node.get(field)).casefold():
+        if mentions(_text(node.get(field))):
             return True
         for iri in _ids_of(node.get(field)):
-            if needle in iri.casefold():
+            if mentions(iri):
                 return True
     return False
 
@@ -2375,34 +2503,138 @@ def _curia_or_eurlex_url(node: Node) -> str:
     return eurlex_url(own) if own else ""
 
 
-def eu_case_law_for_directive(celex: str, limit: int = 20) -> list[dict[str, str]]:
-    """CURIA decisions whose metadata mentions a directive CELEX (#505).
+_CURIA_METHODS = ("cellar-interprets", "title-regex", "cellar-cites", "interpretsEULaw", "celex-mention", "full-text")
 
-    Empty CELEX or ``limit`` <= 0 yields ``[]`` (the server wraps a miss as
-    ``[{note}]``). Hits are ``{ecli_or_celex, title, curia_or_eurlex_url}``.
-    """
-    if limit <= 0:
-        return []
-    needle = normalize_celex(celex)
-    if not needle:
-        return []
-    cap = max(0, int(limit))
-    rows: list[dict[str, str]] = []
-    for node in _curia_decisions():
-        if not _node_mentions_celex(node, needle):
+
+@lru_cache(maxsize=1)
+def _curia_evidence() -> dict[str, dict[str, list[str]]]:
+    """Accept an in-corpus or packaged reverse index only for its exact inputs."""
+    filename = "curia_eu_evidence.json"
+    for path in (krr_dir() / "curia" / filename, Path(__file__).with_name(filename)):
+        doc = _load_json(path)
+        if not isinstance(doc, dict) or doc.get("schema") != 1:
             continue
-        ecli = _text(node.get("estleg:ecliIdentifier"))
-        own_celex = _text(node.get("estleg:celexNumber"))
-        rows.append(
-            {
-                "ecli_or_celex": ecli or own_celex,
-                "title": _text(node.get("rdfs:label")) or _text(node.get("dcterms:title")),
-                "curia_or_eurlex_url": _curia_or_eurlex_url(node),
-            }
+        paths = _curia_peep_paths()
+        digests = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+        if digests and doc.get("sources") == digests and isinstance(doc.get("by_act"), dict):
+            return doc["by_act"]
+    return {}
+
+
+@lru_cache(maxsize=1)
+def _curia_full_text() -> dict[str, Any]:
+    """Bind the body index to CELEX/ECLI identities across immutable releases."""
+    filename = "curia_full_text.json"
+    for path in (krr_dir() / "curia" / filename, Path(__file__).with_name(filename)):
+        doc = _load_json(path)
+        if not isinstance(doc, dict) or doc.get("schema") != 1:
+            continue
+        if not all(isinstance(doc.get(k), dict) for k in ("by_act", "scanned", "unavailable")):
+            continue
+        inventory = sorted(
+            (_text(n.get("estleg:celexNumber")), _text(n.get("estleg:ecliIdentifier")))
+            for n in _curia_decisions()
         )
-        if len(rows) >= cap:
-            break
-    return rows
+        digest = hashlib.sha256(json.dumps(inventory, separators=(",", ":")).encode()).hexdigest()
+        if digest != doc.get("inventory_sha256"):
+            continue
+        checked, missing = doc["scanned"].keys(), doc["unavailable"].keys()
+        if checked & missing or checked | missing != {code for code, _ in inventory}:
+            continue
+        if not all(isinstance(v, list) and len(v) in (3, 4) and all(isinstance(s, str) for s in v)
+                   for v in doc["scanned"].values()):
+            continue
+        if all(isinstance(refs, dict) and refs.keys() <= checked for refs in doc["by_act"].values()):
+            return doc
+    return {}
+
+
+def _curia_graph_evidence(node: Node, needle: str) -> set[str]:
+    """Read typed edges, including the old mutually exclusive title fallback."""
+    methods = set()
+    if needle in _linked_celexes(node.get("estleg:interpretsEULaw")):
+        stamps = _text(node.get("estleg:derivationMethod")).split()
+        if "cellar-interprets" in stamps:
+            methods.add("cellar-interprets")
+        elif "title-regex" in stamps and "estleg:mentionsEULawInTitle" not in node:
+            methods.add("title-regex")
+        else:
+            methods.add("interpretsEULaw")
+    if needle in _linked_celexes(node.get("estleg:mentionsEULawInTitle")):
+        methods.add("title-regex")
+    if needle in _linked_celexes(node.get("estleg:citesEULaw")):
+        methods.add("cellar-cites")
+    return methods
+
+
+def eu_case_law_for_directive(
+    celex: str, limit: int = 20, *, evidence: str = "all", decision_type: str = "all", offset: int = 0,
+) -> list[dict[str, Any]]:
+    """Collect all evidence for the requested act before filtering and paging."""
+    needle = normalize_celex(celex)
+    if limit <= 0 or not needle:
+        return []
+    pattern = re.compile(rf"(?<![A-Z0-9]){re.escape(needle)}(?![A-Z0-9])", re.I)
+    indexed = _curia_evidence().get(needle)
+    body_index = _curia_full_text()
+    references = body_index.get("by_act", {}).get(needle, {})
+    scanned = body_index.get("scanned", {})
+    body_matches: dict[str, str] = {}
+    matches: dict[str, set[str]] = {}
+    full: dict[str, Node] = {}
+    for node in _curia_decisions():
+        own = _text(node.get("estleg:celexNumber"))
+        ecli = _text(node.get("estleg:ecliIdentifier"))
+        key = ecli or own.removesuffix("_EXT") or _id_of(node) or _text(node.get("rdfs:label"))
+        if key not in full or not own.endswith("_EXT"):
+            full[key] = node
+        methods = set(indexed.get(own, ())) if indexed is not None else _curia_graph_evidence(node, needle)
+        if not methods and _node_mentions_celex(node, needle, pattern):
+            methods.add("celex-mention")
+        if own in references and own in scanned:
+            methods.add("full-text")
+            if key not in body_matches or not own.endswith("_EXT"):
+                body_matches[key] = own
+        if methods:
+            matches.setdefault(key, set()).update(methods)
+
+    ranked: list[tuple[int, int, dict[str, Any]]] = []
+    for key, methods in matches.items():
+        node = full[key]
+        kind = _id_of(node.get("estleg:euCourtDecisionType")).removeprefix("estleg:EUDecType_")
+        if decision_type != "all" and kind != decision_type:
+            continue
+        if evidence != "all" and evidence not in methods:
+            continue
+        ordered = [m for m in _CURIA_METHODS if m in methods]
+        row = {
+            "ecli_or_celex": _text(node.get("estleg:ecliIdentifier")) or _text(node.get("estleg:celexNumber")),
+            "title": _text(node.get("rdfs:label")) or _text(node.get("dcterms:title")),
+            "curia_or_eurlex_url": _curia_or_eurlex_url(node),
+            "case_number": _text(node.get("estleg:euCaseNumber")),
+            "decision_type": kind,
+            "match_basis": ordered[0],
+            "evidence": ordered,
+        }
+        if body_index:
+            row["full_text_checked"] = key in body_matches or _text(node.get("estleg:celexNumber")) in scanned
+        if key in body_matches:
+            code = body_matches[key]
+            language, source, _, *links = scanned[code]
+            row["full_text_match"] = {
+                "reference": references[code],
+                "language": language,
+                "source": source,
+                "url": links[0] if links else eurlex_url(code).replace("/EN/", f"/{language}/"),
+            }
+        court = _id_of(node.get("estleg:euCourt")).removeprefix("estleg:EUCourt_")
+        if court:
+            row["court"] = court
+        kind_rank = {"Judgment": 0, "Order": 1}.get(kind, 2)
+        ranked.append((kind_rank, _CURIA_METHODS.index(ordered[0]), row))
+    ranked.sort(key=lambda result: result[:2])
+    start = max(offset, 0)
+    return [row for _, _, row in ranked[start:start + limit]]
 
 
 # ---------------------------------------------------------------------------
@@ -2698,9 +2930,7 @@ def _transposing_laws_by_celex() -> dict[str, list[str]]:
     """CELEX -> law slugs that transpose it, from every corpus edge we can read.
 
     Unions the directive's own ``estleg:transposedBy`` (resolved to law
-    slugs) with ``reports/transposition_mapping.json`` rows. This is the
-    same edge set the analytical overlay's ``noTranspositionEdgeInCorpus``
-    flag (#701) is computed from, read without the LFS overlay itself.
+    slugs) with notification mappings and the national acts’ RT technical notes.
     """
     out: dict[str, list[str]] = {}
 

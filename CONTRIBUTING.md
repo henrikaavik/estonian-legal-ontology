@@ -16,9 +16,9 @@ SHACL policy) read [AGENTS.md](AGENTS.md) — it is the source of truth.
 - **Reuse the shared helpers** in `src/estleg/estleg_common.py` /
   `src/estleg/riigiteataja_common.py` rather than duplicating parsing or filesystem
   logic.
-- **Large artifacts are Git LFS** (`combined_ontology.jsonld`,
-  `reports/similarity_index.json`, and the other paths in `.gitattributes`). Run `git lfs pull` if you need the
-  real bytes; CI pulls them per-job.
+- **The server holds the datasets.** Keep real fixtures, source registries, graph
+  exports, reports, keys and application state outside Git. Test with synthetic
+  inputs. Read [server checks](ops/README.md) for release validation.
 
 ## Workflow
 
@@ -38,7 +38,7 @@ Install Python 3.11+ tooling from the committed package metadata:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -e ".[dev]" -e "mcp_server[dev,http]"
+python3 -m pip install -e ".[dev]" -e "mcp_server[dev,admin,http]"
 ```
 
 The required merge checks are `lint`, `pytest`, and `estleg-mcp tests`.
@@ -57,7 +57,7 @@ only when every matrix run passes. Decision rights, release support and the
 security contact route are in [GOVERNANCE.md](GOVERNANCE.md) and
 [SECURITY.md](SECURITY.md).
 
-For corpus, generator, or validation changes, also run:
+For a release, run the following in a server staging workspace with verified inputs.
 
 ```bash
 python3 scripts/validate_all.py                     # JSON-LD hygiene + graph closure

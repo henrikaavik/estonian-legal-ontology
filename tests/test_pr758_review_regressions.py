@@ -83,14 +83,12 @@ def test_floor_cannot_pass_an_unmeasurable_required_metric():
     assert eval_harness.apply_floors(accuracy, floors)["test"]["status"] == "fail"
 
 
-def test_gold_edits_trigger_ci_and_score_current_corpus():
+def test_all_code_edits_trigger_ci_without_access_to_gold_records():
     path = Path(__file__).resolve().parents[1] / ".github/workflows/validate.yml"
     workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
     for event in ("push", "pull_request"):
-        assert "eval/**" in workflow["on"][event]["paths"]
-    commands = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
-    gates = [command for command in commands if "eval_harness.py" in command and "--gate" in command]
-    assert gates and all("--current-corpus" in command for command in gates)
+        assert "paths" not in (workflow["on"][event] or {})
+    assert "--current-corpus" not in path.read_text()
 
 
 def test_local_reports_cannot_change_catalogue_file_counts(tmp_path):

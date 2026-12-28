@@ -34,7 +34,7 @@ Checked on 28 December 2026.
 | Which version? | How to check |
 | --- | --- |
 | Hosted EstLeg | `source_status()` shows dates and coverage per source. The `snapshot` field identifies the release behind a result. |
-| GitHub `main` | The [data statement](ANDMED.en.md) lists index dates. [JSON validation](VALIDATION_REPORT.md) covered 28,572 files with 0 errors and 1 warning. The freshness check fails. |
+| GitHub `main` | Code, documentation and tests. The [data statement](ANDMED.en.md) explains coverage. The [admin view](https://admin.estleg.ee/#data) shows server checks. |
 | Published dataset | [v1.0.0](https://github.com/henrikaavik/estonian-legal-ontology/releases/tag/v1.0.0) was published on 19 August 2026. Record the Git revision to reproduce later fixes. |
 
 The [overview](eesti-oigusontoloogia-ulevaade.html) and [illustrated architecture](eesti-oigusontoloogia-arhitektuur.html) are downloadable HTML supplements in Estonian. Save the file and open it in a browser. See the [architecture guide](en/architecture.md) for diagrams in English on GitHub.

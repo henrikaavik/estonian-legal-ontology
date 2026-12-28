@@ -12,7 +12,7 @@ MCP kontrollib võtit igal päringul. Juba lubatud päring võib pärast tühist
 
 ## Paigalduse kontroll
 
-- Kasuta [teenuse lähtekoodi](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228). Haldusliides vajab paketti `mcp_server[admin]` ja veebifaile. Põhiharu staatiliste võtmete seaded kuuluvad kohalikule serverile.
+- Paigalda [teenuse lähtekood](../../mcp_server/README.md) koos paketiga `mcp_server[admin]` ja veebifailidega.
 - Hoia veebiteenus ühe protsessina. Mälus olevad seansid lõpevad taaskäivitamisel. Pöördproksi peab säilitama algse `Host` päise ja suunama HTTP HTTPS-ile.
 - Google’i eraldi veebikliendid peavad vastama oma päritolule. Seadistus sisaldab välju `client_id`, `portal_client` ja `email`. Hoia tegelikud väärtused väljaspool Giti.
 - Sea `ESTLEG_KEYS_DB=/grants/keys.db` ja `ESTLEG_USAGE_DB=/usage/usage.db`. Eemalda selles režiimis staatilised võtmed ja anonüümse ligipääsu seaded. Kontrolli [köidete õigusi](architecture.md).

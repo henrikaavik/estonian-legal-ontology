@@ -26,7 +26,7 @@ def test_pythonpath_excludes_archive_and_examples():
     cfg = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pytest_cfg = cfg["tool"]["pytest"]["ini_options"]
     assert pytest_cfg["pythonpath"] == [".", "src"]
-    assert pytest_cfg["addopts"] == ["-m", "not corpus"]
+    assert pytest_cfg["addopts"] == ["-m", "not committed and not corpus and not live"]
     assert pytest_cfg["timeout"] > 0
     dev = " ".join(cfg["project"]["optional-dependencies"]["dev"])
     for plugin in ("pytest-xdist", "pytest-timeout", "pytest-socket"):
@@ -126,6 +126,7 @@ def _scratch_repo(pytester: pytest.Pytester, test_body: str) -> Path:
     root = pytester.path
     (root / "tests").mkdir()
     (root / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    (root / "tests" / "server_cases.txt").write_text("")
     shutil.copy(Path(conftest.__file__), root / "tests" / "conftest.py")
     (root / "tests" / "test_scratch.py").write_text(test_body, encoding="utf-8")
     krr = root / "krr_outputs"

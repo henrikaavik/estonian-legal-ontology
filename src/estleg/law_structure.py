@@ -11,6 +11,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
+from datetime import date
 
 from estleg.estleg_common import _sup_to_unicode, et_literal, sanitize_id
 from estleg.riigiteataja_common import ct, ln
@@ -671,6 +672,23 @@ _DASH_PLACEHOLDERS = frozenset({"", "-", "–", "—"})
 _OMITTED_PLACEHOLDER_RE = re.compile(r"^\s*välja\s+jäetud\b", re.IGNORECASE)
 
 
+def future_heading_date(paragraph: ET.Element, snapshot: str) -> str | None:
+    """Recognise an RT heading with only one future commencement note, no body."""
+    allowed = {"paragrahvNr", "kuvatavNr", "paragrahvPealkiri", "muutmismarge"}
+    if not snapshot or any(ln(n.tag) not in allowed for n in paragraph):
+        return None
+    marks = [n for n in paragraph if ln(n.tag) == "muutmismarge"]
+    if len(marks) != 1 or len(marks[0]) != 1 or not ct(paragraph, "paragrahvPealkiri"):
+        return None
+    day = ct(marks[0], "joustumine")
+    try:
+        if day and date.fromisoformat(day) > date.fromisoformat(snapshot):
+            return day
+    except ValueError:
+        pass
+    return None
+
+
 def is_omitted_paragraph(par_el: ET.Element) -> bool:
     """True when Riigi Teataja omits a § from the consolidated text.
 
@@ -1207,6 +1225,12 @@ def emit_hierarchy_and_provisions(
             # #703: a spent § RT omits from the consolidated text ("–",
             # kehtiv="0") carries no text by design either.
             node["estleg:provisionOmitted"] = True
+        else:
+            snapshot = graph[0].get("estleg:kehtiv") if graph else None
+            if isinstance(snapshot, dict):
+                snapshot = snapshot.get("@value")
+            if day := future_heading_date(paragraph, snapshot or ""):
+                node["dcterms:valid"] = {"@value": day, "@type": "xsd:date"}
         if cluster_ref:
             node["estleg:requestedCluster"] = {"@id": cluster_ref}
         container_ref = par_to_container.get(id(paragraph))

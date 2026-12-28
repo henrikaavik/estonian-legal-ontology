@@ -222,6 +222,7 @@ def fetch_acts(
     retry_sleep: float = 1.0,
     stats: dict | None = None,
     stop_on_short_page: bool = True,
+    require_total: bool = False,
 ) -> Iterator[dict]:
     """Yield acts from the Riigi Teataja search API page by page.
 
@@ -244,6 +245,8 @@ def fetch_acts(
         for key in PAGE_STAT_KEYS:
             stats.setdefault(key, 0)
     page = 1
+    expected = None
+    received = 0
     while page <= max_pages:
         params: dict[str, str | int | bool] = {
             "leht": page,
@@ -267,6 +270,18 @@ def fetch_acts(
                 resp = allowed_get(SEARCH_URL, params=params, timeout=timeout)
                 resp.raise_for_status()
                 data = resp.json()
+                if require_total:
+                    meta = data.get("metaandmed") or {}
+                    total = meta.get("kokku")
+                    if (type(total) is not int or total < 0 or meta.get("leht") != page
+                            or (expected is not None and expected != total)):
+                        raise SourceListFetchError("Missing or inconsistent RT page/total")
+                    expected = total
+                    rows = data.get("aktid")
+                    if not isinstance(rows, list) or received + len(rows) > total or (
+                        not rows and received < total
+                    ):
+                        raise SourceListFetchError("RT page does not match advertised total")
                 last_error = None
                 break
             except Exception as e:  # noqa: BLE001 - preserve underlying API error in message
@@ -295,11 +310,16 @@ def fetch_acts(
             break
         for act in aktid:
             yield act
-        if stop_on_short_page and limiit is not None and len(aktid) < limiit:
+        received += len(aktid)
+        if expected is not None and received == expected:
+            break
+        if not require_total and stop_on_short_page and limiit is not None and len(aktid) < limiit:
             break
         if page >= max_pages:
             if stats is not None:
                 stats["pageLimitHit"] = True
+            if require_total and not allow_partial:
+                raise SourceListFetchError(f"Only {received} of {expected} RT rows fetched")
             break
         page += 1
 

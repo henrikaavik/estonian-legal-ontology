@@ -17,7 +17,7 @@ PYTEST_ARGS ?=
 # The canonical lint paths. CI's `lint` job calls `make lint`, and
 # CONTRIBUTING.md, AGENTS.md, CLAUDE.md and the PR template quote this
 # command verbatim. Change it here and in those four files together.
-LINT_PATHS := scripts/ src/estleg/ tests/ mcp_server/ estleg_client/
+LINT_PATHS := scripts/ src/estleg/ tests/ mcp_server/ estleg_client/ ops/
 
 .PHONY: help check lint test docs-lint corpus-gates release-assets
 
@@ -35,19 +35,16 @@ test:
 # Same globs as the CI `Docs lint` job. Needs markdownlint-cli on PATH
 # (CI installs markdownlint-cli@0.41.0 with npm).
 docs-lint:
-	$(MARKDOWNLINT) 'docs/*.md' 'docs/proposals/*.md' 'README.md'
+	$(MARKDOWNLINT) 'docs/*.md' 'docs/proposals/*.md' 'README*.md' 'docs/et/*.md' 'docs/en/*.md' 'ops/README.md'
 
-# Requires the Git LFS artifacts (combined_ontology.jsonld and the other
-# LFS-tracked aggregates): run `git lfs pull` first. On a pointer-only
-# checkout these validators measure a smaller corpus and the result is not
-# meaningful. Takes tens of minutes; the SHACL buckets dominate.
+# Operate only on a materialised staging release. Production scheduling and
+# resource limits are defined in ops/quality.py.
 corpus-gates:
 	$(PYTHON) scripts/validate_all.py
 	$(PYTHON) scripts/shacl_validate_all.py --all
 	$(PYTHON) scripts/check_phantom_typing.py --all
 	$(PYTHON) scripts/validate_seadusloome_sync.py
 
-# Writes the downloadable release files into release/ (gitignored). Needs
-# Git LFS artifacts. Uploading them to a GitHub Release stays manual.
+# Build server-side artifacts for a private release workspace.
 release-assets:
 	$(PYTHON) scripts/build_release_assets.py

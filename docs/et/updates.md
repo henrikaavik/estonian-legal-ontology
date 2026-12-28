@@ -10,7 +10,7 @@
 
 ## Mida uuendaja teeb?
 
-[Prooviuuendaja](https://github.com/henrikaavik/estonian-legal-ontology/blob/estleg/code-only-20261228/docs/UPDATER_TRIAL.md) teeb esimese kontrolli käivitamisel ja järgmised iga päev kell **04.15 Eesti aja järgi** (`Europe/Tallinn`). Katkestuse järel teeb ta vahele jäänud kontrolli. Riigikohtu ja ELi loendid on seitsmepäevase tsükliga. Tõrke järel proovitakse neid järgmisel käigul uuesti.
+[Prooviuuendaja](../UPDATER_TRIAL.md) teeb esimese kontrolli käivitamisel ja järgmised iga päev kell **04.15 Eesti aja järgi** (`Europe/Tallinn`). Katkestuse järel teeb ta vahele jäänud kontrolli. Riigikohtu ja ELi loendid on seitsmepäevase tsükliga. Tõrke järel proovitakse neid järgmisel käigul uuesti.
 
 | Allikas | Kontroll ja piirang |
 | --- | --- |
@@ -25,7 +25,7 @@
 - `partial` nõuab ülevaatust ka siis, kui protsessi tervisekontroll õnnestus. `fallback` tähendab, et selle allika eelmine seis säilis.
 - Vaata `report.json`, `changes.json` ja `graph-diff.json` koos. Võrdlus kasutab Fuseki laadimisfaile. Töötavat SPARQL-teenust kontrolli sisevõrgust eraldi.
 
-## Põhiharu andmeväljaande koostamine
+## Serveri andmeväljaande koostamine
 
 Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõltuvuste järgi järjestatud 36 sammu käsuga `python3 scripts/run_all_integration.py --dry-run`. [Sammude tabelis](../RELEASE.md#steps-dependencies-and-outputs) on iga sammu sisendid ja väljundid.
 
@@ -40,7 +40,7 @@ Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõl
 
 Kontrolli lähtefailide päritolu ja kuupäevi, loo ühest sisendist JSON-LD, SQLite ja N-Quads ning ehita eraldi TDB2. Kontrolli failide vastavust, SHACL-i piiranguid ja samu näidispäringuid mõlema teenuse proovikoopias. Üksiku SQLite’i faili vahetamine tekitaks versioonierinevuse.
 
-Põhiharu ajalist seisu kontrollib `python3 scripts/check_rt_staleness.py`. [Indeksite kuupäevad](../ANDMED.et.md), JSON-i terviklus, SHACL ja töötava teenuse valmisolek vajavad eraldi hinnangut.
+Server kontrollib kell 05.00 allikate [värskust](../ANDMED.et.md), Riigi Teataja skeemi ja tekste ning MCP, JSON-LD ja Fuseki vastavust. Kell 06.00 algavad JSON-LD, versiooniseoste, SHACL-i ja koondgraafi kontrollid. [Haldusvaade](https://admin.estleg.ee/#data) eristab aktiivset väljaannet, viimast katset ja lõpetatud proove. GitHub Actions käitab koodi- ja sünteetilisi teste. Vaata [serveri seadistust](../../ops/README.md).
 
 ---
 

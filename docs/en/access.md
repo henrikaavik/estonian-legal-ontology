@@ -31,7 +31,7 @@ Refresh the client's tool list. Ask it to run `source_status()` and display each
 | `401` | Check status and expiry in your account. Make sure `Bearer` appears only once in the header. |
 | `429` | Wait for the interval in `Retry-After` and reduce the request rate. |
 | `503` | Check service health and retry later. |
-| `source_status` is missing | Check the server URL. The local `main` server has a smaller tool set. |
+| `source_status` is missing | Check the MCP address, reconnect and refresh the tool list. |
 | The key was lost, exposed or never saved | Revoke it immediately in [your account](https://estleg.ee/), reapply and replace it in every client. |
 
 [Web guide in Estonian](https://estleg.ee/kasutamine) · [Account deletion and privacy](privacy.md) · [Administrator guide](operations.md)

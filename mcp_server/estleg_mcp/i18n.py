@@ -73,6 +73,38 @@ def use_language(language: str | None) -> Iterator[str]:
 # Result text
 # ---------------------------------------------------------------------------
 MESSAGES: dict[str, dict[str, str]] = {
+    "source_index_unavailable": {
+        "et": "Allikaindeks puudub või ei ole loetav. Andmete puudumist ei saa sellest järeldada.",
+        "en": "Source index missing or unreadable. This does not imply absence of records.",
+    },
+    "source_scope": {
+        "et": "Allikaindeks ja graaf uuenevad eraldi. Kontrolli kuupäeva ja algallikat. Kohtud on näidis, EIS-i ei asenda Riigikogu menetlusandmed.",
+        "en": "Source index and graph update independently. Check dates and primary sources. Lower courts are a sample. Parliamentary records do not cover all EIS drafts.",
+    },
+    "source_query": {
+        "et": "Otsing peab sisaldama 1–250 tähemärki ja tulemuste piir peab olema 1–50.",
+        "en": "Provide 1–250 search characters and a limit of 1–50.",
+    },
+    "after_graph_date": {
+        "et": "Küsitud kuupäev on hilisem kui akti seis graafis ({date}). Kontrolli allikaindeksi kuupäeva ja Riigi Teatajat.",
+        "en": "The requested date is after this act's graph snapshot ({date}). Check the source index date and Riigi Teataja.",
+    },
+    "source_paragraph": {
+        "et": "Sisesta tervikteksti rühma tunnus ja üks paragrahvinumber, näiteks 22¹.",
+        "en": "Provide the RT group ID and one section number, e.g. 22¹.",
+    },
+    "source_tid": {
+        "et": "Selle tunnusega akti ei õnnestunud üheselt leida. Kasuta search_source_records.",
+        "en": "No unique act for this group ID. Use search_source_records.",
+    },
+    "source_no_text": {
+        "et": "Selles redaktsioonis puudub üheselt tuvastatav paragrahvi tekst. Kontrolli olekut ja algallikat.",
+        "en": "This edition has no unambiguous section text. Check the status and the original source.",
+    },
+    "source_missing_section": {
+        "et": "Paragrahvi ei leitud indeksist üheselt. Kontrolli akti teksti Riigi Teatajas.",
+        "en": "No unambiguous indexed section. Check the act in Riigi Teataja.",
+    },
     "law_not_found": {
         "et": "seadust ei leitud: {query}",
         "en": "law not found: {query}",
@@ -149,6 +181,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "present": {"et": "praeguseni", "en": "present"},
     "that_section": {"et": "see paragrahv", "en": "that §"},
+    "reference_page": {
+        "et": "Viited {start}–{end}, kokku {total}. Järgmise lehe saamiseks kasuta offset={end}.",
+        "en": "References {start}–{end} of {total}. Use offset={end} for the next page.",
+    },
     "overflow": {
         "et": (
             "näidatakse esimesed {shown} tulemust {total}-st; suurenda `limit` "
@@ -177,16 +213,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "No CELEX number in {query!r}.",
     },
     "curia_none": {
-        "et": (
-            "Ükski CURIA lahend ei maini CELEX-numbrit {celex!r}. CURIA failides "
-            "pole interprets-seoseid (#418); sobitamine on CELEX-alamstringi otsing "
-            "väljadel label / celexNumber / owl:sameAs / dcterms:source."
-        ),
-        "en": (
-            "No CURIA decisions mention CELEX {celex!r}. The committed CURIA peeps "
-            "have no interprets edges (#418); matching is a CELEX substring on "
-            "label / celexNumber / owl:sameAs / dcterms:source."
-        ),
+        "et": "Korpuses ei leitud CELEX-numbriga {celex!r} seotud CURIA dokumente.",
+        "en": "No CURIA documents linked to CELEX {celex!r} were found in this corpus.",
     },
     "harm_none": {
         "et": (
@@ -257,6 +285,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "et": "Redaktsioonide ajalugu korpuses pole.",
         "en": "No redaction history is recorded.",
     },
+    "different_redaction": {
+        "et": "Allikaindeksis on {date} seisuga teine akti redaktsioon. Kontrolli paragrahvi tööriistaga get_rt_provision (tid={tid}).",
+        "en": "The source index for {date} lists a different act redaction. Check the section using get_rt_provision (tid={tid}).",
+    },
     "explain_history_not_active": {
         "et": "Korpuses ei ole kuupäeval {date} kehtivat redaktsiooni.",
         "en": "No recorded redaction is in force on {date}.",
@@ -291,6 +323,18 @@ LANGUAGE_PARAM_DESCRIPTION = (
 )
 
 TOOL_DESCRIPTIONS_ET: dict[str, str] = {
+    "source_status": "Kontrolli allikaindeksi ja graafi kuupäevi, andmete ulatust ning allikaindeksi kirjete arvu.",
+    "search_source_records": (
+        "Otsi allikaindeksist seadusi (laws), riigi või KOVi määrusi (riik, kov), "
+        "Riigikogu eelnõusid, Riigikohtu lahendeid või ELi dokumente. "
+        "Otsused ja seadlused on jaotises resolutions. EIS-i menetlused on jaotises eis. "
+        "Õiguskantsleri andmed on valim (oiguskantsler). Ainult laws, riik ja kov annavad "
+        "tööriista get_rt_provision jaoks tervikteksti rühma tunnuse."
+    ),
+    "get_rt_provision": (
+        "Loe seaduse või määruse paragrahvi Riigi Teataja kuupäevaga väljavõttest. "
+        "Leia tid tööriistaga search_source_records ja kontrolli vastuse kuupäeva."
+    ),
     "search_laws": (
         "Otsi Eesti seadusi pealkirja, ametliku lühendi või slug'i järgi. Kasuta "
         "esimesena, kui seaduse täpne nimi pole teada; otsing ei arvesta "
@@ -304,13 +348,14 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "seisu. Näide: \"Anna ülevaade karistusseadustikust.\""
     ),
     "get_provision": (
-        "Loe seaduse üht paragrahvi -- kehtivat teksti või as_of kuupäeval "
-        "kehtinud redaktsiooni. Pikk tekst kärbitakse (truncated / full_length "
+        "Loe seaduse üht paragrahvi graafi seisu või as_of kuupäeva järgi. Uuema teksti jaoks kontrolli get_rt_provision. "
+        "Pikk tekst kärbitakse (truncated / full_length "
         "näitavad seda); full_text=True tagastab kogu teksti. Näide: \"Mida "
         "sätestas KarS § 13 2010-06-15?\""
     ),
     "who_references": (
-        "Kes viitab seadusele või paragrahvile (sissetulevad viited = mõju). "
+        "Kes viitab seadusele või paragrahvile. Vaikimisi 50, kuni 100 viidet lehel. "
+        "Järgmise lehe jaoks anna offset väärtuseks next_offset. "
         "Näide: \"Millised sätted viitavad KarS §-le 60?\""
     ),
     "references_of": (
@@ -337,7 +382,8 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "seaduse üle?\""
     ),
     "transposition": (
-        "EL direktiiv ↔ Eesti seadus mõlemas suunas: anna CELEX-number või "
+        "EL direktiivi ja Eesti seaduse seosed. Allikas on CELLARi teade (cellar_nim) "
+        "või RT normitehniline märkus (rt_ntm). Anna CELEX-number, direktiivi tähis või "
         "seaduse nimi. Näide: \"Milline Eesti seadus võtab üle direktiivi "
         "31990L0314?\""
     ),
@@ -359,7 +405,9 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "\"Milliseid määrusi on andnud rahandusminister?\""
     ),
     "define_term": (
-        "Õigusmõiste definitsioon mõistete kihist koos selle akti viitega, mis "
+        "Otsi täpset paragrahvi pealkirja (section_heading) ja mõisteid (concept). "
+        "Otsingu piiramiseks anna seadus (law), kogu sätte jaoks full_text=true. "
+        "Iga vaste juures on viide aktile, mis "
         "mõiste defineerib. Näide: \"Mida tähendab 'elatis'?\""
     ),
     "laws_for_subject": (
@@ -371,7 +419,11 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "akti viitega. Näide: \"Milliseid muudatusi on KarS-i tehtud?\""
     ),
     "eu_case_law_for_directive": (
-        "CURIA lahendid, mis mainivad direktiivi CELEX-numbrit. Näide: "
+        "Direktiivi (nt 2014/24/EL) kohta käivad CURIA dokumendid. Kontrolli liiki "
+        "(decision_type) ja seose allikaid (evidence). Tõlgenduse leidmiseks "
+        "vali cellar-interprets. Pealkirja vaste (title-regex) ja viide "
+        "(cellar-cites) ei tõenda tõlgendust. Dokumendi sisus leiduvaid "
+        "viiteid otsi filtriga full-text. Näide: "
         "\"Millised Euroopa Kohtu lahendid käsitlevad direktiivi 32000L0060?\""
     ),
     "harmonisation_for_directive": (

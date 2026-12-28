@@ -27,6 +27,8 @@ flowchart LR
     C["MCP client"] -->|"HTTPS and API key"| M
     M --> K["Key registry"]
     S --> N["N-Quads"] --> F["Jena Fuseki · private SPARQL"]
+    V["Server data checks"] --> H["Admin data overview"]
+    R --> H
     U["Trial updater"] --> R["Separate review report"]
 ```
 
@@ -34,7 +36,7 @@ flowchart LR
 
 MCP and Fuseki read different formats of the same release. The updater checks sources in trial mode. Publishing a new release requires a separate review and decision.
 
-**The default GitHub branch** contains an earlier dataset and a local server with 24 tools. The [separate service source branch](https://github.com/henrikaavik/estonian-legal-ontology/tree/estleg/code-only-20261228) includes 27 tools, managed keys and the trial updater. The [handbook](docs/README.en.md) explains how to check each version.
+**GitHub** contains the 27-tool MCP server, admin web app, updater, tests and documentation. The server stores the data and checks freshness and integrity. See [sources and coverage](docs/ANDMED.en.md) or, as an administrator, [data health and trial updates](https://admin.estleg.ee/#data).
 
 The [MIT software license](LICENSE) does not license the JSON-LD data. [Reuse and citation](docs/en/privacy.md) · [Past work](docs/en/archive.md)
 

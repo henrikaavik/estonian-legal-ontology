@@ -2,18 +2,19 @@
 
 [English](../en/local.md) · [Avaleht](../../README.md) · [Käsiraamat](../README.md)
 
-Avaliku [MCP-teenuse](access.md) kasutamiseks pole vaja hoidlat alla laadida. Järgmised käsud kasutavad `main` haru kohalikku andmekoopiat. Käivita need hoidla juurkaustas.
+Avaliku [MCP-teenuse](access.md) kasutamiseks pole vaja hoidlat alla laadida. Git sisaldab koodi ja teste. Andmeid vajavad näited eeldavad serveri eraldatud töökataloogi, kus on ühe väljaande `krr_outputs/` ja `data/` ning `metadata.jsonld`. Ära kirjuta aktiivse väljaande failidesse.
 
 ## Eeldused
 
-Kasuta Pythonit 3.11 või uuemat ning Git LFS-i. Suured koondfailid võivad enne LFS-i allalaadimist sisaldada vaid viidet.
+Kasuta Pythonit 3.11 või uuemat. Koodi testimiseks piisab järgmistest käskudest.
 
 ```bash
-git lfs install
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/henrikaavik/estonian-legal-ontology.git
+git clone https://github.com/henrikaavik/estonian-legal-ontology.git
 cd estonian-legal-ontology
 python3 -m venv .venv
 source .venv/bin/activate
+python3 -m pip install -e ".[dev]" -c constraints.txt
+python3 -m pytest -q
 ```
 
 ## Kiirjuhend
@@ -21,7 +22,7 @@ source .venv/bin/activate
 ### Viie minutiga esimese päringuni
 
 ```bash
-git lfs pull -I krr_outputs/combined_ontology.jsonld
+test -f krr_outputs/INDEX.json
 python3 -m pip install 'rdflib>=7.1,<8'
 python3 examples/quickstart.py
 ```
@@ -59,7 +60,7 @@ estleg-load regulation 1039736 --kov --rows provisions --format jsonl
 ### Millised failid laadida?
 
 - `krr_outputs/combined_ontology.jsonld` sisaldab seadusi, rikastusi ja teiste kogude viitesõlmi.
-- Täistekstide jaoks lisa vajalikud kaustad, näiteks `riigikohus/`, `eurlex/`, `curia/`, `eelnoud/`, `regulations/` või `provision_versions/`. Laadi LFS-i failid käsuga `git lfs pull`.
+- Täistekstide jaoks lisa vajalikud kaustad, näiteks `riigikohus/`, `eurlex/`, `curia/`, `eelnoud/`, `regulations/` või `provision_versions/`.
 - `kohtud/` on alama astme kohtu näidis (`generate_lower_court_decisions`). `reports/similarity_index.json` ja `reports/sanctions_report.json` on abifailid. Jäta need RDF-i laadimisel välja.
 
 ### RDF-i failivormingud
@@ -76,6 +77,7 @@ python3 scripts/serialize_corpus.py --input krr_outputs/combined_ontology.jsonld
 Väikese näite jaoks kasuta eraldi profiili. Compose avaldab pordi 7878. Kasuta seda ligipääsupiiranguga arenduskeskkonnas.
 
 ```bash
+python3 -m estleg.serialize_named_graphs --write-sample
 docker compose --profile sample up sample-sparql
 ```
 
@@ -94,7 +96,7 @@ ESTLEG_DUMP=./krr_outputs/estleg_all.nq.gz docker compose up
 
 ### Tabelite eksport
 
-`krr_outputs/exports` sisaldab näidist. Kirjuta oma CSV-failid eraldi kataloogi. Kui `pyarrow` on paigaldatud, saad ka Parquet-failid.
+Hoia `krr_outputs/exports` Gitist väljas. Kirjuta CSV-failid eraldi töökataloogi. Parqueti väljund vajab paketti `pyarrow`.
 
 ```bash
 python3 scripts/serialize_tabular.py --out /tmp/estleg-tabular \

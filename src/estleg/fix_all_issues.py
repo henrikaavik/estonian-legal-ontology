@@ -219,8 +219,12 @@ def load_registry_exceptions(path: Path | None = None) -> dict[str, dict]:
     return exceptions
 
 
-# Back-compat name for importers; the values come from the data file.
-DEFAULT_REGISTRY_EXCEPTIONS = load_registry_exceptions()
+def __getattr__(name: str):
+    """Keep the legacy alias lazy. Building an index still requires the seed."""
+    if name == "DEFAULT_REGISTRY_EXCEPTIONS":
+        return load_registry_exceptions()
+    raise AttributeError(name)
+
 
 # #426: legacy duplicate-statute decisions. The companion file lists every
 # legacy peep FILE with verdict "deprecate" (whose root node now carries

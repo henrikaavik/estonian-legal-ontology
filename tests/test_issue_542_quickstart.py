@@ -110,7 +110,7 @@ def test_readme_has_three_command_five_minute_start() -> None:
     assert "### Load surfaces" in after_qs
     assert "Load a single file with Python (rdflib)" in rest
 
-    pull = "git lfs pull -I krr_outputs/combined_ontology.jsonld"
+    pull = "test -f krr_outputs/INDEX.json"
     pip = "python3 -m pip install 'rdflib>=7.1,<8'"
     run = "python3 examples/quickstart.py"
     assert pull in five_min

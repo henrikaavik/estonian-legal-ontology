@@ -32,15 +32,19 @@ where the tool wrapper reads it back for the audit line.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import os
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
+
+from estleg_keys.store import ManagedRegistry
 
 from .audit import AuditLog, utc_timestamp
 
@@ -172,9 +176,15 @@ class TokenRegistry:
         return found
 
 
-def load_registry(environ: Mapping[str, str] | None = None) -> TokenRegistry:
-    """Build the registry from ``ESTLEG_TOKENS`` plus the legacy ``ESTLEG_TOKEN``."""
+def load_registry(environ: Mapping[str, str] | None = None) -> TokenRegistry | ManagedRegistry:
+    """Use exactly one credential source, with no silent fallback to static tokens."""
     env = os.environ if environ is None else environ
+    if "ESTLEG_KEYS_DB" in env or "ESTLEG_USAGE_DB" in env:
+        if (not env.get("ESTLEG_KEYS_DB") or not env.get("ESTLEG_USAGE_DB")
+                or env.get("ESTLEG_TOKENS") or env.get("ESTLEG_TOKEN")
+                or anonymous_http_allowed(env)):
+            raise TokenConfigError("Managed access requires both databases and no static tokens")
+        return ManagedRegistry(env["ESTLEG_KEYS_DB"], env["ESTLEG_USAGE_DB"])
     tokens = parse_token_spec(env.get("ESTLEG_TOKENS", ""))
     legacy = env.get("ESTLEG_TOKEN", "").strip()
     if legacy:
@@ -312,7 +322,7 @@ class AccessMiddleware:
     def __init__(
         self,
         app: Callable[[Scope, Receive, Send], Awaitable[None]],
-        registry: TokenRegistry | None,
+        registry: TokenRegistry | ManagedRegistry | None,
         limiter: RateLimiter | None = None,
         audit_log: Callable[[], AuditLog] | None = None,
         identity: Callable[[], dict[str, str]] | None = None,
@@ -345,6 +355,7 @@ class AccessMiddleware:
         ):
             await self._serve_resolver(scope, receive, send)
             return
+        managed_wait = 0.0
         if self.registry is None:
             consumer: str | None = ANONYMOUS_CONSUMER
         else:
@@ -353,14 +364,22 @@ class AccessMiddleware:
                 if key.lower() == b"authorization":
                     auth = value.decode("latin-1")
                     break
-            consumer = self.registry.authenticate(auth)
+            if isinstance(self.registry, ManagedRegistry):
+                try:
+                    consumer, managed_wait = await asyncio.to_thread(self.registry.authorize, auth)
+                except (sqlite3.Error, OSError):
+                    await _json_response(send, 503, {"error": "authorization_unavailable"}, [])
+                    return
+            else:
+                consumer = self.registry.authenticate(auth)
         if consumer is None:
             await _json_response(
                 send, 401, {"error": "unauthorized"}, [(b"www-authenticate", b"Bearer")]
             )
             return
-        if self.limiter is not None:
-            wait = self.limiter.acquire(consumer)
+        if self.limiter is not None or managed_wait:
+            wait = (managed_wait if isinstance(self.registry, ManagedRegistry)
+                    else self.limiter.acquire(consumer))
             if wait > 0:
                 retry = max(1, int(wait + 0.999))
                 self._audit_rate_limited(consumer, retry)

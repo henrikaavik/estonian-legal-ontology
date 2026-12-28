@@ -37,14 +37,9 @@ def test_dag_writes_point_at_reports() -> None:
     assert writes == expected
 
 
-def test_lfs_and_ci_track_reports_paths() -> None:
-    attrs = GITATTRIBUTES.read_text(encoding="utf-8")
-    assert "krr_outputs/reports/similarity_index.json filter=lfs" in attrs
-    assert "krr_outputs/reports/eurovoc_classification.json filter=lfs" in attrs
-    assert "krr_outputs/similarity_index.json filter=lfs" not in attrs
-    workflow = WORKFLOW.read_text(encoding="utf-8")
-    assert "krr_outputs/reports/similarity_index.json" in workflow
-    assert "krr_outputs/reports/eurovoc_classification.json" in workflow
+def test_ci_does_not_download_server_reports():
+    assert "filter=lfs" not in GITATTRIBUTES.read_text()
+    assert "krr_outputs/reports/" not in WORKFLOW.read_text()
 
 
 def test_dataset_manifest_stays_at_krr_root() -> None:

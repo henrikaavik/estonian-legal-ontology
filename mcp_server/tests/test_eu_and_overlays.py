@@ -48,6 +48,8 @@ _FIXTURE: list[dict] = [
 
 
 def _patch_curia(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(data, "_curia_evidence", lambda: {})
+    monkeypatch.setattr(data, "_curia_full_text", lambda: {})
     monkeypatch.setattr(data, "_curia_decisions", lambda: tuple(_FIXTURE))
 
 
@@ -65,6 +67,10 @@ def test_eu_case_law_label_hit_and_spaces(monkeypatch: pytest.MonkeyPatch) -> No
     assert items == [
         {
             "ecli_or_celex": "ECLI:EU:C:2001:1",
+            "decision_type": "",
+            "case_number": "",
+            "match_basis": "celex-mention",
+            "evidence": ["celex-mention"],
             "title": "Judgment mentioning 32000L0060 (Water Framework).",
             "curia_or_eurlex_url": (
                 "https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:62000CJ0001"
@@ -99,6 +105,8 @@ def test_eu_case_law_none_returns_note(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_eu_case_law_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(data, "_curia_evidence", lambda: {})
+    monkeypatch.setattr(data, "_curia_full_text", lambda: {})
     extra = {
         "@type": ["estleg:EUCourtDecision"],
         "rdfs:label": "Second 32000L0060 hit.",
@@ -142,7 +150,8 @@ def test_eu_case_law_directive_smoke_skips_if_empty(monkeypatch: pytest.MonkeyPa
     assert hits[0]["ecli_or_celex"]
 
 
-def test_define_term_uses_concepts_overlay(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_define_term_uses_concepts_overlay(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(data, "corpus_root", lambda: tmp_path)
     graph = (
         {
             "@id": "estleg:Concept_elatis",
@@ -164,6 +173,7 @@ def test_define_term_uses_concepts_overlay(monkeypatch: pytest.MonkeyPatch) -> N
             "id": "estleg:Concept_elatis",
             "label": "elatis",
             "definition": "Maintenance obligation.",
+            "match_basis": "concept",
             # #714: every row carries the defining act's citation; this
             # fixture concept records none, so the citation is honestly empty.
             "defined_in": "",
@@ -174,7 +184,8 @@ def test_define_term_uses_concepts_overlay(monkeypatch: pytest.MonkeyPatch) -> N
     assert server.define_term("", limit=5) == []
 
 
-def test_overlay_path_and_harmonisation_loader(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_overlay_path_and_harmonisation_loader(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(data, "corpus_root", lambda: tmp_path)
     graph = (
         {
             "@id": "estleg:Harmonisation_32000L0060",
@@ -270,3 +281,20 @@ def test_layers_available_corpus_shapes() -> None:
     assert by_layer["similarity"]["status"] == "excluded"
     assert by_layer["combined_ontology"]["status"] == "excluded"
     assert by_layer["annotations"]["status"] == "excluded"
+
+
+def test_body_evidence_and_unavailable_text(monkeypatch):
+    _patch_curia(monkeypatch)
+    monkeypatch.setattr(
+        data,
+        "_curia_full_text",
+        lambda: {
+            "scanned": {"62000CJ0001": ["ET", "fixture", "digest"]},
+            "by_act": {"32000L0060": {"62000CJ0001": "2000/60"}},
+        },
+    )
+    (hit,) = server.eu_case_law_for_directive("32000L0060", evidence="full-text")
+    assert hit["full_text_checked"] and hit["full_text_match"]["reference"] == "2000/60"
+    assert hit["full_text_match"]["language"] == "ET"
+    (other,) = server.eu_case_law_for_directive("61996CJ0080")
+    assert other["full_text_checked"] is False

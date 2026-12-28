@@ -576,7 +576,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 REMEDIATION = (
     "Remediation: refresh the stale corpora through their generators "
     "(laws/regulations now fetch via the RT public API, #691: "
-    "generate_all_laws / generate_regulations), commit the new snapshot, "
+    "generate_all_laws / generate_regulations), validate the server candidate, "
     "and rerun this gate. See docs/RELEASE.md#refresh-sla."
 )
 

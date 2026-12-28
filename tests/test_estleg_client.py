@@ -134,7 +134,10 @@ def mini_corpus(tmp_path: Path, corpus_krr) -> Path:
         for n in json.loads(drafts.read_text(encoding="utf-8"))["@graph"]
         if n.get("estleg:eisNumber")
     ]
-    keep_eis = {EIS, next(e for e in eis_numbers if e != EIS)}
+    # First observation is still PublicConsultation. The current phase of
+    # JDM/26-0214 has since advanced to Submission in the EIS lists.
+    assert EIS in eis_numbers and "REM/24-0368" in eis_numbers
+    keep_eis = {EIS, "REM/24-0368"}
     _subset(
         drafts,
         krr / "eelnoud/eelnoud_publicconsultation_peep.json",
@@ -362,13 +365,13 @@ def test_court_decision_keys(mini_corpus: Path) -> None:
 def test_draft_keys_and_iterator(mini_corpus: Path) -> None:
     graph = load_draft(EIS, root=mini_corpus)
     (row,) = list(iter_rows(graph, "drafts"))
-    assert row.eis_number == EIS and row.phase == "PublicConsultation"
+    assert row.eis_number == EIS and row.phase == "Submission"
     assert row.amends_law_iris == (E + "RIIGI_Map",)
     assert load_draft("Draft_JDM26_0214", root=mini_corpus).isomorphic(graph)
     assert load_draft("riigi koosloome keskkond", root=mini_corpus).isomorphic(graph)
     rows = list(iter_drafts(phase="PublicConsultation", root=mini_corpus))
-    assert len(rows) == 2
-    assert list(iter_drafts(phase="Submission", root=mini_corpus)) == []
+    assert [r.eis_number for r in rows] == ["REM/24-0368"]
+    assert [r.eis_number for r in iter_drafts(phase="Submission", root=mini_corpus)] == [EIS]
 
 
 def test_eu_act_by_celex(mini_corpus: Path) -> None:

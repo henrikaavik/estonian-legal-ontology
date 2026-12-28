@@ -8,13 +8,12 @@ every tool result (see ``server._wire``) and every audit line
 
 Where each field comes from:
 
-* ``corpus_commit`` -- ``ESTLEG_CORPUS_COMMIT`` when set (the container
-  entrypoint exports the commit it checked out), else the ``HEAD`` commit read
+* ``corpus_commit`` -- ``ESTLEG_CORPUS_COMMIT`` when set (the operator
+  may supply an associated source commit), else the ``HEAD`` commit read
   straight from the corpus checkout's ``.git`` directory (no ``git``
   subprocess; handles detached heads, branch refs, ``packed-refs`` and
   worktree ``.git`` files). "" when the corpus is not a git checkout.
-* ``corpus_ref`` -- ``ESTLEG_CORPUS_REF`` (the release tag the entrypoint
-  pinned, e.g. ``v1.0.0``), else "".
+* ``corpus_ref`` -- ``ESTLEG_CORPUS_REF`` (the mounted release identifier), else "".
 * ``ontology_version`` -- ``owl:versionInfo`` of the corpus ``metadata.jsonld``.
 * ``evaluation_date`` -- the UTC calendar date the call was answered on.
   Status words such as "in force" are relative to this date.

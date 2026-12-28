@@ -2329,6 +2329,40 @@ class CombinedParityTarget:
     # so a stale overlay node is still flagged in the normal case. Prefixes
     # (not @type) so an overlay's generic owl:Ontology wrapper node is covered.
     extra_exempt_id_prefixes: tuple[str, ...] = ()
+    analytical_overlay: Path | None = None
+
+
+def _check_coverage_dates(combined_nodes: dict[str, dict], overlay_path: Path) -> None:
+    """Detect conflicting dates before SHACL merges the analytical layer by IRI."""
+    from estleg.generate_analytical_overlay import COVERAGE_AS_OF_KEY
+
+    if not overlay_path.is_file():
+        return  # A combined-only build has no second set of assertions.
+    if _is_lfs_pointer(overlay_path):
+        warn(f"{overlay_path.name}: materialise the Git LFS file to check coverage dates")
+        return
+    overlay = validate_json_syntax(overlay_path)
+    if not isinstance(overlay, dict):
+        return
+    dates: dict[str, set[str]] = defaultdict(set)
+    for nodes in (combined_nodes.values(), overlay.get("@graph", [])):
+        for node in nodes:
+            if not isinstance(node, dict) or COVERAGE_AS_OF_KEY not in node:
+                continue
+            nid = node.get("@id")
+            if isinstance(nid, str):
+                canonical = estleg_common.canonical_estleg_ref(nid) or nid
+                dates[canonical].update(jsonld_texts(node[COVERAGE_AS_OF_KEY]))
+    conflicts = sorted(nid for nid, values in dates.items() if len(values) > 1)
+    if conflicts:
+        example = conflicts[0]
+        error(
+            f"{overlay_path.name}: {len(conflicts)} conflicting {COVERAGE_AS_OF_KEY} "
+            f"dates after merging with combined_ontology.jsonld "
+            f"({example}: {', '.join(sorted(dates[example]))}). "
+            "Run scripts/generate_analytical_overlay.py --write with the same "
+            "ESTLEG_BUILD_EVALUATION_DATE as scripts/build_release_artifacts.py"
+        )
 
 
 def _check_combined_parity(target: CombinedParityTarget) -> None:
@@ -2349,6 +2383,8 @@ def _check_combined_parity(target: CombinedParityTarget) -> None:
             nid = node.get("@id")
             if isinstance(nid, str) and nid:
                 combined_nodes.setdefault(nid, node)
+    if target.analytical_overlay is not None:
+        _check_coverage_dates(combined_nodes, target.analytical_overlay)
     combined_ids = set(combined_nodes)
 
     source_ids = set(target.source_nodes)
@@ -2535,6 +2571,7 @@ def validate_combined_ontology(krr_dir: Path = KRR_DIR):
         source_nodes=source_nodes,
         allowlist_ids=allowlist_ids,
         extra_exempt_id_prefixes=tuple(extra_exempt_id_prefixes),
+        analytical_overlay=krr_dir / "analytical" / "analytical_overlay.jsonld",
         # #616: the dataset-level owl:Ontology version header is synthesised by
         # the builder (estleg_common.combined_ontology_header), not drawn from any
         # source peep, so it is a legitimate extra — like the graph-closure stubs.
@@ -4137,6 +4174,9 @@ def main(argv: list[str] | None = None):
     validate_internal_references(
         all_ids, internal_refs, extra_ids=external_reference_ids(krr_dir)
     )
+    # These whole-corpus collections are no longer used. In particular, do
+    # not keep millions of reference tuples live while parsing combined.
+    del all_ids, internal_refs, join_ids, self_replaced_ids
     validate_vocabulary_coverage(files)
     validate_canonical_tbox(krr_dir)
     validate_temporal_property_targets(files)
