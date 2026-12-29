@@ -464,16 +464,14 @@ def test_count_emitted_skips_non_legislation_nodes() -> None:
     assert counts["Regulation"]["total"] == 1
 
 
-def test_count_emitted_absent_inforce_counts_as_not_in_force() -> None:
-    """A node with no estleg:inForce property (upstream in_force was falsy/absent)
-    counts as not-in-force, mirroring the raw is_in_force_value semantics (#398)."""
+def test_count_emitted_absent_inforce_is_unknown() -> None:
     # No in_force key -> legislation_to_node emits no estleg:inForce property.
     node = mod.legislation_to_node(
         {"celex": "32016R0679", "title": "GDPR", "authors": []}, "Regulation"
     )
     assert "estleg:inForce" not in node
     counts = mod.count_emitted_by_doc_type([node])
-    assert counts["Regulation"] == {"total": 1, "in_force": 0, "not_in_force": 1}
+    assert counts["Regulation"] == {"total": 1, "in_force": 0, "not_in_force": 0, "unknown": 1}
 
 
 # ---------------------------------------------------------------------------
@@ -531,3 +529,67 @@ def test_fetch_dedup_merges_authors_and_keeps_earliest_deadline(monkeypatch) -> 
     assert items[0]["transposition_deadline"] == "2013-06-01"
     # The unrelated second item is untouched.
     assert items[1]["authors"] == ["COM"]
+
+
+def test_skip_country_author_and_placeholder_deadlines(monkeypatch):
+    authority = "http://publications.europa.eu/resource/authority/"
+    bindings = [
+        _celex_binding("32005D0520", author=authority + "country/MKD"),
+        _celex_binding("32005D0520", author=authority + "corporate-body/CONSIL"),
+        _celex_binding("32005D0520", author=authority + "country/MKD"),
+        _celex_binding("32011L0083", deadline="1001-01-01"),
+        _celex_binding("32011L0083", deadline="2013-06-01"),
+        _celex_binding("32011L0083", deadline="1002-02-02"),
+    ]
+    monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _: bindings)
+    items, _ = mod.fetch_legislation_type("cdm:directive")
+    assert items[0]["authors"] == ["CONSIL"]
+    assert items[1]["transposition_deadline"] == "2013-06-01"
+
+
+def test_explicit_false_is_not_unknown():
+    item = {"celex": "32005D0520", "title": "Otsus", "in_force": False}
+    node = mod.legislation_to_node(item, "Decision")
+    assert mod._node_in_force(node) is False
+    item["in_force"] = "unspecified"
+    assert mod._node_in_force(mod.legislation_to_node(item, "Decision")) is None
+
+
+def test_duplicate_binding_can_supply_missing_force_without_changing_deadline(monkeypatch):
+    empty = _celex_binding("32026L0001", deadline="1001-01-01")
+    supplied = {**empty, "inforce": {"value": "false"}}
+    for rows in ([empty, supplied], [supplied, empty]):
+        monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: rows)
+        items, _ = mod.fetch_legislation_type("cdm:directive")
+        assert items[0]["in_force"] == "false"
+        assert not items[0]["transposition_deadline"]
+
+
+def test_conflicting_force_cannot_be_chosen_by_binding_order(monkeypatch):
+    import pytest
+
+    bindings = [
+        {**_celex_binding("32026L0001"), "inforce": {"value": value}}
+        for value in ("false", "true")
+    ]
+    monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: bindings)
+    with pytest.raises(ValueError, match="Conflicting CELLAR"):
+        mod.fetch_legislation_type("cdm:directive")
+
+
+def test_force_status_in_graph_supports_json_ld_boolean_and_lexical_forms():
+    for value, expected in ((True, True), (False, False), ("1", True), ("0", False), ("?", None)):
+        assert mod._node_in_force({"estleg:inForce": value}) is expected
+        assert mod._node_in_force({"estleg:inForce": {"@value": value}}) is expected
+
+
+def test_title_variant_agrees_with_cellar_listing_in_both_orders(monkeypatch):
+    from estleg import build_source_index as builder
+
+    key = "32026L0001"
+    rows = [{**_celex_binding(key), "title": {"value": title}} for title in ("Z", "A")]
+    for order in (rows, rows[::-1]):
+        monkeypatch.setattr(mod, "sparql_query_with_retry", lambda _q: order)
+        monkeypatch.setattr(builder, "sparql_query_with_retry", lambda _q: order)
+        items, _ = mod.fetch_legislation_type("cdm:directive")
+        assert items[0]["title"] == builder._cellar(legislation="directive")[key] == "A"

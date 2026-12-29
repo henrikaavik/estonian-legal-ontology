@@ -76,8 +76,8 @@ JUDGE_FIELD = "estleg:judge"
 SCANNED_FIELDS: tuple[str, ...] = (*TEXT_FIELDS, JUDGE_FIELD)
 
 # The official RIK detail page (same endpoint and extractor the corpus was
-# scraped with — see ``generate_court_decisions._detail_url``).
-LIVE_DETAIL_URL = "https://rikos.rik.ee/?asjaNr="
+# scraped with — see ``generate_court_decisions.rikos_url_from_object_id``).
+LIVE_DETAIL_URL = "https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr="
 LIVE_MIN_INTERVAL_SECONDS = 2.0
 # The detail page is the source of ``estleg:legalText`` only; ``estleg:summary``
 # comes from the search-table abstract, which the detail page does not repeat,
@@ -352,6 +352,7 @@ class DecisionScan:
     by_field: dict[str, list[Candidate]] = field(default_factory=dict)
     judge_count: int = 0
     initials: int = 0
+    object_id: str = ""
 
     def all_candidates(self) -> list[Candidate]:
         return [c for cands in self.by_field.values() for c in cands]
@@ -367,6 +368,7 @@ def scan_decision(node: dict, detector: Detector) -> DecisionScan:
         year=decision_year(node),
         case_number=_literal_text(node.get("estleg:caseNumber")).strip(),
         judge_count=len(judges),
+        object_id=_literal_text(node.get("estleg:rikObjectId")).strip(),
     )
     for name in TEXT_FIELDS:
         text = _literal_text(node.get(name))
@@ -589,7 +591,7 @@ def build_live_report(results: list[tuple[DecisionScan, str, Counter[str]]], req
     return {
         "generated": BUILD_EVALUATION_DATE,
         "issue": "#720",
-        "endpoint": LIVE_DETAIL_URL + "<case_number>",
+        "endpoint": LIVE_DETAIL_URL + "<case_number>&failObjektId=<object_id>",
         "heuristic_version": HEURISTIC_VERSION,
         "definition": (
             "A sampled decision is re_identified when at least one unattributed "
@@ -604,7 +606,9 @@ def build_live_report(results: list[tuple[DecisionScan, str, Counter[str]]], req
         "sampled_case_numbers_sha256": sha256_hex(
             "\n".join(sorted(s.case_number for s, _v, _c in results))
         ),
-        "verdicts": {k: verdicts.get(k, 0) for k in ("consistent", "re_identified", "fetch_failed")},
+        "verdicts": {
+            k: verdicts.get(k, 0) for k in ("consistent", "re_identified", "fetch_failed")
+        },
         "candidate_status": {k: statuses.get(k, 0) for k in ("present", "initialised", "absent")},
         "by_year": {y: dict(sorted(c.items())) for y, c in sorted(by_year.items())},
         "re_identified_case_numbers": sorted(
@@ -613,10 +617,12 @@ def build_live_report(results: list[tuple[DecisionScan, str, Counter[str]]], req
     }
 
 
-def _default_fetch(case_number: str) -> str | None:
+def _default_fetch(scan: DecisionScan) -> str | None:
     from estleg.generate_court_decisions import fetch_decision_text
 
-    return fetch_decision_text(case_number, use_cache=False)
+    if not scan.object_id.isdecimal():
+        return None
+    return fetch_decision_text(scan.case_number, object_id=scan.object_id, use_cache=False)
 
 
 def run_live(
@@ -624,7 +630,7 @@ def run_live(
     out_path: Path,
     *,
     sample_size: int = LIVE_DEFAULT_SAMPLE,
-    fetch: Callable[[str], str | None] = _default_fetch,
+    fetch: Callable[[str], str | None] | None = None,
     env: dict[str, str] | None = None,
     min_interval: float = LIVE_MIN_INTERVAL_SECONDS,
     repo_root: Path = REPO_ROOT,
@@ -639,7 +645,8 @@ def run_live(
         if wait > 0:
             time.sleep(wait)
         last = time.monotonic()
-        verdict, counts = live_verdict(scan, fetch(scan.case_number))
+        official = _default_fetch(scan) if fetch is None else fetch(scan.case_number)
+        verdict, counts = live_verdict(scan, official)
         results.append((scan, verdict, counts))
     report = build_live_report(results, sample_size)
     save_json(out_path, report)

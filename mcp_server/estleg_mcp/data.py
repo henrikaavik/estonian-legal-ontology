@@ -1153,7 +1153,8 @@ def normalize_celex(raw: str) -> str:
 
     Strips surrounding whitespace and internal spaces, drops a leading
     ``CELEX:`` wrapper, and uppercases. ``32000 L0060``, ``celex:32000l0060``
-    and ``2000/60/EC`` all become ``32000L0060``. Returns ``""`` for an empty input.
+    and ``2000/60/EC`` all become ``32000L0060``. Legacy citations such as
+    ``92/106/EMÜ`` use a two-digit year in the 1958–1999 range.
     """
     text = (raw or "").strip()
     if not text:
@@ -1163,10 +1164,12 @@ def normalize_celex(raw: str) -> str:
         text = text[6:]
     text = text.upper()
     directive = re.fullmatch(
-        r"(?:DIRECTIVE|DIREKTIIV)?(\d{4})/(\d{1,4})/(?:EU|EL|EC|EÜ|EEC|EMÜ)", text
+        r"(?:DIRECTIVE|DIREKTIIV)?([0-9]{4}|5[89]|[6-9][0-9])/"
+        r"([0-9]{1,4})/(?:EU|EL|EC|EÜ|EEC|EMÜ)", text
     )
     if directive:
-        return f"3{directive[1]}L{directive[2].zfill(4)}"
+        year = directive[1] if len(directive[1]) == 4 else "19" + directive[1]
+        return f"3{year}L{directive[2].zfill(4)}"
     return text
 
 
@@ -1593,17 +1596,27 @@ def _transposition_mappings() -> list[Node]:
                     "cellar_nim",
                 )
 
+    def read_act(path: Path, slug: str, kind: str, title: str) -> None:
+        act = act_node(_graph_of(path))
+        if not act:
+            return
+        for field, evidence in (
+            ("estleg:transposesDirective", "cellar_nim"),
+            ("estleg:transposesDirectiveAsserted", "rt_ntm"),
+        ):
+            for celex in _linked_celexes(act.get(field)):
+                add(celex, slug, {"national_title": act_title(act) or title}, evidence)
+                if kind == "regulation":
+                    pairs[celex, slug].update(matched_act_kind=kind, rt_url=rt_url(act))
+
     for slug, rec in _records_by_slug().items():
         for filename in rec.files:
-            act = act_node(_graph_of(krr_dir() / filename))
-            if not act:
-                continue
-            for field, evidence in (
-                ("estleg:transposesDirective", "cellar_nim"),
-                ("estleg:transposesDirectiveAsserted", "rt_ntm"),
-            ):
-                for celex in _linked_celexes(act.get(field)):
-                    add(celex, slug, {"national_title": act_title(act) or rec.title}, evidence)
+            read_act(krr_dir() / filename, slug, "law", rec.title)
+    # The law INDEX does not cover state regulations. Match the filename
+    # slugs used by the NIM mapper so both kinds of evidence share one row.
+    for path in sorted((krr_dir() / "regulations" / "riik").glob("*_peep.json")):
+        slug = path.name.removesuffix("_peep.json")
+        read_act(path, slug, "regulation", _title_from_slug(slug))
     return list(pairs.values())
 
 
@@ -2503,7 +2516,35 @@ def _curia_or_eurlex_url(node: Node) -> str:
     return eurlex_url(own) if own else ""
 
 
-_CURIA_METHODS = ("cellar-interprets", "title-regex", "cellar-cites", "interpretsEULaw", "celex-mention", "full-text")
+_CURIA_METHODS = ("cellar-interprets", "title-regex", "cellar-cites", "interpretsEULaw", "celex-mention", "full-text", "reviewed-reference")
+
+
+@lru_cache(maxsize=1)
+def _curia_review(path: Path) -> tuple[dict, dict]:
+    """Cross-check the review report against the linked decision in the graph."""
+    report = _load_json(path)
+    if not isinstance(report, dict) or not isinstance(report.get("reviewed_references"), dict):
+        return {}, {}
+    reviewed = {
+        doc: {act for act in targets if isinstance(act, str) and re.fullmatch(r"3[0-9]{4}L[0-9]{4}", act)}
+        for doc, targets in report["reviewed_references"].items()
+        if re.fullmatch(r"6[0-9]{4}[A-Z]{2}[0-9]{4}", doc) and isinstance(targets, list)
+    }
+    corrections = {}
+    rows = report.get("reference_corrections")
+    if not isinstance(rows, list):
+        return reviewed, corrections
+    for row in rows:
+        fields = ("document", "method", "original", "corrected")
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in fields):
+            continue
+        doc = row["document"]
+        if (row["method"] in ("title-regex", "full-text")
+                and row["corrected"] in reviewed.get(doc, ())
+                and re.fullmatch(r"3[0-9]{4}L[0-9]{4}", row["original"])
+                and row["original"] != row["corrected"]):
+            corrections[doc] = {key: row[key] for key in fields}
+    return reviewed, corrections
 
 
 @lru_cache(maxsize=1)
@@ -2580,6 +2621,7 @@ def eu_case_law_for_directive(
     references = body_index.get("by_act", {}).get(needle, {})
     scanned = body_index.get("scanned", {})
     body_matches: dict[str, str] = {}
+    corrected: dict[str, dict] = {}
     matches: dict[str, set[str]] = {}
     full: dict[str, Node] = {}
     for node in _curia_decisions():
@@ -2591,7 +2633,25 @@ def eu_case_law_for_directive(
         methods = set(indexed.get(own, ())) if indexed is not None else _curia_graph_evidence(node, needle)
         if not methods and _node_mentions_celex(node, needle, pattern):
             methods.add("celex-mention")
-        if own in references and own in scanned:
+        body_match = own in references and own in scanned
+        if "dcterms:references" in node:
+            reviewed, corrections = _curia_review(krr_dir() / "curia/curia_eu_link_report.json")
+            links = _linked_celexes(node["dcterms:references"])
+            if needle in links and needle in reviewed.get(own, []):
+                methods.add("reviewed-reference")
+            correction = corrections.get(own)
+            if correction and correction["corrected"] in links:
+                # A misprint in one translation cannot invalidate independent
+                # evidence such as a CELLAR citation or a different language.
+                method = correction["method"]
+                if needle == correction["original"]:
+                    if method == "title-regex":
+                        methods.discard(method)
+                    elif body_match and scanned[own][0] == "EN":
+                        body_match = False
+                if needle == correction["corrected"]:
+                    corrected[key] = correction
+        if body_match:
             methods.add("full-text")
             if key not in body_matches or not own.endswith("_EXT"):
                 body_matches[key] = own
@@ -2616,6 +2676,8 @@ def eu_case_law_for_directive(
             "match_basis": ordered[0],
             "evidence": ordered,
         }
+        if key in corrected:
+            row["reference_correction"] = corrected[key]
         if body_index:
             row["full_text_checked"] = key in body_matches or _text(node.get("estleg:celexNumber")) in scanned
         if key in body_matches:
@@ -2883,16 +2945,11 @@ _EURLEX_DIRECTIVES_REL = ("eurlex", "eurlex_directives_peep.json")
 
 def _json_bool(value: Any) -> bool | None:
     """xsd:boolean JSON-LD value -> bool, or ``None`` when absent / unparseable."""
-    if isinstance(value, bool):
-        return value
     raw = value.get("@value") if isinstance(value, dict) else value
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, str):
-        if raw.strip().lower() == "true":
-            return True
-        if raw.strip().lower() == "false":
-            return False
+        return {"true": True, "false": False, "1": True, "0": False}.get(raw.strip().casefold())
     return None
 
 
@@ -2945,7 +3002,8 @@ def _transposing_laws_by_celex() -> dict[str, list[str]]:
     for row in _transposition_mappings():
         celex = _text(row.get("directive_celex"))
         slug = _text(row.get("matched_law_name"))
-        add(celex, slug if slug in _records_by_slug() else law_slug_for_iri(slug))
+        known = slug in _records_by_slug() or row.get("matched_act_kind") == "regulation"
+        add(celex, slug if known else law_slug_for_iri(slug))
     return out
 
 
@@ -2965,11 +3023,20 @@ def transposition_status(celex: str) -> dict[str, Any] | None:
         return None
     slugs = _transposing_laws_by_celex().get(rec["celex"], [])
     records = _records_by_slug()
+    regulations = {
+        row["matched_law_name"]: row for row in _transposition_mappings()
+        if row.get("matched_act_kind") == "regulation" and row["directive_celex"] == rec["celex"]
+    }
     laws = [
         {
             "name": slug,
-            "title": records[slug].title if slug in records else _title_from_slug(slug),
-            "rt_url": rt_url_for_slug(slug),
+            "title": records[slug].title if slug in records else (
+                _text(regulations.get(slug, {}).get("national_title")) or _title_from_slug(slug)
+            ),
+            "rt_url": (
+                _guarded_rt(regulations[slug].get("rt_url", ""))
+                if slug in regulations else rt_url_for_slug(slug)
+            ),
         }
         for slug in slugs
     ]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -264,7 +265,8 @@ def test_stale_cached_redaction_never_overwrites_the_current_one(tmp_path):
             assert root[ntm.PROPERTY] == expected, (order, name)
 
 
-def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
+@pytest.mark.parametrize("group", ["", "5"])
+def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path, group):
     """Some RT XML carries a UUID globaalID while the root has the numeric
     API id; the fetch_content_hashes.json attestation bridges the two."""
     krr = tmp_path / "krr"
@@ -273,8 +275,6 @@ def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
     _write(krr / "INDEX.json", {"laws": [{"name": "leping", "files": ["leping_peep.json"]}]})
     _write(krr / "eurlex" / "eurlex_directives_peep.json", {"@graph": [
         {"@id": "estleg:EU_32001L0029", "estleg:celexNumber": "32001L0029"}]})
-    _write(krr / "fetch_content_hashes.json", {"leping": {
-        "globalId": "204112010005", "cacheFile": "data/riigiteataja/leping__tid5.xml"}})
     rt = tmp_path / "rt"
     rt.mkdir()
     (rt / "leping__tid5.xml").write_text(
@@ -284,10 +284,27 @@ def test_attested_cache_file_writes_despite_uuid_globaalid(tmp_path):
         "</normtehnmarkusTekst></normtehnmarkus></akt>",
         encoding="utf-8",
     )
+    cache = rt / "leping__tid5.xml"
+    if group:
+        cache.write_text(cache.read_text().replace(
+            "</metaandmed>", f"<terviktekstiGrupiID>{group}</terviktekstiGrupiID></metaandmed>"
+        ))
+    _write(krr / "fetch_content_hashes.json", {"leping": {
+        "globalId": "204112010005", "terviktekstId": "5",
+        "cacheFile": "data/riigiteataja/leping__tid5.xml",
+        "sha256": hashlib.sha256(cache.read_bytes()).hexdigest(),
+    }})
     stats = ntm.apply_ntm([rt], krr_dir=krr)
     assert stats["xml_other_redaction"] == []
     root = json.loads((krr / "leping_peep.json").read_text(encoding="utf-8"))["@graph"][0]
     assert root[ntm.PROPERTY] == [{"@id": "estleg:EU_32001L0029"}]
+
+    # A different revision stored under the attested name must not clear the link.
+    before = (krr / "leping_peep.json").read_bytes()
+    cache.write_text(cache.read_text().replace("2001/29/EÜ", "2005/10/EÜ"))
+    stats = ntm.apply_ntm([rt], krr_dir=krr)
+    assert (krr / "leping_peep.json").read_bytes() == before
+    assert stats["xml_rejected"] == [cache.name]
 
 
 def test_old_cached_redaction_cannot_replace_current_assertions(tmp_path):
@@ -300,3 +317,100 @@ def test_old_cached_redaction_cannot_replace_current_assertions(tmp_path):
     before = path.read_bytes()
     ntm.apply_ntm([rt / "tubakaseadus__tid99.xml"], krr_dir=krr)
     assert path.read_bytes() == before
+
+
+def test_ntm_oversized_attachment_requires_reviewed_xml(tmp_path, monkeypatch):
+    proof = ntm.rt_source_evidence
+    monkeypatch.setattr(proof, "_XML_MAX_BYTES", 512)
+    path = tmp_path / "reg_123.xml"
+    payload = _xml("5", "Direktiiv 2001/29/EÜ").replace(
+        "</akt>", '<fail failVorming="pdf">' + "A" * 800 + "</fail></akt>"
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(proof, "load_evidence", lambda: {})
+    with pytest.raises(ValueError, match="verified digest"):
+        ntm.parse_ntm_xml(path)
+    evidence = {"123": {"sha256": hashlib.sha256(payload).hexdigest()}}
+    monkeypatch.setattr(proof, "load_evidence", lambda: evidence)
+    assert ntm.parse_ntm_xml(path)["celexes"] == ["32001L0029"]
+    path.write_bytes(payload + b" ")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        ntm.parse_ntm_xml(path)
+
+
+def test_missing_evidence_only_rejects_the_oversized_xml(tmp_path, monkeypatch):
+    krr, rt = _fixture_corpus(tmp_path)
+    big = rt / "000.xml"
+    big.write_bytes(b"x" * 2049)
+    monkeypatch.setattr(ntm.rt_source_evidence, "_XML_MAX_BYTES", 2048)
+
+    def missing():
+        raise FileNotFoundError("no local evidence registry")
+
+    monkeypatch.setattr(ntm.rt_source_evidence, "load_evidence", missing)
+    stats = ntm.apply_ntm([rt], krr_dir=krr)
+    assert stats["xml_rejected"] == [big.name]
+    assert stats["files_changed"] > 0
+
+
+@pytest.mark.parametrize(
+    ("tid", "gid", "item", "original", "corrected"),
+    [
+        (
+            "1000261",
+            "103092021009",
+            "direktiiv 91/26/EMÜ porikaitsesüsteeme (EÜT L 103, 23.4.1991, lk 5–28)",
+            "31991L0026",
+            "31991L0226",
+        ),
+        (
+            "1040317",
+            "113072023060",
+            "direktiiv (EL) 2015/562 arvutusmeetodid ja aruandlusnõuded (ELT L 107, 25.04.2015, lk 26)",
+            "32015L0562",
+            "32015L0652",
+        ),
+    ],
+)
+def test_ntm_number_correction_requires_matching_revision_subject_and_publication(
+    tmp_path,
+    tid,
+    gid,
+    item,
+    original,
+    corrected,
+):
+    krr, rt = _fixture_corpus(tmp_path)
+    path = krr / "regulations/riik" / f"test_t{tid}_peep.json"
+    _write(
+        path,
+        {"@graph": [{"@id": "estleg:Reg_Map", "@type": ["estleg:Act"], "estleg:globalId": gid}]},
+    )
+    _write(
+        krr / "eurlex/eurlex_directives_peep.json",
+        {
+            "@graph": [{"@id": "estleg:EU_" + corrected, "estleg:celexNumber": corrected}],
+        },
+    )
+    xml = rt / "test.xml"
+    xml.write_text(_xml(tid, item).replace(">1</globaalID>", f">{gid}</globaalID>"))
+    parsed = ntm.parse_ntm_xml(xml)
+    assert parsed["celexes"] == [original]
+    stats = ntm.apply_ntm([xml], krr_dir=krr)
+    assert stats["directives_not_in_eurlex"] == []
+    (change,) = ntm.build_report(krr, run_stats=stats)["last_run"]["reference_corrections"]
+    assert (change["original"], change["corrected"], change["global_id"]) == (
+        original,
+        corrected,
+        gid,
+    )
+    assert json.loads(path.read_bytes())["@graph"][0][ntm.PROPERTY] == [
+        {"@id": "estleg:EU_" + corrected}
+    ]
+    for update in (
+        {"global_id": "2"},
+        {"tervikteksti_id": "3"},
+        {"texts": [item.replace("lk ", "lk 1")]},
+        {"texts": [item.replace("porikaitsesüsteeme", "muu").replace("arvutusmeetodid", "muu")]},
+    ):
+        assert ntm._resolve_references({**parsed, **update}, []) == [original]

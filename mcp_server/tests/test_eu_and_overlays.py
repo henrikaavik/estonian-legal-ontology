@@ -6,6 +6,7 @@ peeps. Overlay tests either use fixtures or open a single small harm_*.json.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -298,3 +299,55 @@ def test_body_evidence_and_unavailable_text(monkeypatch):
     assert hit["full_text_match"]["language"] == "ET"
     (other,) = server.eu_case_law_for_directive("61996CJ0080")
     assert other["full_text_checked"] is False
+
+
+@pytest.mark.parametrize(("code", "method", "target"), [
+    ("62012CC0556", "full-text", "32002L0019"),
+    ("62012CJ0475", "title-regex", "32002L0021"),
+])
+def test_review_changes_only_the_document_and_channel_in_error(tmp_path, monkeypatch, code, method, target):
+    original, valid = "32002L0012", "62019CJ0235"
+    monkeypatch.setattr(data, "krr_dir", lambda: tmp_path)
+    (tmp_path / "curia").mkdir()
+    correction = {"document": code, "method": method, "original": original, "corrected": target}
+    report = {
+        "reviewed_references": {code: [target], valid: [original]},
+        "reference_corrections": [None, {"document": []}, {**correction, "extra": "omit"}],
+    }
+    (tmp_path / "curia/curia_eu_link_report.json").write_text(json.dumps(report))
+    decisions = [
+        {"estleg:celexNumber": doc, "dcterms:references": [{"@id": f"estleg:EU_{act}"}]}
+        for doc, act in [(code, target), (valid, original)]
+    ]
+    monkeypatch.setattr(data, "_curia_decisions", lambda: decisions)
+    indexed = {target: {code: ["cellar-cites"]}, original: {code: []}}
+    body = {
+        "scanned": {doc: ["EN", "fixture", "digest"] for doc in (code, valid)},
+        "by_act": {original: {valid: "2002/12"}},
+    }
+    if method == "full-text":
+        body["by_act"][original][code] = "2002/12"
+    else:
+        indexed[original][code].append("title-regex")
+    monkeypatch.setattr(data, "_curia_evidence", lambda: indexed)
+    monkeypatch.setattr(data, "_curia_full_text", lambda: body)
+    (good,) = server.eu_case_law_for_directive(original)
+    assert good["ecli_or_celex"] == valid
+    assert good["full_text_match"]["reference"] == "2002/12"
+    assert good["evidence"] == ["full-text", "reviewed-reference"]
+    (fixed,) = server.eu_case_law_for_directive(target, evidence="reviewed-reference")
+    assert fixed["reference_correction"] == correction
+    assert fixed["evidence"] == ["cellar-cites", "reviewed-reference"]
+    assert "full_text_match" not in fixed
+    # Another language and official evidence are independent of this finding.
+    indexed[original][code].append("cellar-interprets")
+    (official,) = data.eu_case_law_for_directive(original, evidence="cellar-interprets")
+    assert official["evidence"] == ["cellar-interprets"]
+    if method == "full-text":
+        body["scanned"][code][0] = "FR"
+        assert len(data.eu_case_law_for_directive(original, evidence="full-text")) == 2
+        body["scanned"][code][0] = "EN"
+    # A report copied to an unlinked graph cannot suppress or create hits.
+    decisions[0]["dcterms:references"] = []
+    assert not data.eu_case_law_for_directive(target, evidence="reviewed-reference")
+    assert len(data.eu_case_law_for_directive(original)) == 2

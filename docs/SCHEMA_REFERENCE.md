@@ -610,7 +610,14 @@ SELECT ?reg ?title ?preamble WHERE {
 ## EU Legislation Classes
 
 ### EULegislation (`estleg:EULegislation`)
-Represents a European Union legal act available in Estonian. Source: [EUR-Lex](https://eur-lex.europa.eu)
+Represents a European Union legal act from [EUR-Lex](https://eur-lex.europa.eu).
+The primary inventory requires an Estonian title. A directive referenced by an
+Estonian national implementing measure, a Riigi Teataja technical note or a
+CELLAR interpretation or citation from a covered EU court document may lack
+one. In that case the importer requires a directive work in CELLAR with the
+exact CELEX and an English title. It uses `@en` for the label and title, adds
+the CELLAR work URI to `owl:sameAs` and points `estleg:eurLexLink` to English.
+A reference alone establishes neither legal force nor transposition.
 
 ### EUDocumentType (`estleg:EUDocumentType`)
 Classifies the type of EU legal act.
@@ -635,13 +642,15 @@ Each individual whose code is in the Publications Office corporate-body
 authority table carries `owl:sameAs`
 `<http://publications.europa.eu/resource/authority/corporate-body/{CODE}>`
 (#709). The code is `estleg:euInstitutionCode`, or the CELLAR author code the
-`EUInst_*` slug was minted from. 46 of the 66 individuals match, six of them
-on concepts the authority marks deprecated, such as `CST` (Civil Service
-Tribunal). The other 20 codes, such as the `EP*` committee codes and `CMT*`,
-are not in the table and get no link. The lookup is cached in
-`data/eu_corporate_body_authority.json` and read by `consolidate_tbox.py`.
+`EUInst_*` slug was minted from. The authority snapshot for the December
+2026 release matches all 94 individuals. The authority marks 13 of those
+codes as deprecated. New codes receive links only after a match in
+`data/eu_corporate_body_authority.json`, read by `consolidate_tbox.py`.
 
-The four rows above are the most common institutions; `estleg:EUInst_*` is an **open set**. The corpus materialises one `estleg:EUInstitution` individual per authoring body actually seen in EUR-Lex (currently ~66 distinct `EUInst_*` IRIs, e.g. agencies, joint bodies, and committees), so consumers should treat any `estleg:EUInst_*` IRI as a valid institution rather than filtering to a fixed list.
+The four rows above show the most common institutions. The set of
+`estleg:EUInst_*` identifiers is open. Each authoring body found in EUR-Lex
+has an `estleg:EUInstitution` individual, including agencies, joint bodies
+and committees. Consumers should accept new identifiers as they appear.
 
 ### EU Legislation Properties
 
@@ -978,7 +987,7 @@ The citation graph is still a single flat `estleg:references` / `estleg:referenc
 |----------|--------|-------|-------------|
 | `estleg:transposesDirective` | Act | EULegislation (IRI) | EU directive transposed by this act: a CELLAR national implementing measure (NIM) for Estonia matched to a law or, since #711, a state regulation under `regulations/riik/`. **This** (and `krr_outputs/reports/transposition_mapping.json`) is Estonian transposition — not the HarmonisationLink layer. No `rdfs:range` (cross-bucket stubs, #563). |
 | `estleg:transposedBy` | EULegislation | Act (IRI) | Inverse: Estonian act (law or state regulation) transposing this directive |
-| `estleg:transposesDirectiveAsserted` | Act | EULegislation (IRI) | EU directive that the act's **own** Riigi Teataja normitehniline märkus (`<normtehnmarkus>`) names (#711, `extract_ntm_directives.py`). Independent of the CELLAR-notified `transposesDirective`, so the two can be diffed; `krr_outputs/reports/ntm_directives.json` lists asserted-not-notified and notified-not-asserted pairs per act. Written on every root of a multipart law. No `rdfs:range`. |
+| `estleg:transposesDirectiveAsserted` | Act | EULegislation (IRI) | EU directive that the act's **own** Riigi Teataja normitehniline märkus (`<normtehnmarkus>`) names (#711, `extract_ntm_directives.py`). Independent of the CELLAR-notified `transposesDirective`, so the two can be diffed; `krr_outputs/reports/ntm_directives.json` lists asserted-not-notified and notified-not-asserted pairs per act. Written on every root of a multipart law. For a verified numbering error the report records the original and resolved CELEX, RT revision and Official Journal citation in `last_run.reference_corrections`. No `rdfs:range`. |
 | `estleg:transpositionStatus` | EULegislation | `xsd:string`, `sh:in ("transposed" "no_measure_required" "no_evidence_in_corpus")` | Three-valued **corpus** status of a directive (#711), stamped on every directive with a `transpositionDeadline` or any evidence. `transposed`: a transposing act is in the corpus (`transposedBy` or `transposesDirectiveAsserted`) — evidence of a measure, not of complete or correct transposition. `no_measure_required`: no act, but Estonia notified CELLAR that no national measure is necessary. `no_evidence_in_corpus`: neither. There is deliberately **no "not transposed" value**. The pre-#711 act-level values `full` / `partial` / `unknown` are retired (only `"unknown"` was ever emitted, on 127 law peeps; removed). |
 
 > **Monitoring product (issue #711).** `krr_outputs/exports/transposition_gap.csv` has one row per stamped directive: `celex, directive_iri, title, in_force, transposition_deadline, deadline_passed, status_as_of, transposition_status, evidence, notified_acts, asserted_acts, eurlex_url`. `evidence` is a `;`-list of `cellar_nim`, `rt_ntm`, `cellar_no_measure_required`; `deadline_passed` is evaluated against the pinned `status_as_of` build date. The naive query "deadline past and no `transposedBy`" is **not** a list of infringements: read `transposition_status` instead. Operator and consumer notes: [docs/TRANSPOSITION.md](TRANSPOSITION.md).

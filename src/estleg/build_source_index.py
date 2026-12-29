@@ -25,12 +25,18 @@ from xml.etree import ElementTree as ET
 from requests import RequestException
 
 from estleg import (
+    cellar_inventory,
     eis_listings,
     law_structure,
     riigiteataja_common as rt,
     rt_source_evidence as proof,
 )
 from estleg.eurlex_common import sparql_query_with_retry
+from estleg.generate_eu_legislation import (
+    CELLAR_WORK,
+    fetch_referenced_directives,
+    reference_url,
+)
 from estleg.estleg_common import KRR_DIR, allowed_get, save_json
 from estleg.generate_court_decisions import rikos_url_from_object_id
 from estleg.generate_regulations import html_paragraph_id_suffix
@@ -87,6 +93,10 @@ def inventory(rows: list[dict], day: str) -> dict[str, dict]:
 _EU_TYPES = {"regulation": "R", "directive": "L", "decision": "D"}
 
 
+def _primary_act_pattern(letter: str) -> str:
+    return rf"3[0-9]{{4}}{letter}[0-9]+(?:[(][0-9]+[)])?"
+
+
 def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) -> dict[str, str]:
     # Separate queries avoid losing large classes from the DISTINCT/ORDER
     # BY result. The public endpoint may return HTTP 200 on truncation.
@@ -94,7 +104,7 @@ def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) ->
         # A CDM class alone misses subclasses, e.g. decision_implementing.
         # Keep the original legal acts, excluding separately numbered corrigenda.
         letter = _EU_TYPES[legislation]
-        pattern = rf"3[0-9]{{4}}{letter}[0-9]+(?:[(][0-9]+[)])?"
+        pattern = _primary_act_pattern(letter)
         selection = f'FILTER(REGEX(str(?celex),"^3[0-9]{{4}}{letter}[0-9]"))'
         columns = "?celex ?title"
     else:
@@ -117,7 +127,9 @@ def _cellar(*, classes: tuple[str, ...] = (), legislation: str | None = None) ->
         key = row["celex"]["value"]
         if legislation and not re.fullmatch(pattern, key):
             continue
-        title = row["title"]["value"] if legislation else key
+        title = row["title"]["value"].strip() if legislation else key
+        if not title:
+            continue
         result[key] = min(result.get(key, title), title)
     if not result:
         raise ValueError("No matching CELLAR results")
@@ -285,6 +297,12 @@ def fetch_lists(folder: Path, day: str) -> None:
     fetch_court(folder, day)
     fetch_eurlex(folder)
     fetch_curia(folder)
+    (folder / "supplement-titles.json").unlink(missing_ok=True)
+    if INDEX.is_file():
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            for source in ("curia", "eurlex"):
+                old = db.execute("SELECT identifier FROM records WHERE source=?", (source,))
+                supplement_cellar(folder, source, {row[0] for row in old}, report=True)
 
 
 def fetch_parliament(folder: Path):
@@ -311,10 +329,74 @@ def fetch_court(folder: Path, day: str) -> None:
         time.sleep(RATE_DELAY)
 
 
+def _bulk_gap_too_large(source: str, previous: set[str], missing: set[str]) -> bool:
+    if source == "curia":
+        return cellar_inventory.excessive_gap(previous, missing)
+    # Corrections and other sectors cannot occur in the primary-act
+    # queries. Bound their lookups too, but measure truncation per query.
+    if len(missing) > cellar_inventory.MAX_CONFIRMATIONS:
+        return True
+    for letter in _EU_TYPES.values():
+        pattern = re.compile(_primary_act_pattern(letter))
+        expected = set(filter(pattern.fullmatch, previous))
+        if cellar_inventory.excessive_gap(expected, missing & expected):
+            return True
+    return False
+
+
+def supplement_cellar(
+    folder: Path, source: str, previous: set[str], *, report: bool = False
+) -> int:
+    """Recheck the previous release's identifiers outside the current bulk query."""
+    if source == "curia":
+        current = set(_read(folder / "curia.json"))
+    elif source == "eurlex":
+        current = {key for kind in _EU_TYPES for key in _read(folder / f"{kind}-titles.json")}
+        # These targets have a separate, freshly verified inventory. They
+        # are absent from the Estonian bulk query by design.
+        references = _reference_titles(folder)
+        # Exclude these from both sides of the bulk-loss calculation. A
+        # growing English inventory must not increase the Estonian budget.
+        previous = previous - references.keys()
+    else:
+        raise ValueError(f"Unknown CELLAR source: {source}")
+    missing = previous - current
+    confirmed = {}
+    if not _bulk_gap_too_large(source, previous, missing):
+        confirmed = cellar_inventory.confirm_gaps(missing)
+    if report:
+        path = folder / f"{source}-missing.json"
+        unresolved = missing - confirmed.keys()
+        if unresolved:
+            save_json(path, sorted(unresolved))
+        else:
+            path.unlink(missing_ok=True)
+    if source == "curia":
+        save_json(folder / "curia.json", sorted(current.union(confirmed)))
+    else:
+        save_json(folder / "supplement-titles.json", confirmed)
+    return len(confirmed)
+
+
 def fetch_eurlex(folder: Path):
     for kind in _EU_TYPES:
         save_json(folder / f"{kind}-titles.json", _cellar(legislation=kind))
         time.sleep(1)
+    present = set(_read(folder / "directive-titles.json"))
+    references = fetch_referenced_directives(present, KRR_DIR)
+    save_json(
+        folder / "directive-references.json",
+        {
+            row["celex"]: {"title": row["title_en"].strip(), "work": row["cellar_uri"]}
+            for row in references
+        },
+    )
+
+
+def _reference_titles(folder: Path) -> dict:
+    # Inventories captured before support for reference-only titles lack this file.
+    path = folder / "directive-references.json"
+    return _read(path) if path.exists() else {}
 
 
 def fetch_curia(folder: Path):
@@ -434,17 +516,23 @@ def _record(db, source, identifier, label, alias, **details):
     )
 
 
-def _mark(db, source, day, coverage):
+def _record_digest(db, source, *, prior=False):
+    table = "prior.records" if prior else "main.records"
     digest = hashlib.sha256()
     count = 0
     for row in db.execute(
-        "SELECT identifier,label,alias,details FROM records WHERE source=? ORDER BY identifier",
+        f"SELECT identifier,label,alias,details FROM {table} WHERE source=? ORDER BY identifier",
         (source,),
     ):
         count += 1
         digest.update(json.dumps(row, ensure_ascii=False).encode())
     if not count:
         raise ValueError(f"Refusing empty {source} inventory")
+    return count, digest
+
+
+def _mark(db, source, day, coverage):
+    count, digest = _record_digest(db, source)
     if source in RT_KINDS:
         for section in db.execute(
             """
@@ -551,7 +639,7 @@ def index_court(db, folder: Path, day: str):
                 row["case_nr"],
                 date=datetime.strptime(row["date"], "%d.%m.%Y").date().isoformat(),
                 kind=row["decision_type"],
-                url=rikos_url_from_object_id(oid),
+                url=rikos_url_from_object_id(oid, row["case_nr"]),
             )
     _mark(db, "riigikohus", day, "metadata")
 
@@ -586,12 +674,43 @@ def index_parliament(db, folder: Path, day: str):
 
 def index_eurlex(db, folder: Path, day: str):
     _index_celex(db, folder, _EU_TYPES)
+    path = folder / "supplement-titles.json"
+    if path.exists() and _read(path):
+        _index_celex(db, folder, ("supplement",))
+    for celex, row in _reference_titles(folder).items():
+        if not CELLAR_WORK.fullmatch(row["work"]) or not row["title"].strip():
+            raise ValueError(f"Invalid directive reference for {celex}")
+        _record(
+            db,
+            "eurlex",
+            celex,
+            row["title"],
+            celex,
+            url=reference_url(celex),
+            category="directive",
+            reference_only=True,
+            title_language="en",
+            cellar_uri=row["work"],
+        )
     _mark(db, "eurlex", day, "titles")
 
 
 def index_curia(db, folder: Path, day: str):
     _index_celex(db, folder, ("curia",))
     _mark(db, "curia", day, "identifiers")
+
+
+def _supplement_category(celex: str) -> str:
+    from estleg.generate_eu_legislation import classify_eu_doc_type
+
+    for kind, letter in _EU_TYPES.items():
+        if re.match(rf"3[0-9]{{4}}{letter}[0-9]", celex):
+            return kind
+    # Reuse the graph's sector 4 and 5 overrides.
+    effective = classify_eu_doc_type(celex, "Regulation")
+    if effective is None:
+        raise ValueError(f"Unknown EUR-Lex document type for {celex}")
+    return effective.lower()
 
 
 def _index_celex(db, folder: Path, kinds):
@@ -608,7 +727,33 @@ def _index_celex(db, folder: Path, kinds):
             url = "https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:" + quote(
                 celex, safe=""
             )
-            _record(db, source, celex, title, celex, url=url, category=kind)
+            category = kind
+            if kind == "supplement":
+                # The supplement is a transport file, not a document type.
+                category = _supplement_category(celex)
+            _record(db, source, celex, title, celex, url=url, category=category)
+
+
+def missing_identifiers(db, source: str) -> list[str]:
+    return [
+        row[0]
+        for row in db.execute(
+            """
+            SELECT identifier FROM prior.records WHERE source=?
+            EXCEPT SELECT identifier FROM main.records WHERE source=?
+            ORDER BY identifier""",
+            (source, source),
+        )
+    ]
+
+
+def require_court_eu_identifiers(db, target: Path) -> None:
+    """Reject silent losses during a full rebuild or a graph-only refresh."""
+    uri = target.resolve().as_uri() + "?mode=ro"
+    db.execute("ATTACH DATABASE ? AS prior", (uri,))
+    for source in ("riigikohus", "eurlex", "curia"):
+        if missing_identifiers(db, source):
+            raise ValueError(f"Unconfirmed {source} identifier loss")
 
 
 def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, allow_gaps=False):
@@ -618,7 +763,7 @@ def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, all
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         pending = Path(tmp) / "pending.db"
-        with closing(sqlite3.connect(pending)) as db:
+        with closing(sqlite3.connect(pending, uri=True)) as db:
             db.executescript(SCHEMA)
             with db:
                 for source in RT_KINDS:
@@ -634,6 +779,8 @@ def build(folder: Path, day: str, cache: Path, target: Path, *, fetch=False, all
                     )
                     print(source, stats, flush=True)
                 index_metadata(db, folder, day)
+                if target.is_file():
+                    require_court_eu_identifiers(db, target)
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("SQLite integrity check failed")
         pending.replace(target)
@@ -659,6 +806,11 @@ def main():
         folder.mkdir(exist_ok=True, parents=True)
         (folder / "date").unlink(missing_ok=True)
         fetch_lists(folder, day)
+        unresolved = [s for s in ("curia", "eurlex") if (folder / f"{s}-missing.json").exists()]
+        if unresolved:
+            parser.error(
+                f"Identifier loss for {', '.join(unresolved)}. See {folder}/*-missing.json"
+            )
         (folder / "date").write_text(day)
     build(
         folder, day, CACHE / "sources" / "xml", INDEX, fetch=args.fetch, allow_gaps=args.allow_gaps

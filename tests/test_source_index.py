@@ -289,6 +289,11 @@ def test_complete_offline_replay_is_stable_and_fails_closed(tmp_path, monkeypatc
     previous = target.read_bytes()
     builder.build(*args)
     assert previous == target.read_bytes()
+    # Replacing a lost CELEX with a new one preserves the count but loses data.
+    put("curia", ["61993CJ0002"])
+    with pytest.raises(ValueError, match="identifier"):
+        builder.build(*args, allow_gaps=True)
+    assert previous == target.read_bytes()
     put("curia", [])
     with pytest.raises(ValueError, match="Empty CELLAR"):
         builder.build(*args, allow_gaps=True)
@@ -550,3 +555,55 @@ def test_rt_never_combines_incomplete_pages(monkeypatch):
     with pytest.raises(ValueError, match="Duplicate redactions"):
         builder.fetch_rt("kov", DAY)
     assert len(set(sizes)) == len(sizes) == 3
+
+
+def test_supplement_cellar_only_adds_confirmed_gaps(tmp_path, monkeypatch):
+    def lookup(keys):
+        assert keys == {"31968R0259(02)R(01)", "missing"}
+        return {"31968R0259(02)R(01)": "Parandus"}
+
+    for kind, letter in builder._EU_TYPES.items():
+        (tmp_path / f"{kind}-titles.json").write_text(json.dumps({f"32026{letter}0001": kind}))
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lookup)
+    old = {"32026R0001", "31968R0259(02)R(01)", "missing"}
+    assert builder.supplement_cellar(tmp_path, "eurlex", old) == 1
+    assert builder._read(tmp_path / "supplement-titles.json") == {"31968R0259(02)R(01)": "Parandus"}
+
+
+def test_curia_supplement_keeps_newly_discovered_ids(tmp_path, monkeypatch):
+    (tmp_path / "curia.json").write_text('["62026CJ0002"]')
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lambda keys: {min(keys): "Otsus"})
+    assert builder.supplement_cellar(tmp_path, "curia", {"62026CJ0001", "62026CJ0003"}) == 1
+    assert builder._read(tmp_path / "curia.json") == ["62026CJ0001", "62026CJ0002"]
+
+
+def test_full_fetch_isolates_failed_confirmation_and_reports_missing_ids(tmp_path, monkeypatch):
+    target = tmp_path / "sources.sqlite3"
+    monkeypatch.setattr(builder, "INDEX", target)
+    with sqlite3.connect(target) as db:
+        db.executescript(builder.SCHEMA)
+        builder._record(db, "curia", "62026CJ0001", "Old", "Old")
+        builder._record(db, "eurlex", "32024L0001R(01)", "Old", "Old")
+    db.close()
+    for name in (
+        "fetch_rt",
+        "fetch_listings",
+        "fetch_parliament",
+        "fetch_court",
+        "fetch_curia",
+        "fetch_eurlex",
+    ):
+        monkeypatch.setattr(builder, name, lambda *_: [])
+    builder.save_json(tmp_path / "curia.json", ["62026CJ0002"])
+    for kind, letter in builder._EU_TYPES.items():
+        builder.save_json(tmp_path / f"{kind}-titles.json", {f"32026{letter}0001": kind})
+
+    def query(text):
+        if "62026CJ0001" in text:
+            raise RuntimeError("title endpoint offline")
+        return [{"celex": {"value": "32024L0001R(01)"}, "title": {"value": "Parandus"}}]
+
+    monkeypatch.setattr(builder.cellar_inventory, "sparql_query_with_retry", query)
+    builder.fetch_lists(tmp_path, DAY)
+    assert builder._read(tmp_path / "curia-missing.json") == ["62026CJ0001"]
+    assert builder._read(tmp_path / "supplement-titles.json") == {"32024L0001R(01)": "Parandus"}

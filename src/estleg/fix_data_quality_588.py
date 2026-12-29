@@ -5,29 +5,9 @@ Repairs three instance-level defects verified for #588 WITHOUT re-running any
 network-backed generator. Each fix is a value-level correction on a single
 already-emitted node, mirroring what the (already-fixed) generators would emit:
 
-1. **CURIA order ``EUCJ_62016TT0624``** (``curia/curia_other_peep.json``) —
-   malformed CELEX + wrong court/decision-type. The ``rdfs:label``
-   ("Üldkohtu … määrus … Kohtuasi T-624/16 TO"), the ECLI
-   (``ECLI:EU:T:2019:47`` — ``T`` = General Court) and the case number
-   (``T-624/16``) all describe a General Court **order**, yet the record was
-   typed ``EUCourt_CourtOfJustice`` / ``EUDecType_Other`` and carries an
-   invalid CELEX (``62016TT0624`` — ``TT`` is not a CELEX descriptor; the order
-   document type is ``TO``). Repairs:
-
-     * ``estleg:celexNumber``           ``62016TT0624`` -> ``62016TO0624``
-     * ``estleg:euCourt``               ``EUCourt_CourtOfJustice`` -> ``EUCourt_GeneralCourt``
-     * ``estleg:euCourtDecisionType``   ``EUDecType_Other`` -> ``EUDecType_Order``
-     * the SAME bad CELEX token embedded in ``estleg:eurLexLink`` (``@value``;
-       legacy ``estleg:curiaLink``), ``owl:sameAs`` (``@id``) and
-       ``dcterms:source`` (``@id``) is rewritten
-       too, so the node stays internally consistent — otherwise
-       ``celexNumber`` would contradict its own ``owl:sameAs`` identity claim
-       and the CELLAR/EUR-Lex links would resolve to a non-existent CELEX.
-
-   The node ``@id`` (``estleg:EUCJ_62016TT0624``) is LEFT unchanged: it is an
-   opaque identifier, nothing in ``krr_outputs/`` references it except the
-   generated ``curia_combined.jsonld`` (rebuilt by the combined builder), and
-   renaming it here would diverge from that generated artifact until a regen.
+1. **CURIA order EUCJ_62016TT0624** — use CELLAR's TT identifier
+   (ECLI:EU:T:2019:47), distinct from TO (ECLI:EU:T:2017:94). Reverse the
+   earlier erroneous alias while preserving the published node IRI.
 
 2. **Five EP "Texts Adopted"** (``eurlex/eurlex_regulations_peep.json``) —
    sector-5 type-AP CELEX (``52025AP0047/0045/0108/0102/0101``) mistyped
@@ -76,14 +56,13 @@ from estleg.generate_eu_legislation import classify_eu_doc_type
 LFS_POINTER_PREFIX = "version https://git-lfs.github.com/spec/v1"
 
 # --- Item 1: CURIA order EUCJ_62016TT0624 -----------------------------------
-CURIA_FILE = KRR_DIR / "curia" / "curia_other_peep.json"
 # The curia aggregate is a SEPARATE build artifact (not rebuilt by
 # generate_combined_jsonld), so the same node is patched there too or the
 # subcorpus-parity gate flags drift (#643 lesson).
 CURIA_COMBINED = KRR_DIR / "curia" / "curia_combined.jsonld"
 CURIA_NODE_ID = "estleg:EUCJ_62016TT0624"
-CURIA_BAD_CELEX = "62016TT0624"
-CURIA_GOOD_CELEX = "62016TO0624"
+CURIA_BAD_CELEX = "62016TO0624"
+CURIA_GOOD_CELEX = "62016TT0624"
 CURIA_COURT_WRONG = "estleg:EUCourt_CourtOfJustice"
 CURIA_COURT_RIGHT = "estleg:EUCourt_GeneralCourt"
 CURIA_TYPE_WRONG = "estleg:EUDecType_Other"
@@ -289,45 +268,24 @@ def main(argv: list[str] | None = None) -> int:
     total_changes = 0
 
     # --- Item 1: CURIA ------------------------------------------------------
-    log("\n[1] CURIA order EUCJ_62016TT0624 (curia/curia_other_peep.json)")
-    doc = _load_doc(CURIA_FILE, log=log)
-    if doc is not None:
+    log("\n[1] CURIA order EUCJ_62016TT0624")
+    # Orders moved out of the legacy other peep in #383. Apply the same
+    # identity correction to the source file and the independent aggregate.
+    paths = sorted((KRR_DIR / "curia").glob("curia_*_peep.json"))
+    for path in [*paths, CURIA_COMBINED]:
+        doc = _load_doc(path, log=log)
+        if doc is None:
+            continue
         res = fix_curia_doc(doc)
         if not res["node_found"]:
-            log(f"  skipped: node {CURIA_NODE_ID} not present")
-        else:
-            n = sum(
-                1
-                for k in ("celexNumber", "euCourt", "euCourtDecisionType", "celex_in_links")
-                if res[k]
-            )
-            total_changes += n
+            continue
+        fields = [key for key, changed in res.items() if key != "node_found" and changed]
+        total_changes += len(fields)
+        if fields:
             verb = "would fix" if dry_run else "fixed"
-            log(
-                f"  {verb}: celexNumber={res['celexNumber']} "
-                f"euCourt={res['euCourt']} "
-                f"euCourtDecisionType={res['euCourtDecisionType']} "
-                f"celex_in_links(eurLexLink/sameAs/source)={res['celex_in_links']}"
-            )
-            if n and not dry_run:
-                save_json(CURIA_FILE, doc)
-
-    # Patch the same node in the curia aggregate (build artifact, see above).
-    agg = _load_doc(CURIA_COMBINED, log=log)
-    if agg is not None:
-        res = fix_curia_doc(agg)
-        if res["node_found"]:
-            n = sum(
-                1
-                for k in ("celexNumber", "euCourt", "euCourtDecisionType", "celex_in_links")
-                if res[k]
-            )
-            if n:
-                total_changes += n
-                verb = "would fix" if dry_run else "fixed"
-                log(f"  {verb} (curia_combined.jsonld aggregate): {n} field(s)")
-                if not dry_run:
-                    save_json(CURIA_COMBINED, agg)
+            log(f"  {verb} ({path.name}): {', '.join(fields)}")
+            if not dry_run:
+                save_json(path, doc)
 
     # --- Item 2: 5 EP "Texts Adopted" --------------------------------------
     log("\n[2] 5 EP sector-5 type-AP records (eurlex/eurlex_regulations_peep.json)")

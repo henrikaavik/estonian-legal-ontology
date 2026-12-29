@@ -489,3 +489,8 @@ def test_explain_warns_of_different_rt_edition(fake_law, monkeypatch):
     result = server.explain_provision("FAKE § 1")
     assert result["source_comparison"] == comparison
     assert "get_rt_provision" in result["explanation"]
+
+
+@pytest.mark.parametrize("value, expected", [("1", True), ("0", False), ("?", None)])
+def test_directive_force_matches_source_index_lexical_forms(value, expected):
+    assert data._json_bool({"@value": value, "@type": "xsd:boolean"}) is expected

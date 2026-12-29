@@ -163,7 +163,14 @@ def test_apply_lens_on_tmp_peep(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (eurlex / "EURLEX_INDEX.json").write_text(
-        json.dumps({"total_acts": 2, "by_type": {}}),
+        json.dumps(
+            {
+                "total_acts": 2,
+                "by_type": {
+                    "Directive": {"total": 2, "in_force": 1, "not_in_force": 1, "partial": False}
+                },
+            }
+        ),
         encoding="utf-8",
     )
     stats = apply_estonia_relevance_lens(krr_dir=tmp_path, dry_run=False)
@@ -178,6 +185,13 @@ def test_apply_lens_on_tmp_peep(tmp_path: Path) -> None:
     index = json.loads((eurlex / "EURLEX_INDEX.json").read_text(encoding="utf-8"))
     assert index["lens"]["estonia_relevant"] == 1
     assert index["lens"]["in_force"] == 1
+    assert index["by_type"]["Directive"] == {
+        "total": 2,
+        "in_force": 1,
+        "not_in_force": 0,
+        "unknown": 1,
+        "partial": False,
+    }
 
 
 def test_committed_index_has_lens_and_directives_are_tagged() -> None:
@@ -187,7 +201,9 @@ def test_committed_index_has_lens_and_directives_are_tagged() -> None:
     not_in_force = sum(entry["not_in_force"] for entry in index["by_type"].values())
     assert lens["in_force"] == in_force
     assert lens["not_in_force"] == not_in_force
-    assert in_force + not_in_force == index["total_acts"]
+    unknown = sum(entry.get("unknown", 0) for entry in index["by_type"].values())
+    assert lens["unknown"] == unknown
+    assert in_force + not_in_force + unknown == index["total_acts"]
     assert lens["estonia_relevant"] >= 200
     assert lens["in_force_and_estonia_relevant"] >= 1
     report = json.loads(REPORT.read_text(encoding="utf-8"))

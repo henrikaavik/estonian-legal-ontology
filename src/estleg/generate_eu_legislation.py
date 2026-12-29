@@ -3,7 +3,7 @@
 Fetch EU legislation from EUR-Lex via SPARQL and generate JSON-LD ontology files.
 
 Data source: EUR-Lex SPARQL endpoint (https://publications.europa.eu/webapi/rdf/sparql)
-Queries regulations, directives, and decisions available in Estonian.
+Queries acts available in Estonian and verified directive targets of official references.
 
 Generates:
   - krr_outputs/eurlex/eurlex_regulations_peep.json     (EU regulations)
@@ -22,9 +22,10 @@ import re
 import sys
 import time
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
+from estleg.curia_reference_review import BODY_REFERENCES
 from estleg.ingest_overlay import (
     IngestLayer,
     add_replace_overlays_argument,
@@ -40,6 +41,7 @@ from estleg.estleg_common import (
 )
 from estleg.eurlex_common import (
     SPARQL_ENDPOINT,
+    graph_act_title,
     sanitize_celex,
     sparql_query,
 )
@@ -56,7 +58,6 @@ from estleg.fetch_eurovoc_official import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KRR_DIR = REPO_ROOT / "krr_outputs"
 EURLEX_DIR = KRR_DIR / "eurlex"
-EURLEX_DIR.mkdir(parents=True, exist_ok=True)
 
 NS = "https://w3id.org/estleg/"
 
@@ -316,51 +317,7 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
         if not bindings:
             break
 
-        for b in bindings:
-            celex = b.get("celex", {}).get("value", "")
-            if not celex:
-                continue
-
-            # Deduplicate: a work can have multiple authors → multiple rows.
-            # ``by_celex`` maps CELEX -> its item dict so both merges below are
-            # O(1) lookups (the prior list scan was O(n^2) over the growing
-            # corpus). Dict insertion order mirrors the old append order, so the
-            # returned list is byte-identical.
-            if celex in by_celex:
-                item = by_celex[celex]
-                # Merge author into existing item
-                author_uri = b.get("author", {}).get("value", "")
-                if author_uri:
-                    author_code = author_uri.split("/")[-1]
-                    if author_code not in item["authors"]:
-                        item["authors"].append(author_code)
-                # A directive may carry several ``directive_date_transposition``
-                # values (corrigenda). Keep the earliest so the node has a
-                # single deterministic deadline.
-                deadline = b.get("deadline", {}).get("value", "")
-                if deadline:
-                    cur = item.get("transposition_deadline", "")
-                    if not cur or deadline < cur:
-                        item["transposition_deadline"] = deadline
-                title_en = b.get("title_en", {}).get("value", "")
-                if title_en and not item.get("title_en"):
-                    item["title_en"] = title_en
-                continue
-
-            author_uri = b.get("author", {}).get("value", "")
-            author_code = author_uri.split("/")[-1] if author_uri else ""
-
-            by_celex[celex] = {
-                "celex": celex,
-                "cellar_uri": b.get("work", {}).get("value", ""),
-                "title": b.get("title", {}).get("value", ""),
-                "title_en": b.get("title_en", {}).get("value", ""),
-                "date": b.get("date", {}).get("value", ""),
-                "in_force": b.get("inforce", {}).get("value", ""),
-                "eli": b.get("eli", {}).get("value", ""),
-                "authors": [author_code] if author_code else [],
-                "transposition_deadline": b.get("deadline", {}).get("value", ""),
-            }
+        _merge_legislation_rows(by_celex, bindings)
 
         if len(bindings) < PAGE_SIZE:
             break
@@ -371,12 +328,205 @@ SELECT DISTINCT ?work ?celex ?title ?title_en ?date ?inforce ?eli ?author ?deadl
     return list(by_celex.values()), partial
 
 
+def _merge_legislation_rows(by_celex: dict[str, dict], bindings: list[dict]) -> None:
+    """Merge one CELLAR result page by CELEX, preserving bulk-query order."""
+    for b in bindings:
+        celex = b.get("celex", {}).get("value", "")
+        if not celex:
+            continue
+
+        deadline = b.get("deadline", {}).get("value", "")
+        if not _is_valid_iso_date(deadline):
+            deadline = ""
+        force = b.get("inforce", {}).get("value", "")
+        title = b.get("title", {}).get("value", "").strip()
+        if celex in by_celex:
+            item = by_celex[celex]
+            # Select the same Estonian variant as the source listing,
+            # independent of SPARQL result order and before truncation.
+            if title and (not item["title"] or title < item["title"]):
+                item["title"] = title
+            # Merge author into existing item
+            author_uri = b.get("author", {}).get("value", "")
+            if author_uri and "/authority/country/" not in author_uri:
+                author_code = author_uri.split("/")[-1]
+                if author_code not in item["authors"]:
+                    item["authors"].append(author_code)
+            # A directive may carry several ``directive_date_transposition``
+            # values (corrigenda). Keep the earliest so the node has a
+            # single deterministic deadline.
+            current_deadline = item["transposition_deadline"]
+            if deadline and (not current_deadline or deadline < current_deadline):
+                item["transposition_deadline"] = deadline
+            # A missing statement on the first row cannot overrule
+            # explicit evidence from another author or expression.
+            previous = _force_status(item["in_force"])
+            status = _force_status(force)
+            if status is not None:
+                if previous is not None and previous != status:
+                    raise ValueError(f"Conflicting CELLAR legal force for {celex}")
+                if previous is None:
+                    item["in_force"] = force
+            title_en = b.get("title_en", {}).get("value", "")
+            if title_en and not item.get("title_en"):
+                item["title_en"] = title_en
+            continue
+
+        author_uri = b.get("author", {}).get("value", "")
+        # A country can be a co-author in CELLAR but is not an EU institution.
+        author_code = (
+            author_uri.split("/")[-1] if author_uri and "/authority/country/" not in author_uri else ""
+        )
+
+        by_celex[celex] = {
+            "celex": celex,
+            "cellar_uri": b.get("work", {}).get("value", ""),
+            "title": title,
+            "title_en": b.get("title_en", {}).get("value", ""),
+            "date": b.get("date", {}).get("value", ""),
+            "in_force": force,
+            "eli": b.get("eli", {}).get("value", ""),
+            "authors": [author_code] if author_code else [],
+            "transposition_deadline": deadline,
+        }
+
+
+_DIRECTIVE_ID = re.compile(r"3[0-9]{4}L[0-9]{4}")
+CELLAR_WORK = re.compile(
+    r"http://publications\.europa\.eu/resource/cellar/"
+    r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+)
+
+# Match the Estonian NIM and CURIA imports, including the latter's court
+# classes and sectors. A mention in a free-text judgment title is insufficient.
+_COURT_REFERENCE = """
+    ?case %s ?work ;
+          cdm:resource_legal_id_celex ?court .
+    { { ?case a cdm:case-law } UNION { ?case a cdm:judgement }
+      UNION { ?case a cdm:opinion_advocate-general }
+      UNION { ?case a cdm:order_cjeu } UNION { ?case a cdm:opinion_cjeu } }
+    FILTER(STRSTARTS(?court, "6") || STRSTARTS(?court, "E"))
+    ?opinion cdm:expression_belongs_to_work ?case ;
+             cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/EST> ;
+             cdm:expression_title ?title .
+"""
+_REFERENCE_SOURCES = {
+    "NIM": """
+    ?nim cdm:measure_national_implementing_implemented_by_country <http://publications.europa.eu/resource/authority/country/EST> ;
+         cdm:measure_national_implementing_implements_directive ?work .
+    """,
+    "CURIA interpretations": _COURT_REFERENCE % "cdm:case-law_interpretes_resource_legal",
+    "CURIA citations": _COURT_REFERENCE % "cdm:work_cites_work",
+}
+
+
+def _referenced_directives() -> set[str]:
+    # The reviewed court references are absent from both CDM relationships.
+    # Ask CELLAR for the actual directive work, title and status on every run.
+    result = set(BODY_REFERENCES)
+    for name, relation in _REFERENCE_SOURCES.items():
+        # Start from directives. Joining all citations first can exhaust
+        # the public endpoint's time limit before it returns any rows.
+        rows = sparql_query_with_retry(f"""
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+SELECT DISTINCT ?celex WHERE {{
+    ?work a cdm:directive ; cdm:resource_legal_id_celex ?celex .
+    FILTER(REGEX(str(?celex),"^{_DIRECTIVE_ID.pattern}$"))
+    FILTER NOT EXISTS {{
+      ?et cdm:expression_belongs_to_work ?work ;
+          cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/EST> ;
+          cdm:expression_title ?title_et .
+    }}
+    FILTER EXISTS {{ {relation} }}
+}} LIMIT 10000""")
+        if not rows or len(rows) >= 10000:
+            raise ValueError(f"Empty or capped CELLAR directive references for {name}")
+        for row in rows:
+            key = row["celex"]["value"]
+            if not _DIRECTIVE_ID.fullmatch(key):
+                raise ValueError(f"Invalid directive reference from {name}")
+            result.add(key)
+    return result
+
+
+def _ntm_references(root: Path) -> set[str]:
+    """Retry unresolved RT references and retain resolved ones on later sweeps."""
+    path = root / "reports" / "ntm_directives.json"
+    if not path.exists():
+        return set()
+    report = json.loads(path.read_bytes())
+    ids = set(report.get("last_run", {}).get("directives_not_in_eurlex", []))
+    for act in report.get("acts", []):
+        ids.update(iri.removeprefix("estleg:EU_") for iri in act["asserted"])
+    return {key for key in ids if _DIRECTIVE_ID.fullmatch(key)}
+
+
+def fetch_referenced_directives(present: set[str], root: Path) -> list[dict]:
+    """Resolve missing primary directives without relaxing the Estonian bulk query.
+
+    Require a typed work, an English title and no Estonian title. A missing
+    bulk row that actually has an Estonian title must not be hidden here.
+    """
+    required = _referenced_directives() - present
+    keys = sorted(required | (_ntm_references(root) - present))
+    found: dict[str, dict] = {}
+    for start in range(0, len(keys), 60):
+        if start:
+            time.sleep(RATE_DELAY)
+        batch = keys[start : start + 60]
+        values = " ".join(f'"{key}"^^xsd:string' for key in batch)
+        rows = sparql_query_with_retry(f"""
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?work ?celex ?title_en ?date ?inforce ?eli ?author ?deadline WHERE {{
+  VALUES ?celex {{ {values} }}
+  ?work a cdm:directive ; cdm:resource_legal_id_celex ?celex .
+  ?en cdm:expression_belongs_to_work ?work ;
+      cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ;
+      cdm:expression_title ?title_en .
+  FILTER NOT EXISTS {{
+    ?et cdm:expression_belongs_to_work ?work ;
+        cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/EST> ;
+        cdm:expression_title ?title_et .
+  }}
+  OPTIONAL {{ ?work cdm:work_date_document ?date }}
+  OPTIONAL {{ ?work cdm:resource_legal_in-force ?inforce }}
+  OPTIONAL {{ ?work cdm:resource_legal_eli ?eli }}
+  OPTIONAL {{ ?work cdm:work_created_by_agent ?author }}
+  OPTIONAL {{ ?work cdm:directive_date_transposition ?deadline }}
+}} ORDER BY ?celex ?title_en ?author ?deadline""")
+        works = {}
+        for row in rows:
+            key = row["celex"]["value"]
+            work = row["work"]["value"]
+            if (
+                key not in batch
+                or not CELLAR_WORK.fullmatch(work)
+                or not row["title_en"]["value"].strip()
+                or works.setdefault(key, work) != work
+            ):
+                raise ValueError(f"Invalid CELLAR directive result for {key}")
+        _merge_legislation_rows(found, rows)
+        for key in works:
+            found[key]["reference_only"] = True
+    if missing := required - found.keys():
+        raise ValueError(f"Unresolved CELLAR directive references: {sorted(missing)}")
+    return [found[key] for key in sorted(found)]
+
+
+def reference_url(celex: str) -> str:
+    if not _DIRECTIVE_ID.fullmatch(celex):
+        raise ValueError(f"Invalid directive CELEX: {celex}")
+    return f"https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:{celex}"
+
+
 def attach_official_eurovoc(
     items: list[dict], cache: dict[str, list[str]]
 ) -> dict[str, int]:
     """Set ``item["eurovoc_ids"]`` from CELLAR (#699), filling ``cache``."""
+    # Keep typed VALUES lists within the endpoint's accepted request size.
     subjects, stats = fetch_official_subjects(
-        [item["celex"] for item in items if item.get("celex")], cache=cache
+        [item["celex"] for item in items if item.get("celex")], cache=cache, batch_size=80
     )
     for item in items:
         ids = subjects.get(item.get("celex", ""))
@@ -510,7 +660,7 @@ def generate_schema_nodes() -> list[dict]:
             "rdfs:label": "EUR-Lex link",
             "rdfs:domain": {"@id": "estleg:EULegislation"},
             "rdfs:range": {"@id": "xsd:anyURI"},
-            "rdfs:comment": {"@value": "Link to the legal act in EUR-Lex (Estonian version).", "@language": "en"},
+            "rdfs:comment": {"@value": "Link to the legal act in EUR-Lex (English for reference-only directives).", "@language": "en"},
         },
         {
             "@id": "estleg:documentDate",
@@ -537,6 +687,15 @@ def generate_schema_nodes() -> list[dict]:
     return nodes
 
 
+def _force_status(value: object) -> bool | None:
+    token = str(value).strip().casefold()
+    if token in {"0", "false", "no", "n"}:
+        return False
+    if token in {"1", "true", "yes", "y"}:
+        return True
+    return None
+
+
 def is_in_force_value(value: object) -> bool:
     """Best-effort coercion of EUR-Lex ``in_force`` payloads to a Python bool.
 
@@ -549,11 +708,7 @@ def is_in_force_value(value: object) -> bool:
     ``False`` only because ``"none" not in {"1", "true"}``. Make the
     semantics explicit so callers can rely on them.
     """
-    if value is None:
-        return False
-    if isinstance(value, bool):
-        return value
-    return str(value).strip().casefold() in {"1", "true", "yes", "y"}
+    return _force_status(value) is True
 
 
 def _is_valid_iso_date(value: object) -> bool:
@@ -625,11 +780,10 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
         return None
 
     safe_celex = sanitize_celex(item["celex"])
-    title_et = item["title"][:500]
-    title_en = (item.get("title_en") or "")[:500]
-    # #697: every published EUR-Lex node carries its Estonian-only title as
-    # a plain string, so that stays the form. Language tags are emitted when
-    # an English title is present to tell the two apart (#510).
+    title_et = graph_act_title(item["title"])
+    title_en = graph_act_title(item.get("title_en") or "")
+    # Keep historical plain Estonian titles (#697) and tag multilingual
+    # titles (#510). An English-only reference never gets an Estonian tag.
     node: dict = {
         "@id": f"estleg:EU_{safe_celex}",
         "@type": ["owl:NamedIndividual", "estleg:EULegislation"],
@@ -639,8 +793,13 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
         "estleg:euDocumentType": {"@id": f"estleg:EUDocType_{effective_type_id}"},
     }
 
-    # EUR-Lex link (Estonian)
     eurlex_link = f"https://eur-lex.europa.eu/legal-content/ET/TXT/?uri=CELEX:{item['celex']}"
+    if item.get("reference_only"):
+        if (effective_type_id != "Directive" or title_et or not title_en
+                or not CELLAR_WORK.fullmatch(item["cellar_uri"])):
+            raise ValueError(f"Invalid reference-only directive: {item['celex']}")
+        eurlex_link = reference_url(item["celex"])
+        node["rdfs:label"] = node["dcterms:title"] = {"@value": title_en, "@language": "en"}
     node["estleg:eurLexLink"] = {"@value": eurlex_link, "@type": "xsd:anyURI"}
 
     # Canonical source URI (CELEX-based)
@@ -654,6 +813,9 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
     same_as: list[dict] = [
         {"@id": f"http://publications.europa.eu/resource/celex/{item['celex']}"}
     ]
+
+    if item.get("reference_only"):
+        same_as.append({"@id": item["cellar_uri"]})
 
     # ELI
     eli_uri = item.get("eli")
@@ -713,8 +875,9 @@ def legislation_to_node(item: dict, type_id: str) -> dict | None:
             )
 
     # In-force status
-    if item.get("in_force"):
-        in_force_bool = "true" if is_in_force_value(item["in_force"]) else "false"
+    force = _force_status(item.get("in_force"))
+    if force is not None:
+        in_force_bool = "true" if force else "false"
         node["estleg:inForce"] = {"@value": in_force_bool, "@type": "xsd:boolean"}
 
     if item.get("estonia_relevant"):
@@ -786,7 +949,11 @@ def type_peep_header(doc_info: dict, item_count: int) -> dict:
         "@id": mint_act_iri(f"EURlex_{doc_info['type_id']}s"),
         "@type": ["owl:Ontology"],
         "rdfs:label": f"EL {doc_info['label_et'].lower()} – kõik ({item_count})",
-        "dc:description": f"Euroopa Liidu {doc_info['label_et'].lower()} eesti keeles EUR-Lexist.",
+        "dc:description": (
+            "ELi direktiivid EUR-Lexist, sh viidatud direktiivid ingliskeelse pealkirjaga."
+            if doc_info["type_id"] == "Directive"
+            else f"Euroopa Liidu {doc_info['label_et'].lower()} eesti keeles EUR-Lexist."
+        ),
         "dc:source": "EUR-Lex – eur-lex.europa.eu",
     }
 
@@ -829,17 +996,15 @@ def _node_doc_type_id(node: dict) -> str | None:
     return None
 
 
-def _node_in_force(node: dict) -> bool:
-    """Return whether an emitted node's ``estleg:inForce`` literal is ``"true"``.
-
-    Nodes only carry ``estleg:inForce`` when the upstream ``in_force`` payload
-    was truthy (see ``legislation_to_node``); an absent property therefore
-    counts as not-in-force, mirroring the in-force test on the raw row.
-    """
+def _node_in_force(node: dict) -> bool | None:
+    """Preserve the distinction between an explicit false and no CELLAR statement."""
     ref = node.get("estleg:inForce")
-    if not isinstance(ref, dict):
-        return False
-    return str(ref.get("@value")).strip().casefold() == "true"
+    raw = ref.get("@value") if isinstance(ref, dict) else ref
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        return {"true": True, "false": False, "1": True, "0": False}.get(raw.strip().casefold())
+    return None
 
 
 def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]]:
@@ -855,7 +1020,7 @@ def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]
     Only legislation individuals are counted — nodes carrying an
     ``estleg:euDocumentType`` ref. The ``owl:Ontology`` header node and any
     other metadata nodes are skipped. Returns
-    ``{type_id: {"total", "in_force", "not_in_force"}}`` keyed by the effective
+    ``{type_id: {"total", "in_force", "not_in_force", optional "unknown"}}`` keyed by the effective
     document-type id suffix (``"Regulation"``, ``"InternationalAgreement"``, …).
     """
     counts: dict[str, dict[str, int]] = {}
@@ -867,7 +1032,10 @@ def count_emitted_by_doc_type(nodes: Iterable[dict]) -> dict[str, dict[str, int]
             type_id, {"total": 0, "in_force": 0, "not_in_force": 0}
         )
         bucket["total"] += 1
-        if _node_in_force(node):
+        status = _node_in_force(node)
+        if status is None:
+            bucket["unknown"] = bucket.get("unknown", 0) + 1
+        elif status:
             bucket["in_force"] += 1
         else:
             bucket["not_in_force"] += 1
@@ -944,13 +1112,16 @@ def build_eurlex_lens(
     """Consumer-surface counts: in-force vs historical, plus Estonia relevance."""
     in_force = 0
     not_in_force = 0
+    unknown = 0
     estonia_relevant = 0
     both = 0
     for node in nodes:
         if _node_doc_type_id(node) is None:
             continue
         force = _node_in_force(node)
-        if force:
+        if force is None:
+            unknown += 1
+        elif force:
             in_force += 1
         else:
             not_in_force += 1
@@ -966,6 +1137,7 @@ def build_eurlex_lens(
     return {
         "in_force": in_force,
         "not_in_force": not_in_force,
+        "unknown": unknown,
         "estonia_relevant": estonia_relevant,
         "in_force_and_estonia_relevant": both,
         "source": "transposition_mapping.json + estleg:transposedBy",
@@ -987,11 +1159,9 @@ def apply_estonia_relevance_lens(
     relevant = collect_estonia_relevant_celex(root)
     stats = {"relevant_celex": len(relevant), "nodes_changed": 0, "peeps": 0}
     all_nodes: list[dict] = []
+    changed_docs = {}
     for path in sorted(eurlex_dir.glob("*_peep.json")):
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+        doc = json.loads(path.read_text(encoding="utf-8"))
         changed = False
         for node in doc.get("@graph") or []:
             if not isinstance(node, dict):
@@ -1006,17 +1176,24 @@ def apply_estonia_relevance_lens(
                 stats["nodes_changed"] += 1
         if changed:
             stats["peeps"] += 1
-            if not dry_run:
-                save_json(path, doc)
+            changed_docs[path] = doc
     index_path = eurlex_dir / "EURLEX_INDEX.json"
-    if index_path.exists() and not dry_run:
-        try:
-            index = json.loads(index_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            index = {}
-        if isinstance(index, dict):
-            index["lens"] = build_eurlex_lens(all_nodes, relevant)
-            save_json(index_path, index)
+    if index_path.exists():
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        counts = count_emitted_by_doc_type(all_nodes)
+        if index.get("total_acts", len(all_nodes)) != len(all_nodes):
+            raise ValueError("Incomplete EUR-Lex corpus for the offline lens")
+        by_type = index.setdefault("by_type", {})
+        for type_id in sorted(set(by_type) | counts.keys()):
+            bucket = counts.get(type_id, {})
+            entry = by_type.setdefault(type_id, {})
+            for field in ("total", "in_force", "not_in_force", "unknown"):
+                entry[field] = bucket.get(field, 0)
+        index["lens"] = build_eurlex_lens(all_nodes, relevant)
+        changed_docs[index_path] = index
+    if not dry_run:
+        for path, doc in changed_docs.items():
+            save_json(path, doc)
     return stats
 
 
@@ -1171,6 +1348,8 @@ def main():
         items, was_partial = fetch_legislation_type(
             doc_info["cdm_class"], allow_partial=args.allow_partial
         )
+        if doc_key == "directive" and not was_partial:
+            items.extend(fetch_referenced_directives({item["celex"] for item in items}, KRR_DIR))
         print(f"  Total unique: {len(items)} fetched (index counts the emitted subset)")
 
         for item in items:
@@ -1202,7 +1381,7 @@ def main():
             "@id": mint_act_iri("EURlex_Combined"),
             "@type": ["owl:Ontology"],
             "rdfs:label": {"@value": "EL õigusaktid – kõik liigid (Combined)", "@language": "et"},
-            "dc:description": {"@value": "Kõik Euroopa Liidu õigusaktid eesti keeles EUR-Lexist.", "@language": "et"},
+            "dc:description": {"@value": "Euroopa Liidu õigusaktid EUR-Lexist.", "@language": "et"},
             "dc:source": "EUR-Lex – eur-lex.europa.eu",
             "owl:imports": {"@id": "estleg:EURlex_Schema_2026"},
         },
@@ -1236,6 +1415,7 @@ def main():
 
     any_partial = any(partial_types.values())
     index = {
+        "fetched": date.today().isoformat(),
         "generated": BUILD_EVALUATION_DATE,  # #295: pinned deterministic stamp (no wall-clock churn in tracked artifact)
         "source": "https://eur-lex.europa.eu",
         "sparql_endpoint": SPARQL_ENDPOINT,
@@ -1266,6 +1446,7 @@ def main():
             "total": c["total"],
             "in_force": c["in_force"],
             "not_in_force": c["not_in_force"],
+            "unknown": c.get("unknown", 0),
             "file": f"eurlex_{doc_key}s_peep.json",
             "partial": partial_types.get(doc_key, False),
         }
@@ -1287,6 +1468,7 @@ def main():
             "total": c["total"],
             "in_force": c["in_force"],
             "not_in_force": c["not_in_force"],
+            "unknown": c.get("unknown", 0),
             "file": reg_file,
             "partial": reg_partial,
         }
@@ -1301,7 +1483,7 @@ def main():
     # so the console total and per-type breakdown agree with EURLEX_INDEX.json
     # rather than the raw fetched-row tallies.
     print("\n" + "=" * 60)
-    print(f"Done! Emitted {total} EU legal acts in Estonian.")
+    print(f"Done! Emitted {total} EU legal acts.")
     print(f"Files saved to: {EURLEX_DIR.relative_to(REPO_ROOT)}")
     print()
     for entry in index["by_type"].values():

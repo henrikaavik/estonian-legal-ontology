@@ -863,12 +863,12 @@ def competent_authority_for_law(law: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 @tool
 def transposition(query: str) -> list[dict[str, Any]]:
-    """Map EU directives to the Estonian laws that transpose them (both ways).
+    """Map EU directives to Estonian laws and state regulations (both ways).
 
     The EU-link lens, bidirectional: pass a CELEX number (e.g. "31990L0314") to
     find the transposing Estonian law(s), OR pass a law name/abbreviation
     (e.g. "Võlaõigusseadus" / "VÕS") to find the EU directive(s) it transposes.
-    Also accepts 2014/24/EU. Evidence distinguishes CELLAR national measures
+    Also accepts 2014/24/EU and 92/106/EMÜ. Evidence distinguishes CELLAR national measures
     (cellar_nim) from Riigi Teataja technical notes (rt_ntm). Neither source
     establishes that transposition is complete.
 
@@ -1163,7 +1163,7 @@ def amendment_history(law: str, limit: int = 50) -> list[dict[str, Any]]:
 def eu_case_law_for_directive(
     celex: str,
     limit: int = 20,
-    evidence: Literal["all", "cellar-interprets", "title-regex", "cellar-cites", "full-text", "celex-mention"] = "all",
+    evidence: Literal["all", "cellar-interprets", "title-regex", "cellar-cites", "full-text", "celex-mention", "reviewed-reference"] = "all",
     decision_type: Literal["all", "Judgment", "Order", "AGOpinion", "CourtOpinion", "Other"] = "all",
     offset: int = 0,
 ) -> list[dict[str, Any]]:
@@ -1174,6 +1174,8 @@ def eu_case_law_for_directive(
     sources for this act. A title-regex match names it in the title,
     cellar-cites records a CELLAR citation and celex-mention a literal token.
     Use evidence="full-text" for explicit references in the document body.
+    Use evidence="reviewed-reference" for manually verified references.
+    reference_correction gives the original and resolved CELEX for a misprint.
     full_text_match includes the matched reference, language and source URL.
     full_text_checked=false means no usable body was available. Only
     cellar-interprets records an interpretation. match_basis gives the

@@ -85,16 +85,61 @@ is a rolling first-page sample. The identified EstLeg client checks HTTP
 status, HTML, the displayed range, row count (up to 20), unique keys, dates
 and official links. Entries leaving this window are not confirmed deletions.
 
+**Riigikohus.** Repeated RIK document IDs across result pages trigger a
+retry of the year. A repeated ID may have displaced a different document
+even when the row count matches. Distinct documents in one case keep
+their own links and text cache entries.
+
+**EUR-Lex and CURIA.** The worker asks CELLAR for the Estonian titles of
+previously observed CELEX identifiers missing from the bulk results.
+If more than 2% of previously listed identifiers are absent, the worker
+keeps the previous observation and writes the missing IDs to
+`<source>-missing.json`. This check allows two gaps in small inventories.
+It applies to the combined CURIA listing and to each EUR-Lex primary act
+type separately. Corrections and other sectors fall outside the primary
+queries. The overall limit is 2,000 lookups per source, in batches of
+80. Only unresolved IDs are retried. Even a successful lookup cannot
+establish whether a truncated response omitted newly issued documents.
+For EUR-Lex the extra titles, including corrections, go into
+`inputs/supplement-titles.json`. Their categories follow the CELEX type.
+When several Estonian titles are available, both the graph and the
+listing use the lexicographically first nonblank title after trimming.
+A remaining gap triggers the fallback
+to the previous observation. A missing legal force statement stays
+unknown in the graph and MCP index. When the baseline comes from the
+graph, the EUR-Lex title comparison uses the graph’s 500-character limit.
+Comparisons between two full title lists include the entire title.
+
+**Referenced directives.** The EUR-Lex graph and weekly inventory both
+query CELLAR for directives cited or interpreted by covered EU court
+documents and for Estonian national implementing measures. They also check
+asserted and unresolved CELEX numbers from `reports/ntm_directives.json`
+when available. A separate exact lookup confirms the directive type, work
+URI, English title and absence of an Estonian title. The weekly inventory
+stores these records in `inputs/directive-references.json`. They do not
+increase the loss allowance for the primary Estonian list. Missing official
+targets fail the refresh. Title matches alone cannot add records.
+
+After refreshing EUR-Lex, rerun `extract_ntm_directives.py` and
+`generate_transposition_mapping.py` before rebuilding the MCP index.
+Check the RT corrections in `reports/ntm_directives.json` against the
+revision, subject and Official Journal reference. The two verified
+references are [91/226/EEC](https://eur-lex.europa.eu/eli/dir/1991/226/oj)
+in [RT 103092021009](https://www.riigiteataja.ee/akt/103092021009) and
+[2015/652](https://eur-lex.europa.eu/eli/dir/2015/652/oj)
+in [RT 113072023060](https://www.riigiteataja.ee/akt/113072023060).
+
 **CURIA.** Each weekly run queries the Publications Office
 [knowledge graph](https://op.europa.eu/en/web/cellar/cellar-data/metadata/knowledge-graph)
 by CDM class and by explicit resource type. Each path requires a titled
 Estonian expression. The two inventories in `inputs/curia-by-class.json`
 and `inputs/curia-by-type.json` support review of the combined list.
-If older identifiers are absent from both, the worker can check up to 250
+If exact title checks also leave gaps, the worker can check up to 250
 [branch notices](https://op.europa.eu/en/web/cellar/cellar-data/metadata/metadata-notices).
 It validates the CELEX, document type, work link, language and title and
 records the XML digest in `inputs/curia-notices.json`. It waits one second
 between checks and stops on HTTP 401, 403, 429 or five failed checks.
 Any unconfirmed loss retains the previous entire inventory. Review
 `curia-missing.json` before considering a removal. The list records
-identifiers only. It cannot prove full coverage of newly issued decisions.
+identifiers only. CURIA labels and search keys use CELEX, including on
+fallback from an older index that stored names in its titles.

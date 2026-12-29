@@ -219,3 +219,92 @@ def test_no_database_requires_exact_manifest_identity(database, dated_law):
     assert result["legal_text"] == "Graafi tekst" and result["redaction_id"] == "123"
     dated_law["estleg:contentHash"] = "other"
     assert "note" in server.get_provision("ÜS", "22¹²", "2026-10-10")
+
+
+@pytest.mark.parametrize(
+    "source,identifier,metadata",
+    [
+        ("riigikohus", "99", {"canonical_object_id": "7", "has_full_text": True}),
+        ("curia", "62026CJ0001", {"interprets_eu_law": ["estleg:EU_32026L0001"]}),
+        ("eurlex", "32026L0001", {"in_force": None, "transposition_deadline": "2028-04-12"}),
+    ],
+)
+def test_graph_metadata_reaches_mcp_without_copying_full_text(database, source, identifier, metadata):
+    fields = {"graph_id": "estleg:Example", **metadata}
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute(
+            "INSERT INTO inventory VALUES(?, '2026-12-28', 'graph_metadata', 1, 'digest')",
+            (source,),
+        )
+        db.execute(
+            "INSERT INTO records VALUES(?, ?, 'Sample', ?, 'sample', ?)",
+            (
+                source,
+                identifier,
+                identifier.lower(),
+                json.dumps({**fields, "legal_text": "private text"}),
+            ),
+        )
+    reply = server.search_source_records(source, identifier)
+    assert reply["inventory"]["as_of"] == "2026-12-28"
+    label = identifier if source == "curia" else "Sample"
+    assert reply["results"] == [{"identifier": identifier, "label": label, **fields}]
+
+
+@pytest.mark.parametrize("celex", ["62026TJ0001(01)_EXT", "82026EE0001(01)"])
+def test_curia_exact_celex_works_even_with_ecli_alias(database, celex):
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("INSERT INTO inventory VALUES('curia','2026-12-28','graph_metadata',1,'digest')")
+        db.execute(
+            "INSERT INTO records VALUES('curia', ?, 'Sample', 'ecli:eu:t:2026:1', 'sample', '{}')",
+            (celex,),
+        )
+    assert not server.search_source_records("curia", "Sample")["results"]
+    for key in (celex, celex.lower(), celex[:8].lower(), "ECLI:EU:T:2026:1"):
+        rows = server.search_source_records("curia", key)["results"]
+        assert [row["identifier"] for row in rows] == [celex]
+        assert rows[0]["label"] == celex
+
+
+def test_court_and_eu_status_reports_observation_before_build_pin(database):
+    root = database.parent.parent
+    for name in ("riigikohus", "eurlex", "curia"):
+        path = root / name / f"{name.upper()}_INDEX.json"
+        path.parent.mkdir()
+        path.write_text(json.dumps({"generated": "2026-12-27", "fetched": "2027-01-15"}))
+    status = server.source_status()
+    for name in ("riigikohus", "eurlex", "curia"):
+        assert status["graph_indexes"][name] == {"field": "fetched", "date": "2027-01-15"}
+
+
+def test_legacy_directive_lookup_and_technical_notes(database, tmp_path, monkeypatch):
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+        INSERT INTO inventory VALUES('eurlex','2026-10-10','titles',1,'digest');
+        INSERT INTO records VALUES('eurlex','31992L0106','Example','31992l0106','example','{}');
+        """)
+    reg = tmp_path / "regulations/riik"
+    reg.mkdir(parents=True)
+    act = {
+        "@type": ["estleg:Act"],
+        "dcterms:title": "Näide",
+        "dcterms:source": {"@id": "https://www.riigiteataja.ee/akt/42.xml"},
+        "estleg:transposesDirectiveAsserted": [{"@id": "estleg:EU_31992L0106"}],
+    }
+    (reg / "kord_t123_peep.json").write_text(json.dumps({"@graph": [act]}))
+    (tmp_path / "law_peep.json").write_text(json.dumps({"@graph": [act]}))
+    monkeypatch.setattr(
+        data,
+        "_records_by_slug",
+        lambda: {
+            "law": data.LawRecord("law", ["law_peep.json"], "Näide", "N"),
+        },
+    )
+    monkeypatch.setattr(data, "_transposition_mappings", data._transposition_mappings.__wrapped__)
+    for query in ("92/106/EMÜ", "Directive 92/106/EEC", "CELEX:31992l0106"):
+        (record,) = server.search_source_records("eurlex", query)["results"]
+        assert record["identifier"] == "31992L0106"
+        rows = server.transposition(query)
+        assert {row["matched_law_name"] for row in rows} == {"law", "kord_t123"}
+        assert all(row["evidence"] == ["rt_ntm"] for row in rows)
+    assert data.normalize_celex("12/34/EL") == "12/34/EL"

@@ -42,7 +42,9 @@ import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from pathlib import Path
+from uuid import UUID
 
+from estleg import rt_source_evidence
 from estleg.estleg_common import (
     BUILD_EVALUATION_DATE,
     FETCH_HASH_FILENAME,
@@ -51,7 +53,6 @@ from estleg.estleg_common import (
     act_root_node,
     iter_peep_files,
     jsonld_id_values,
-    parse_xml_file,
     save_json,
 )
 from estleg.law_structure import normtehnmarkus_texts
@@ -117,9 +118,63 @@ def ntm_directive_celexes(text: str) -> list[str]:
     return out
 
 
-def parse_ntm_xml(source: Path | ET.Element) -> dict:
+# Number misprints in two specific RT revisions. The subject and Official
+# Journal citation identify the instrument in EUR-Lex. Never apply a global
+# CELEX alias or change what the XML parser reports as the literal number.
+_NTM_CORRECTIONS = {
+    # https://eur-lex.europa.eu/eli/dir/1991/226/oj
+    ("1000261", "103092021009"): (
+        "31991L0026",
+        "31991L0226",
+        "porikaitsesüsteeme",
+        "EÜT L 103, 23.4.1991, lk 5–28",
+    ),
+    # https://eur-lex.europa.eu/eli/dir/2015/652/oj
+    ("1040317", "113072023060"): (
+        "32015L0562",
+        "32015L0652",
+        "arvutusmeetodid ja aruandlusnõuded",
+        "ELT L 107, 25.04.2015, lk 26",
+    ),
+}
+
+
+def _resolve_references(parsed: dict, corrections: list[dict]) -> list[str]:
+    tid, gid = parsed["tervikteksti_id"], parsed["global_id"]
+    rule = _NTM_CORRECTIONS.get((tid, gid))
+    if not rule or rule[0] not in parsed["celexes"]:
+        return parsed["celexes"]
+    original, target, subject, journal = rule
+    resolved = []
+    for text in parsed["texts"]:
+        for item in _ITEM_SEPARATOR_RE.split(text):
+            for key in ntm_directive_celexes(item):
+                if key == original and subject in item and f"({journal})" in item:
+                    key = target
+                    corrections.append(
+                        {
+                            "tervikteksti_id": tid,
+                            "global_id": gid,
+                            "original": original,
+                            "corrected": target,
+                            "publication": journal,
+                        }
+                    )
+                if key not in resolved:
+                    resolved.append(key)
+    return resolved
+
+
+def parse_ntm_xml(source: Path | ET.Element, *, expected_sha256: str | None = None) -> dict:
     """Parse one RT act XML: ``{global_id, tervikteksti_id, texts, celexes}``."""
-    root = parse_xml_file(source) if isinstance(source, Path) else source
+    if isinstance(source, Path):
+        digest = expected_sha256
+        if not digest and source.stat().st_size > rt_source_evidence._XML_MAX_BYTES:
+            gid = source.stem.removeprefix("reg_")
+            digest = rt_source_evidence.load_evidence().get(gid, {}).get("sha256")
+        root, _ = rt_source_evidence.read_xml(source, digest)
+    else:
+        root = source
     meta = parse_act_metadata(root)
     texts = normtehnmarkus_texts(root)
     celexes: list[str] = []
@@ -218,17 +273,22 @@ def _root_global_id(path: Path) -> str:
     return str(root.get("estleg:globalId") or "")
 
 
-def attested_cache_global_ids(krr_dir: Path = KRR_DIR) -> dict[str, str]:
-    """Cached XML basename → the ``globalId`` ``fetch_content_hashes.json``
-    attests for it. Some RT XML carries a UUID ``globaalID`` while the API
-    (and so the peep root) uses the numeric id; the attestation bridges it."""
+def _cache_attestations(krr_dir: Path) -> dict[str, tuple[str, str, str]]:
+    """Only a matching digest can bridge a legacy UUID to the API's numeric ID."""
     path = krr_dir / FETCH_HASH_FILENAME
     if not path.exists():
         return {}
-    out: dict[str, str] = {}
+    out = {}
     for row in _load_json(path).values():
-        if isinstance(row, dict) and row.get("cacheFile") and row.get("globalId"):
-            out[Path(str(row["cacheFile"])).name] = str(row["globalId"])
+        if not isinstance(row, dict) or not row.get("cacheFile") or not row.get("globalId"):
+            continue
+        name = Path(row["cacheFile"]).name
+        digest = row.get("sha256")
+        if not digest:
+            continue
+        identity = (str(row["globalId"]), str(row.get("terviktekstId") or ""), digest)
+        if out.setdefault(name, identity) != identity:
+            raise ValueError(f"Ambiguous RT cache attestation for {name}")
     return out
 
 
@@ -252,22 +312,32 @@ def apply_ntm(
     laws = law_files_by_name(krr_dir)
     regulations = regulation_files_by_tid(krr_dir / "regulations" / "riik")
     known = directive_iris(krr_dir / "eurlex" / "eurlex_directives_peep.json")
-    attested = attested_cache_global_ids(krr_dir)
+    attested = _cache_attestations(krr_dir)
     stats = {
         "xml_files": 0,
         "xml_with_ntm": 0,
+        "xml_rejected": [],
         "xml_unresolved": [],
         "xml_other_redaction": [],
         "xml_snapshot_mismatch": [],
         "files_changed": 0,
         "directives_not_in_eurlex": [],
+        "reference_corrections": [],
     }
     for xml_path in _iter_xml(xml_paths):
         stats["xml_files"] += 1
+        gid, tid, digest = attested.get(xml_path.name, ("", "", None))
         try:
-            parsed = parse_ntm_xml(xml_path)
-        except (ET.ParseError, ValueError) as exc:
-            print(f"  SKIP {xml_path.name}: unparseable XML ({exc})")
+            parsed = parse_ntm_xml(xml_path, expected_sha256=digest)
+            if gid and parsed["global_id"] != gid:
+                actual = parsed["global_id"]
+                if str(UUID(actual)) != actual:
+                    raise ValueError("Conflicting XML revision")
+                if parsed["tervikteksti_id"] and parsed["tervikteksti_id"] != tid:
+                    raise ValueError("Conflicting XML group")
+        except (ET.ParseError, ValueError, FileNotFoundError) as exc:
+            stats["xml_rejected"].append(xml_path.name)
+            print(f"  SKIP {xml_path.name}: XML validation failed ({exc})")
             continue
         if parsed["texts"]:
             stats["xml_with_ntm"] += 1
@@ -281,17 +351,12 @@ def apply_ntm(
         # write, so the result never depends on file iteration order and
         # every part of a multipart act gets the same redaction's set.
         if parsed["global_id"]:
-            accepted = {"", parsed["global_id"], attested.get(xml_path.name, "")}
+            accepted = {"", parsed["global_id"], gid}
             files = [rel for rel in files if _root_global_id(krr_dir / rel) in accepted]
             if not files:
                 stats["xml_other_redaction"].append(xml_path.name)
                 continue
-        iris = []
-        for celex in parsed["celexes"]:
-            if celex in known:
-                iris.append(known[celex])
-            elif celex not in stats["directives_not_in_eurlex"]:
-                stats["directives_not_in_eurlex"].append(celex)
+        accepted_files = []
         for rel in files:
             # A cache directory can contain several redactions of one act.
             # Only the redaction named by this peep may replace its assertions.
@@ -299,12 +364,22 @@ def apply_ntm(
             match = re.search(r"/akt/(\d+)(?:\.xml)?(?:[?#]|$)", source)
             # The attested id bridges RT XML that carries a UUID globaalID
             # while the peep (and its dcterms:source) uses the numeric API id.
-            if match and match.group(1) not in {parsed["global_id"], attested.get(xml_path.name, "")}:
+            if match and match.group(1) not in {parsed["global_id"], gid}:
                 stats["xml_snapshot_mismatch"].append(f"{xml_path.name}: {rel}")
                 continue
+            accepted_files.append(rel)
+        if not accepted_files:
+            continue
+        iris = []
+        for celex in _resolve_references(parsed, stats["reference_corrections"]):
+            if celex in known:
+                iris.append(known[celex])
+            elif celex not in stats["directives_not_in_eurlex"]:
+                stats["directives_not_in_eurlex"].append(celex)
+        for rel in accepted_files:
             if not dry_run and write_asserted(krr_dir / rel, iris):
                 stats["files_changed"] += 1
-        print(f"  {xml_path.name}: {len(parsed['celexes'])} directive(s) → {len(files)} file(s)")
+        print(f"  {xml_path.name}: {len(parsed['celexes'])} directive(s) → {len(accepted_files)} file(s)")
     stats["directives_not_in_eurlex"].sort()
     return stats
 
@@ -440,7 +515,8 @@ def main(argv: list[str] | None = None) -> int:
         sources = [args.rt_dir]
     stats = apply_ntm(sources, dry_run=args.dry_run)
     print(
-        f"  XML parsed: {stats['xml_files']}; with NTM: {stats['xml_with_ntm']}; "
+        f"  XML checked: {stats['xml_files']}, rejected: {len(stats['xml_rejected'])}, "
+        f"with NTM: {stats['xml_with_ntm']}, "
         f"unresolved: {len(stats['xml_unresolved'])}; files changed: {stats['files_changed']}"
     )
     if args.dry_run:

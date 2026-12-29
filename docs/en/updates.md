@@ -17,7 +17,11 @@ The [trial updater](../UPDATER_TRIAL.md) checks on first launch, then daily at *
 | Riigi Teataja | Reuse requires matching identifiers and a verified XML digest. A new version requires valid XML. |
 | EIS | Requires an authorized same-day full export for three stages. Missing input yields `awaiting_authorized_export` and retains the previous observation. A recent RSS window is insufficient. |
 | Chancellor of Justice | Checks the first page, up to 20 entries. Disappearance from that page does not prove deletion. |
-| CURIA | Two CELLAR inventories use class and resource type. An Estonian title is required. Unconfirmed losses retain the previous list. Inspect `curia-missing.json`. |
+| Supreme Court | If a document identifier recurs across search pages, the updater retries the year. It requests the decision using both the case number and the document identifier. |
+| CURIA | The updater combines CELLAR class and resource type listings. For missing CELEX identifiers it checks for an Estonian title, then checks the official document notice. |
+| EUR-Lex | The updater checks previously observed identifiers missing from the primary act list, including corrections. If any remain unconfirmed, it retains the last verified list. |
+
+If a referenced directive has no Estonian title in CELLAR, `search_source_records` returns the verified English title with `title_language: en` and `reference_only: true`. For example, `transposition("92/106/EEC")` and `transposition("31992L0106")` look up the same directive. The `rt_ntm` evidence code identifies a reference in the technical note of a law or state regulation. It does not establish complete transposition.
 
 ## How to read the report
 
@@ -43,6 +47,20 @@ The local build and hosted trial updater run independently. Preview the 36 steps
 | 6–32 | Municipal issuers, cross-references, transposition, classification, amendments and similarity. |
 | 33 | Combined graph `combined_ontology.jsonld` and register `INDEX.json`. |
 | 34–36 | Analytical overlay, change list, distribution files and checksums. |
+
+### Court and EU source index
+
+When all three graph dates agree, update their entries together in the staging release’s existing MCP index. Point `--inventory` to the matching annual RIK lists starting with `rk1993.json`. Set `--as-of` to the common observation date in `fetched`. For older indexes without that field, use `generated`. The pinned build date can differ from the observation date.
+
+```bash
+python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
+```
+
+A partial graph, count mismatch or inconsistent RIK inventory leaves the previous index intact. Other sources retain their observation dates. Use the MCP tools `source_status` and `search_source_records` to check dates and `graph_id`. In EUR-Lex results, `in_force: null` means the source supplied no statement of legal force.
+
+If the RIK inventory directory contains a `date` file, its date must match `--as-of`. When RIK replaces a document with a new file ID, fetch the full text again and rebuild citations before indexing. For a shared case number, `--fetch-full-text` checks previously stored text against the individual file. Review any failed verifications before publication. Search CURIA by CELEX, a CELEX fragment or the complete ECLI. The MCP source index omits party names from court titles.
+
+The graph refresh stops if the existing index has a newer observation for any of the three sources. Both the graph refresh and a full index rebuild keep the previous index intact if a RIK or CELEX identifier disappears. Investigate missing identifiers even when the record count stays the same.
 
 ## How is the next candidate built?
 

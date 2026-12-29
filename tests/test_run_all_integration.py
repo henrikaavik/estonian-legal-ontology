@@ -1105,3 +1105,9 @@ def test_resume_does_not_fail_a_skipped_ingest_for_missing_writes(
     assert statuses["s2.py"] == "skipped_before_resume_point"
     assert statuses["s3.py"] == "succeeded"
     assert res["failed"] == set()
+
+
+def test_pipeline_uses_the_same_date_as_generated_indexes():
+    from estleg.estleg_common import BUILD_EVALUATION_DATE
+
+    assert run_all_integration.BUILD_EVALUATION_DATE == BUILD_EVALUATION_DATE

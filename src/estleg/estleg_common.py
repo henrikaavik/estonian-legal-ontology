@@ -1785,11 +1785,10 @@ def heuristic_confidence_for_node(node: dict) -> str | None:
 # committed-corpus baseline and can be overridden per-release via the
 # ``ESTLEG_BUILD_EVALUATION_DATE`` environment variable (YYYY-MM-DD); it MUST
 # stay in sync with the date the corpus was last regenerated. The orchestrator
-# (``run_all_integration``) declares the same value (overridable via the same
-# ``ESTLEG_BUILD_EVALUATION_DATE`` env var) and passes it to the temporal step
+# (``run_all_integration``) imports this value and passes it to the temporal step
 # via ``--evaluation-date``.
 BUILD_EVALUATION_DATE: str = os.environ.get(
-    "ESTLEG_BUILD_EVALUATION_DATE", "2026-10-09"
+    "ESTLEG_BUILD_EVALUATION_DATE", "2026-12-27"
 )
 # Single pinned coverage-report timestamp (#295 / #465). Deterministic and
 # tied to the evaluation date so tracked sidecars do not churn on reruns
@@ -2423,7 +2422,8 @@ DERIVATION_METHODS: frozenset[str] = frozenset(
         "riigikogu-title-date",  # ProcessStep: Riigikogu join via title + date window
         "minted-ecli",  # CourtDecision.ecliIdentifier minted locally, not published
         "rederived-case-type",  # CourtDecision.caseType re-derived from the chamber text
-        "title-regex",  # EUCourtDecision.interpretsEULaw parsed from the title
+        "title-regex",  # EUCourtDecision title match (legacy interpretsEULaw fallback)
+        "cellar-cites",  # EUCourtDecision.citesEULaw from CELLAR
         "cellar-interprets",  # EUCourtDecision.interpretsEULaw from CELLAR
     }
 )

@@ -90,14 +90,14 @@ def test_eurlex_index_splits_override_types():
     path = KRR / "eurlex" / "EURLEX_INDEX.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     by_type = doc["by_type"]
-    assert by_type["Regulation"]["total"] == 18753
+    assert by_type["Regulation"]["total"] == 34633
     assert by_type["InternationalAgreement"]["total"] == 26
     assert by_type["ParliamentPosition"]["total"] == 5
     assert (
         by_type["Regulation"]["total"]
         + by_type["InternationalAgreement"]["total"]
         + by_type["ParliamentPosition"]["total"]
-        == 18784
+        == 34664
     )
 
 

@@ -1045,7 +1045,7 @@ def lifecycle_schema_nodes() -> list[dict]:
         prop("estleg:derivationMethod", "owl:DatatypeProperty", "derivation method",
              "How a value was derived (closed vocabulary, docs/DRAFT_LIFECYCLE.md): eis-feed, "
              "riigikogu-eis-number, riigikogu-mark, riigikogu-title-date, minted-ecli, "
-             "rederived-case-type, title-regex, cellar-interprets (#717).",
+             "rederived-case-type, title-regex, cellar-interprets, cellar-cites (#717).",
              None, "xsd:string"),
         prop("estleg:initiatedBy", "owl:ObjectProperty", "initiated by",
              "The estleg:Institution that owns the draft in EIS, dated along the same-legal-person "

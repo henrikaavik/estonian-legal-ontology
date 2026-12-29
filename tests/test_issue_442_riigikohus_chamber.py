@@ -13,7 +13,7 @@ RK_2020 = REPO / "krr_outputs" / "riigikohus" / "riigikohus_2020_peep.json"
 
 PIN_2020_ID = "estleg:RK_3_18_1432_93"
 PIN_2020_OID = "281761593"
-PIN_2020_RIKOS = f"https://rikos.rik.ee/Lahend/Index?id={PIN_2020_OID}"
+PIN_2020_RIKOS = f"https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr=3-18-1432%2F93&failObjektId={PIN_2020_OID}"
 PIN_2020_DECISION_LINK = (
     "https://www.riigikohus.ee/et/lahendid/?asjaNr=3-18-1432/93"
 )
@@ -63,10 +63,10 @@ def test_extract_chamber_ignores_body_uldkogu_and_empty():
 
 
 def test_rikos_url_from_object_id_shape():
-    assert gcd.rikos_url_from_object_id("390882180") == (
-        "https://rikos.rik.ee/Lahend/Index?id=390882180"
+    assert gcd.rikos_url_from_object_id("390882180", "3-18-1432/93") == (
+        "https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr=3-18-1432%2F93&failObjektId=390882180"
     )
-    assert gcd.rikos_url_from_object_id(" 281761593 ") == PIN_2020_RIKOS
+    assert gcd.rikos_url_from_object_id(" 281761593 ", "3-18-1432/93") == PIN_2020_RIKOS
 
 
 def test_decision_to_node_emits_rikos_url_and_chamber():
@@ -97,6 +97,7 @@ def test_decision_to_node_emits_rikos_url_and_chamber():
 def test_backfill_rk_identity_is_idempotent():
     node = {
         "@type": ["estleg:CourtDecision"],
+        "estleg:caseNumber": "3-18-1432/93",
         "estleg:rikObjectId": PIN_2020_OID,
         "estleg:legalText": (
             "RIIGIKOHUS HALDUSKOLLEEGIUM KOHTUMÄÄRUS Kohtuasja number 3-18-1432"

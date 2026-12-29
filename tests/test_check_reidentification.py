@@ -123,3 +123,28 @@ def test_stratified_sample_is_deterministic_and_capped(rk_dir: Path) -> None:
     assert [s.case_number for s in first] == [s.case_number for s in cr.stratified_sample(scans, 1)]
     assert len(first) == 1
     assert cr.stratified_sample(scans, 0) == []
+
+
+def test_live_check_requests_the_scanned_object_id(tmp_path, monkeypatch):
+    from estleg import generate_court_decisions as rk
+
+    node = {
+        "@type": "estleg:CourtDecision",
+        "estleg:caseNumber": "2-19-1",
+        "estleg:rikObjectId": {"@value": "222", "@type": "xsd:string"},
+        "estleg:legalText": "Kohtuasi Mari Maasikas nõudes.",
+    }
+    rk_dir = tmp_path / "synthetic"
+    rk_dir.mkdir()
+    (rk_dir / "case_peep.json").write_text(json.dumps({"@graph": [node]}))
+    calls = []
+
+    def official(case, **kwargs):
+        calls.append((case, kwargs))
+        return None
+
+    monkeypatch.setattr(rk, "fetch_decision_text", official)
+    cr.run_live(
+        rk_dir, tmp_path / "out.json", min_interval=0, repo_root=REPO, env={cr.LIVE_ENV: "1"}
+    )
+    assert calls == [("2-19-1", {"object_id": "222", "use_cache": False})]

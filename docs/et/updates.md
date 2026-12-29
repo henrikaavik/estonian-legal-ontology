@@ -17,7 +17,11 @@
 | Riigi Teataja | Muutmata sätteid kasutatakse uuesti ainult samade tunnuste ja kontrollitud XML-räsi korral. Uus redaktsioon vajab kehtivat XML-i. |
 | EIS | Vajalik on sama päeva lubatud täisväljavõte kolmest menetlusetapist. Puudumisel on olek `awaiting_authorized_export`. Uuendaja säilitab eelmise seisu. RSS-i lühiloendist ei piisa. |
 | Õiguskantsler | Kontrollitakse loendi esimest lehte, kuni 20 kirjet. Lehelt kadumine ei tõenda kustutamist. |
-| CURIA | CELLARi kaks loendit lähtuvad dokumendi klassist ja liigist. Kontrollitakse eestikeelset pealkirja. Kui varasema kirje kadumist ei saa kinnitada, säilib eelmine loend. Vaata `curia-missing.json`. |
+| Riigikohus | Kui sama dokumenditunnus esineb mitmel otsingulehel, loetakse aasta uuesti. Lahendi päringus kasutatakse koos kohtuasja numbrit ja dokumenditunnust. |
+| CURIA | Uuendaja ühendab CELLARi klassi- ja liigipäringu tulemused. Puuduvaid CELEXi tunnuseid kontrollib ta esmalt eestikeelse pealkirja ja seejärel ametliku dokumendikirje järgi. |
+| EUR-Lex | Uuendaja kontrollib eraldi varasemaid tunnuseid, mis puuduvad põhiaktide loendist. Nende hulgas võib olla parandusi. Kui tunnuseid jääb puudu, säilib eelmine kontrollitud loend. |
+
+Kui viidatud direktiivil puudub CELLARis eestikeelne pealkiri, näitab `search_source_records` kontrollitud ingliskeelset pealkirja koos väljadega `title_language: en` ja `reference_only: true`. Näiteks `transposition("92/106/EMÜ")` ja `transposition("31992L0106")` otsivad sama direktiivi. Märge `rt_ntm` näitab, et seaduse või riigi määruse normitehniline märkus viitab direktiivile. See ei kinnita ülevõtmise täielikkust.
 
 ## Kuidas aruannet lugeda?
 
@@ -43,6 +47,20 @@ Kohaliku koopia koostamine ja teenuse prooviuuendus on eraldi tööd. Näed sõl
 | 6–32 | KOV väljaandjad, ristviited, ülevõtt, liigitus, muudatused ja sarnasusseosed. |
 | 33 | Koondgraaf `combined_ontology.jsonld` ja register `INDEX.json`. |
 | 34–36 | Analüüsikiht, muudatuste loend, jaotusfailid ja kontrollsummad. |
+
+### Kohtute ja ELi allikaindeks
+
+Kui kolme graafi kuupäevad kattuvad, saab nende kirjed prooviväljaande olemasolevas MCP indeksis koos asendada. Anna `--inventory` kaudu sama väljavõtte RIK-i aastaloendite kaust alates failist `rk1993.json`. Parameetri `--as-of` väärtuseks pane kõigi kolme graafi ühine vaatluskuupäev väljalt `fetched`. Vanemas indeksis, kus see väli puudub, kasuta välja `generated`. Koostamiseks määratud kuupäev võib vaatluskuupäevast erineda.
+
+```bash
+python3 -m estleg.index_court_eu --krr-dir "$STAGING/krr_outputs" --inventory "$RIK_LISTS" --as-of "$GRAPH_DATE"
+```
+
+Osalise graafi, kirjete arvu lahknevuse või sobimatu RIK-i loendi korral jääb senine indeks alles. Teiste allikate vaatluskuupäevad ei muutu. Kontrolli MCP tööriistadega `source_status` ja `search_source_records` kuupäevi ning välja `graph_id`. EUR-Lexi märge `in_force: null` tähendab, et allikas ei andnud kehtivuse kohta vastust.
+
+Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama parameetrile `--as-of`. Kui RIK asendab dokumendi uue failitunnusega, laadi enne indekseerimist täistekst uuesti ja loo selle põhjal uued viited. Ühise kohtuasja numbriga dokumentide puhul kontrollib `--fetch-full-text` varasemat teksti iga faili tunnuse järgi. Vaata ebaõnnestunud kontrollid enne avaldamist üle. CURIA lahendeid saab otsida CELEX-i, selle osa või täieliku ECLI järgi. MCP allikaindeks ei salvesta lahendite pealkirjades esinevaid menetlusosaliste nimesid.
+
+Graafist uuendamine peatub, kui mõne allika kuupäev on olemasolevas indeksis uuem. Nii graafist uuendamine kui ka indeksi täisehitus jätavad senise indeksi alles, kui mõni varasem RIK-i või CELEX-i tunnus puudub. Kontrolli puuduvaid tunnuseid ka siis, kui kirjete koguarv on sama.
 
 ## Kuidas tekib järgmine kandidaat?
 

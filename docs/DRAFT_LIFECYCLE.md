@@ -202,7 +202,8 @@ property it qualifies, so a node may carry several values.
 | `minted-ecli` | CourtDecision | `ecliIdentifier` minted locally (`ECLI:EE:RK:YYYY:…`), not read from a publisher |
 | `rederived-case-type` | CourtDecision | `caseType` re-derived from the deciding-chamber text (#579), where the case number alone yields `Other` |
 | `cellar-interprets` | EUCourtDecision | `interpretsEULaw` from CELLAR `cdm:case-law_interpretes_resource_legal` |
-| `title-regex` | EUCourtDecision | `interpretsEULaw` parsed from the decision title (#418 fallback) |
+| `cellar-cites` | EUCourtDecision | `citesEULaw` from CELLAR `cdm:work_cites_work` |
+| `title-regex` | EUCourtDecision | `mentionsEULawInTitle` or the legacy #418 title fallback |
 
 ### CELLAR "interprets" edges
 
@@ -221,8 +222,36 @@ Instead it is fetched in VALUES batches of 500 CELEX:
 
 That run makes 45 requests and takes about 75 s. The result is cached in
 `data/curia/cellar_interprets.json`. `link_curia_eu_legislation.py` reads the
-cache offline. When CELLAR yields at least one act present in the eurlex
-peeps, those edges replace the title-parsed ones.
+cache offline. On legacy inputs, known CELLAR interpretations replace the
+title fallback. In releases with separate title and citation edges, those
+channels remain independent.
+
+### Reviewed directive references
+
+The 48 candidate directive numbers yielded 84 document–act pairs across
+66 CURIA documents. For each match, check the source language and ECLI,
+the surrounding subject, date or Official Journal citation, and the directive
+record in CELLAR. The 65 valid pairs require 37 additional directive records.
+The generator requests those identifiers explicitly and verifies the work
+and title through the same CELLAR query as the other referenced directives.
+
+The 19 corrections (16 English body hits and three Estonian title hits)
+resolve to 14 existing acts. CELLAR `work_cites_work` confirms 18 of them.
+For the remaining hit compare [C-314/12, footnote 26, DE and EN](https://eur-lex.europa.eu/legal-content/DE-EN/TXT/?uri=CELEX%3A62012CC0314)
+with [C-173/11, point 58](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A62011CC0173).
+The reference is to Directive 96/9/EC. Scope every correction to the document
+and evidence channel in `src/estleg/curia_reference_review.py`. For example,
+2002/12 is correct in the life assurance cases.
+
+After regenerating EUR-Lex, the normal linker adds `dcterms:references`
+only for available targets. To update an existing release while preserving
+its other links, run `python scripts/link_curia_eu_legislation.py --review-only`
+against that release with `--krr-dir`, then refresh the court and EU index.
+The command rebuilds the existing CURIA aggregate. It keeps the original
+titles and raw evidence, checking the input hashes before updating the
+reverse index hashes. Publish `curia/curia_eu_link_report.json` with the
+peeps and evidence indexes so MCP can check reviewed pairs against the
+graph. Reviewed references alone never establish an interpretation.
 
 ## Acceptance query
 

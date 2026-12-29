@@ -211,6 +211,7 @@ def test_curia_requires_positive_evidence_for_losses(db, tmp_path, monkeypatch, 
         builder.save_json(folder / "curia.json", [new])
 
     monkeypatch.setattr(notices, "discover_by_type", lambda: {new})
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lambda keys: {})
     monkeypatch.setitem(trial.LISTS, "curia", (fetch, builder.index_curia))
     monkeypatch.setattr(notices.time, "sleep", lambda _: None)
     monkeypatch.setattr(notices, "download", lambda key: XML if accepted else b"<NOTICE/>")
@@ -284,3 +285,19 @@ def test_eis_cannot_use_unverified_first_run_inputs(tmp_path):
     folder.mkdir()
     builder.save_json(folder / "ready.json", {"as_of": DAY, "sources": ["eis"], "sha256": {}})
     assert trial.first_inputs(tmp_path, trial.date.fromisoformat(DAY)) == {}
+
+
+def test_exact_title_confirmation_precedes_document_lookup(db, tmp_path, monkeypatch):
+    builder.save_json(tmp_path / "curia.json", ["62026CJ0001"])
+    monkeypatch.setattr(notices, "discover_by_type", lambda: set())
+    monkeypatch.setattr(notices, "reconcile", lambda *args: pytest.fail("No residual gaps"))
+
+    def confirm(keys):
+        assert keys == {ID}
+        return {ID: "Kohtujuristi ettepanek"}
+
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", confirm)
+    result = trial.complete_curia(db, tmp_path)
+    assert result["confirmed_celex"] == 1
+    assert result["sparql_missing"] == 0
+    assert builder._read(tmp_path / "curia.json") == sorted([ID, "62026CJ0001"])

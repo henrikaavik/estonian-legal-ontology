@@ -28,8 +28,9 @@ from zoneinfo import ZoneInfo
 
 from estleg import build_source_index as builder
 from estleg import check_rt_release as checks
-from estleg import curia_notices, eis_listings
+from estleg import cellar_inventory, curia_notices, eis_listings
 from estleg.estleg_common import save_json
+from estleg.eurlex_common import graph_act_title
 
 TALLINN = ZoneInfo("Europe/Tallinn")
 DAILY = time(4, 15)
@@ -78,6 +79,20 @@ def reuse_sections(db, source, tid, gid):
 
 def carry_forward(db, source):
     """Copy the last intact source without advancing its observation date."""
+    day, coverage, count, digest = db.execute(
+        "SELECT as_of,coverage,records,digest FROM prior.inventory WHERE source=?", (source,)
+    ).fetchone()
+    if source == "curia":
+        # Validate before projecting away legacy titles. Never copy party
+        # names into the trial file, even temporarily in SQLite free pages.
+        actual, checksum = builder._record_digest(db, source, prior=True)
+        if (actual, checksum.hexdigest()) != (count, digest):
+            raise ValueError("Corrupt previous curia inventory")
+        db.execute("""INSERT INTO records
+            SELECT source,identifier,identifier,alias,lower(identifier),details
+            FROM prior.records WHERE source='curia'""")
+        builder._mark(db, source, day, coverage)
+        return
     db.execute("INSERT INTO records SELECT * FROM prior.records WHERE source=?", (source,))
     if source in builder.RT_KINDS:
         db.execute(
@@ -86,9 +101,6 @@ def carry_forward(db, source):
             WHERE r.source=?""",
             (source,),
         )
-    day, coverage, count, digest = db.execute(
-        "SELECT as_of,coverage,records,digest FROM prior.inventory WHERE source=?", (source,)
-    ).fetchone()
     builder._mark(db, source, day, coverage)
     if db.execute("SELECT records,digest FROM inventory WHERE source=?", (source,)).fetchone() != (
         count,
@@ -112,11 +124,18 @@ def complete_curia(db, folder):
     missing = previous - current
     save_json(folder / "curia-by-class.json", sorted(by_class))
     save_json(folder / "curia-by-type.json", sorted(by_type))
-    verified = curia_notices.reconcile(folder, missing) if missing else {}
+    # Do not let either recovery path turn a truncated bulk response
+    # into a fresh observation. The normal loss check records every gap.
+    too_large = cellar_inventory.excessive_gap(previous, missing)
+    confirmed = {} if too_large else cellar_inventory.confirm_gaps(missing)
+    current.update(confirmed)
+    missing = previous - current
+    verified = curia_notices.reconcile(folder, missing) if missing and not too_large else {}
     save_json(folder / "curia.json", sorted(current | (missing & verified.keys())))
     return {
         "class_records": len(by_class),
         "additional_by_type": len(by_type - by_class),
+        "confirmed_celex": len(confirmed),
         "sparql_missing": len(missing),
         "confirmed_by_notice": len(verified),
     }
@@ -147,8 +166,11 @@ def fetch_one(db, source, folder, day, cache, staged):
             fetch(folder, day)
         else:
             fetch(folder)
+        if source == "eurlex":
+            prior = db.execute("SELECT identifier FROM prior.records WHERE source=?", (source,))
+            extra["confirmed_celex"] = builder.supplement_cellar(folder, source, {r[0] for r in prior})
         if source == "curia":
-            extra = complete_curia(db, folder)
+            extra.update(complete_curia(db, folder))
     index(db, folder, day)
     return extra
 
@@ -163,16 +185,7 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
         extra = fetch_one(db, source, folder, day, cache, staged)
         if source in WEEKLY or source == "eis":
             # Search backends sometimes return truncated lists with HTTP 200.
-            rejected = [
-                row[0]
-                for row in db.execute(
-                    """
-                SELECT identifier FROM prior.records WHERE source=?
-                EXCEPT SELECT identifier FROM records WHERE source=?
-                ORDER BY identifier""",
-                    (source, source),
-                )
-            ]
+            rejected = builder.missing_identifiers(db, source)
             if rejected:
                 raise ValueError("Identifier loss requires review")
     except (OSError, sqlite3.OperationalError) as exc:
@@ -204,14 +217,30 @@ def differences(db, source):
     """Compare by source identity, preserving removals as review candidates."""
 
     def rows(schema):
+        # Compare fields that the upstream listing actually reports. The
+        # published source index also includes graph links and full-text flags.
+        projection = {
+            "riigikohus": "json_array(label,json_extract(details,'$.date'),json_extract(details,'$.kind'))",
+            "eurlex": "label",
+            "curia": "identifier",
+        }.get(source, "json_array(label,alias,details)")
         return dict(
             db.execute(
-                f"SELECT identifier,json_array(label,alias,details) FROM {schema}.records WHERE source=?",
+                f"SELECT identifier,{projection} FROM {schema}.records WHERE source=?",
                 (source,),
             )
         )
 
     old, new = rows("live"), rows("main")
+    if source == "eurlex":
+        # Only the graph representation has a length limit. A comparison
+        # between two complete title lists must still detect suffix edits.
+        coverage = db.execute(
+            "SELECT coverage FROM live.inventory WHERE source='eurlex'"
+        ).fetchone()
+        if coverage and coverage[0] == "graph_metadata":
+            old = {key: title.strip() for key, title in old.items()}
+            new = {key: graph_act_title(title).strip() for key, title in new.items()}
     return {
         "added": sorted(new.keys() - old.keys()),
         "missing": sorted(old.keys() - new.keys()),

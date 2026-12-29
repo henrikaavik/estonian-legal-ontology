@@ -27,7 +27,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -55,7 +55,6 @@ from estleg.eurlex_common import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KRR_DIR = REPO_ROOT / "krr_outputs"
 CURIA_DIR = KRR_DIR / "curia"
-CURIA_DIR.mkdir(parents=True, exist_ok=True)
 
 NS = "https://w3id.org/estleg/"
 
@@ -190,6 +189,14 @@ AUTHOR_CODES = {
 }
 
 
+# Some EFTA administrative notices use calendar dates in the J field
+# (e.g. E2005J1013(01), composition of the court). Their digits are not
+# evidence of a case number or a judgment.
+_EFTA_CALENDAR_NOTICE = re.compile(
+    r"E[0-9]{4}J(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])\([0-9]+\)"
+)
+
+
 def classify_from_celex(celex: str) -> tuple[str, str, str, str]:
     """
     Classify decision type and court from CELEX number.
@@ -213,6 +220,8 @@ def classify_from_celex(celex: str) -> tuple[str, str, str, str]:
 
         if sector == "E":
             court_id = "EFTACourt"
+            if _EFTA_CALENDAR_NOTICE.fullmatch(celex):
+                return "Other", "Muu", court_id, "other"
             # Prefer the single-letter EFTA map, then the shared two-letter
             # map (so ``E2024CB0001`` → ``CB`` → Order still resolves).
             type_info = CELEX_EFTA_TYPE_MAP.get(code) or CELEX_TYPE_MAP.get(
@@ -294,7 +303,7 @@ def cellar_ecli_iri(ecli: str) -> str:
 
 
 def derive_case_number_from_celex(celex: str) -> str | None:
-    """Derive a ``C-n/yy`` / ``T-n/yy`` / ``F-n/yy`` case number from CELEX.
+    """Derive a C, T, F or E case number from an unambiguous CELEX identifier.
 
     Accepts the case-law shape ``6YYYYXXNNNN`` and the EFTA twin ``EYYYYXXNNNN``.
     ``XX`` is mapped through :data:`CELEX_CASE_LETTER`; ``NNNN`` is the integer
@@ -304,13 +313,20 @@ def derive_case_number_from_celex(celex: str) -> str | None:
     """
     if not isinstance(celex, str) or not celex:
         return None
+    efta = re.fullmatch(r"E(\d{4})[JOP](\d{4})(?:\(\d+\))?", celex)
+    if efta:
+        if _EFTA_CALENDAR_NOTICE.fullmatch(celex) or not int(efta[2]):
+            return None
+        return f"E-{int(efta[2])}/{efta[1][2:]}"
     match = re.match(r"[6E](\d{4})([A-Z]{2})(\d{4})", celex)
     if not match:
         return None
     year, code, number = match.group(1), match.group(2), match.group(3)
     letter = CELEX_CASE_LETTER.get(code)
-    if not letter:
+    if not letter or not int(number):
         return None
+    if celex.startswith("E"):
+        letter = "E"
     return f"{letter}-{int(number)}/{year[2:]}"
 
 
@@ -486,7 +502,12 @@ def sparql_query_with_retry(
 
 
 def fetch_all_case_law(*, allow_partial: bool = False) -> tuple[list[dict], bool]:
-    """Fetch all EU case-law with Estonian translations via SPARQL.
+    """Fetch EU case-law with Estonian titles via SPARQL.
+
+    CELLAR can type the judgment only as ``cdm:judgement`` among these
+    classes. For example, matching just ``cdm:case-law`` plus the opinion
+    and order classes retrieves the opinion in C-546/16 but loses the
+    judgment. Query both classes explicitly, without relying on inference.
 
     Returns ``(items, partial)`` where ``partial`` is ``True`` iff the
     sweep stopped early due to terminal SPARQL failure under
@@ -814,19 +835,10 @@ def generate_schema_nodes() -> list[dict]:
     return nodes
 
 
-# #588/#697: CELLAR serves a few malformed CELEX. The correction lives in the
-# raw layer so a re-fetch reproduces the corrected node instead of reverting
-# it; the ``@id`` stays minted from the SOURCE CELEX (frozen IRI).
-CELEX_CORRECTIONS: dict[str, str] = {
-    # General Court tierce-opposition order, ECLI:EU:T:2019:47, T-624/16.
-    "62016TT0624": "62016TO0624",
-}
-
-
 def decision_to_node(item: dict) -> dict:
     """Convert a case-law dict to a JSON-LD node."""
     safe_celex = sanitize_celex(item["celex"])
-    item = {**item, "celex": CELEX_CORRECTIONS.get(item["celex"], item["celex"])}
+    # TT and TO can share a case number but identify separate orders (T-624/16).
     type_id, type_label, court_id, _ = classify_from_celex(item["celex"])
 
     cleaned_title = clean_title(item["title"])
@@ -857,12 +869,8 @@ def decision_to_node(item: dict) -> dict:
     node["owl:sameAs"] = same_as
 
     # Case number(s). Joined cases (#606) may carry several, so emit them all;
-    # a single case stays a one-element list (JSON-LD-equivalent to the prior
-    # scalar). NOTE (deferred): the SHACL ``EUCourtDecisionShape`` still pins
-    # ``estleg:euCaseNumber`` to ``sh:maxCount 1``; a multi-valued list needs a
-    # follow-up maxCount relaxation before the corpus is regenerated (no regen
-    # happens here, so nothing breaks today). When the title has no C/T/F/P/E
-    # token, derive one from the CELEX so court opinions are not left blank.
+    # a single case stays a one-element list. Fall back to the CELEX
+    # only if its number identifies a case.
     if case_numbers:
         node["estleg:euCaseNumber"] = case_numbers
     else:
@@ -1078,6 +1086,7 @@ def main():
     # Generate index
     print("\n--- Generating index ---")
     index = {
+        "fetched": date.today().isoformat(),
         "generated": BUILD_EVALUATION_DATE,  # #295: pinned deterministic stamp (no wall-clock churn in tracked artifact)
         "source": "https://eur-lex.europa.eu",
         "sparql_endpoint": SPARQL_ENDPOINT,

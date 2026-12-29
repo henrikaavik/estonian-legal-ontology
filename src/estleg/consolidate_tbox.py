@@ -1514,8 +1514,8 @@ OVERWRITE_COMMENT: dict[str, str | list[dict[str, str]]] = {
         "How a value was derived (closed vocabulary, docs/DRAFT_LIFECYCLE.md): "
         "eis-feed, riigikogu-eis-number, riigikogu-mark, riigikogu-title-date "
         "(on estleg:ProcessStep); minted-ecli, rederived-case-type (on a "
-        "Riigikohus estleg:CourtDecision); title-regex, cellar-interprets (on "
-        "an estleg:EUCourtDecision, describing its estleg:interpretsEULaw), #717."
+        "Riigikohus estleg:CourtDecision); title-regex, cellar-interprets and "
+        "cellar-cites (on an estleg:EUCourtDecision), #717."
     ),
     "estleg:transposesDirectiveAsserted": (
         "Links an Estonian act to an EU directive that the act's own Riigi "

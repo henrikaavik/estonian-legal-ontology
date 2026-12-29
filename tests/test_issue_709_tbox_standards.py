@@ -277,7 +277,7 @@ def test_eu_institutions_link_to_the_corporate_body_authority(index: dict) -> No
     linked = {nid for nid in individuals if "owl:sameAs" in index[nid]}
     expected = {row["individual"] for row in cache["institutions"] if row["inAuthorityTable"]}
     assert linked == expected
-    assert len(linked) == cache["matched"] == 46
+    assert len(linked) == cache["matched"] == 94
     for row in cache["institutions"]:
         if row["inAuthorityTable"]:
             assert index[row["individual"]]["owl:sameAs"] == {
