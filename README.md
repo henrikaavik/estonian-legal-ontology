@@ -29,14 +29,15 @@ flowchart LR
     S --> N["N-Quads"] --> F["Jena Fuseki · privaatne SPARQL"]
     V["Serveri andmekontrollid"] --> H["Administraatori andmevaade"]
     R --> H
-    U["Uuendaja proovikäik"] --> R["Eraldi kontrollaruanne"]
+    U["Prooviuuendus kell 04.15"] --> B["Kandidaat kell 07.30"]
+    B --> T["Eraldi MCP ja Fuseki ning taastamisproov"] --> R["Kontrollaruanne"]
 ```
 
 <a id="refreshing-data"></a>
 
 ## Andmete uuendamine
 
-MCP ja Fuseki loevad sama väljaande eri vorminguid. Uuendaja kontrollib allikaid proovirežiimis. Uute andmete avaldamine vajab eraldi kontrolli ja otsust.
+Server koostab [andmeväljaande kandidaadi](docs/et/updates.md), katsetab seda eraldatud MCP ja Fusekiga ning kontrollib tagasipöördumist. Kui kasutusel olevad väljaanded erinevad või mõni allikas jäi uuendamata, näitab haldusvaade põhjust. Avaldamine vajab eraldi otsust.
 
 **GitHubis** on 27 tööriistaga MCP lähtekood, administraatori veebirakendus, uuendaja, testid ja dokumentatsioon. Server hoiab andmeid ning kontrollib nende värskust ja terviklust. Vaata [andmeallikaid](docs/ANDMED.et.md) või administraatorina [andmete seisu ja prooviuuendusi](https://admin.estleg.ee/#data).
 

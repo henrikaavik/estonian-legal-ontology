@@ -29,12 +29,13 @@ flowchart LR
     S --> N["N-Quads"] --> F["Jena Fuseki · private SPARQL"]
     V["Server data checks"] --> H["Admin data overview"]
     R --> H
-    U["Trial updater"] --> R["Separate review report"]
+    U["Trial at 04:15"] --> B["Candidate at 07:30"]
+    B --> T["Isolated MCP, Fuseki and rollback test"] --> R["Check report"]
 ```
 
 ## Refreshing Data
 
-MCP and Fuseki read different formats of the same release. The updater checks sources in trial mode. Publishing a new release requires a separate review and decision.
+The host builds a [release candidate](docs/en/updates.md), tests it with isolated MCP and Fuseki instances and rehearses rollback. The dashboard flags different live releases and incomplete source updates. Publication requires a separate decision.
 
 **GitHub** contains the 27-tool MCP server, admin web app, updater, tests and documentation. The server stores the data and checks freshness and integrity. See [sources and coverage](docs/ANDMED.en.md) or, as an administrator, [data health and trial updates](https://admin.estleg.ee/#data).
 

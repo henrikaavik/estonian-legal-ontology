@@ -62,6 +62,17 @@ Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama par
 
 Graafist uuendamine peatub, kui mõne allika kuupäev on olemasolevas indeksis uuem. Nii graafist uuendamine kui ka indeksi täisehitus jätavad senise indeksi alles, kui mõni varasem RIK-i või CELEX-i tunnus puudub. Kontrolli puuduvaid tunnuseid ka siis, kui kirjete koguarv on sama.
 
+## Kuidas tekib järgmine kandidaat?
+
+Server alustab kell **07.30 Eesti aja järgi** pärast aktiivse väljaande kontrolle.
+
+1. Koostaja kontrollib tänase proovi tunnust, ajavahemikku, kümne allika loendit ja räsisid. Pooleli jäänud, vananenud või teise väljaande vastu tehtud proov ei sobi.
+2. Ta loob eraldi JSON-LD koopia ja SQLite’i indeksi. Kohtute ning ELi loenditest puuduvad graafitunnused säilivad kontrollitud kirjetest. Muutmata graafisisendite korral kopeerib ta seitse kontrollitud N-Quadsi faili. Uus redaktsioon või muutunud seosed vajavad sama prooviga seotud, üle vaadatud JSON-LD sisendit ja kontrollifaile. Siis koostab ta kõik seitse graafi uuesti. Puuduva sisendi korral töö peatub.
+3. Server kordab kandidaadi peal 18 kontrolli, sealhulgas andmestiku teste. Ta laadib graafid tühja TDB2 andmebaasi, kontrollib Fuseki vastuseid, MCP allikaid ja näidissätteid ning võrdleb Riigi Teataja tunnuseid. Prooviteenustel puuduvad avalikud pordid ja kasutajavõtmed.
+4. Taastamisproov avab eelmise väljaande oma tunnusega. Ainult identsete graafide korral saab sama proovibaasi uuesti kasutada. Server tihendab kandidaadi, võrdleb arhiivi algfailidega ning säilitab viimase kontrollitud arhiivi ja tagasipöördumiseks vajalikud viited.
+
+Olek `held` näitab avaldamist takistavaid asjaolusid. Ka kõigi tehniliste kontrollide läbimisel võivad näiteks EIS-i varasem koopia, XML-i muutus, JSON-LD hoiatus või teenuste erinevad väljaanded vajada lahendamist. Olek `review` tähendab valmisolekut ülevaatuseks. **Automaatavaldamine on väljas.** [Taastamisjuhend](../../ops/README.md) eristab arhiivi avamist ja teenuste käsitsi tagasiviimist.
+
 ## Enne avaldamist
 
 Kontrolli lähtefailide päritolu ja kuupäevi, loo ühest sisendist JSON-LD, SQLite ja N-Quads ning ehita eraldi TDB2. Kontrolli failide vastavust, SHACL-i piiranguid ja samu näidispäringuid mõlema teenuse proovikoopias. Üksiku SQLite’i faili vahetamine tekitaks versioonierinevuse.
