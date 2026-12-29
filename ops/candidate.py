@@ -196,6 +196,14 @@ def reviewed_source(report):
     root = HOME / "inbox" / digest
     if not root.exists():
         require(not any(report["candidate_graph_gaps"].values()), "new_graphs_required")
+        # A confirmed RIK file move preserves the IRI but changes the
+        # document URL. Never combine either delta with last week's RDF.
+        for source in ("riigikohus", "eurlex", "curia"):
+            row = report["sources"][source]
+            require(
+                not any(row.get(k, 0) for k in ("added", "missing", "replaced")),
+                "new_graphs_required",
+            )
         return None
     require(root.resolve() == root and not (root / "ready.json").is_symlink(), "unsafe_artifact")
     ready = q.read(root / "ready.json")

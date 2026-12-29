@@ -148,6 +148,9 @@ def trial_info(state, baseline):
                 "as_of": datetime.fromisoformat(row["as_of"]).date().isoformat(),
                 **{k: int(row.get(k, 0)) for k in ("records", "added", "changed", "missing")},
             }
+            if name == "riigikohus":
+                # The dashboard counts changed documents, not file deletions.
+                result["sources"][name]["changed"] += int(row.get("replaced", 0))
         for f in sorted(state.glob("trial-*/report.json"), reverse=True)[:2]:
             history = read(f)
             if history["baseline"] == baseline:

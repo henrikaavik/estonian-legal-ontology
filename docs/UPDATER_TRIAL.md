@@ -90,6 +90,15 @@ retry of the year. A repeated ID may have displaced a different document
 even when the row count matches. Distinct documents in one case keep
 their own links and text cache entries.
 
+For up to five missing published files, a fresh sweep repeats the affected
+years and checks for a unique one-to-one replacement. The canonical short
+IRI, date, case number, decision type and sealed full text must agree.
+Both RIK URLs must return the new document ID and the same extracted
+text. The trial records the new file ID and a proof containing the old ID,
+stable IRI and text digest. The `replaced` mapping in `changes.json`
+survives weekly cache reuse. A failed check keeps the last observation.
+The dashboard counts a confirmed replacement as a changed document.
+
 **EUR-Lex and CURIA.** The worker asks CELLAR for the Estonian titles of
 previously observed CELEX identifiers missing from the bulk results.
 If more than 2% of previously listed identifiers are absent, the worker
@@ -100,7 +109,10 @@ type separately. Corrections and other sectors fall outside the primary
 queries. The overall limit is 2,000 lookups per source, in batches of
 80. Only unresolved IDs are retried. Even a successful lookup cannot
 establish whether a truncated response omitted newly issued documents.
-For EUR-Lex the extra titles, including corrections, go into
+For up to 50 remaining primary EU acts, a separate CELLAR branch notice
+can confirm an exact CELEX, work, act type and Estonian title. The worker
+records the XML digest in `inputs/eurlex-notices.json`. This step only runs
+after the bulk gap check passes. The extra titles, including corrections, go into
 `inputs/supplement-titles.json`. Their categories follow the CELEX type.
 When several Estonian titles are available, both the graph and the
 listing use the lexicographically first nonblank title after trimming.

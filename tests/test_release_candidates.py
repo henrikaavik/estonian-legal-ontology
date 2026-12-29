@@ -411,6 +411,15 @@ def test_all_graphs_are_rebuilt_from_reviewed_jsonld(tmp_path):
         graphs.export(root, second)
 
 
+@pytest.mark.parametrize("source,key", [("riigikohus", "replaced"), ("eurlex", "added")])
+def test_source_delta_requires_fresh_graphs(tmp_path, monkeypatch, source, key):
+    monkeypatch.setattr(c, "HOME", tmp_path)
+    report = trial_at(tmp_path)
+    report["sources"][source][key] = 1
+    with pytest.raises(ValueError, match="new_graphs_required"):
+        c.reviewed_source(report)
+
+
 def test_changes_need_reviewed_input_bound_to_trial(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "HOME", tmp_path)
     report = trial_at(tmp_path)
