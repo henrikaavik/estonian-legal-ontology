@@ -914,6 +914,7 @@ class TestFetchDecisionTextCache:
 
         class _Resp:
             text = _MODERN_DETAIL_HTML
+            status_code = 200
 
             def raise_for_status(self) -> None:
                 return None

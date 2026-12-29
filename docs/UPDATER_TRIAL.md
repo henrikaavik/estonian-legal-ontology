@@ -77,8 +77,9 @@ repeated stages. A busy trial lock, rejected file or conflicting delivery
 returns a nonzero exit code. The original observation day must still be today
 in Tallinn. Staging does not start a trial. If the daily run has already
 finished, run the trial again before midnight and recheck any candidate inputs.
-Retain the original source and retrieval record outside Git. The following schema belongs to EstLeg. It does not imply the availability
-of an EIS export service.
+Retain the original source and retrieval record outside Git.
+The schema below belongs to EstLeg. It does not imply that EIS offers an
+export service.
 
 - `source` must be `https://eelnoud.valitsus.ee/main`. The top-level `as_of`
   and filename must equal the actual Tallinn observation date of this run.
@@ -107,7 +108,9 @@ still contains only page one. An unconfirmed move retains the previous
 observation and blocks publication. The admin view shows confirmed moves
 separately from missing records.
 
-**Riigikohus.** Repeated RIK document IDs across result pages trigger a
+**Riigikohus.** The worker sends searches and document requests directly to
+`rikos.riigikohus.ee` and rejects redirects. Existing graph links and permanent
+identifiers stay stable. Repeated RIK document IDs across result pages trigger a
 retry of the year. A repeated ID may have displaced a different document
 even when the row count matches. Distinct documents in one case keep
 their own links and text cache entries.

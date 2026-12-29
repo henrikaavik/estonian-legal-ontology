@@ -163,3 +163,34 @@ def test_persistent_duplicate_is_partial_even_at_advertised_total(monkeypatch):
     monkeypatch.setattr(gcd.time, "sleep", lambda *_a: None)
     with pytest.raises(gcd.PartialYearError, match="1 distinct object IDs in 2 rows"):
         gcd.fetch_year(2026)
+
+
+def test_official_court_origin_preserves_published_queries(monkeypatch):
+    calls = []
+
+    def get(url, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        calls.append(url)
+        return _Resp("Tulemusi leiti kokku: 0")
+
+    monkeypatch.setattr(gcd.requests, "get", get)
+    assert gcd.fetch_year(1997) == []
+    old = gcd.rikos_url_from_object_id("123", "3-1-1-11/97")
+    assert old.startswith("https://rikos.rik.ee/")
+    gcd._http_get_decision_page(old)
+    assert calls == [
+        "https://rikos.riigikohus.ee/",
+        "https://rikos.riigikohus.ee/LahendiOtsingEriVaade?asjaNr=3-1-1-11%2F97&failObjektId=123",
+    ]
+    with pytest.raises(ValueError):
+        gcd._http_get_decision_page("https://rikos.rik.ee.example.org/")
+    assert len(calls) == 2
+
+
+def test_court_does_not_parse_redirect_body_as_evidence(monkeypatch):
+    monkeypatch.setattr(gcd.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(gcd.requests, "get", lambda *a, **k: _Resp("Tulemusi leiti kokku: 0", 302))
+    with pytest.raises(gcd.PartialYearError):
+        gcd.fetch_year(1997)
+    with pytest.raises(RuntimeError):
+        gcd._http_get_decision_page(gcd.rikos_url_from_object_id("123", "3-1-1-11/97"))
