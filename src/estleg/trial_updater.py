@@ -141,6 +141,39 @@ def complete_curia(db, folder):
     }
 
 
+def confirm_opinion_rotation(db, folder, total):
+    """Prove that the displaced tail of the live sample is now on page two."""
+    first = builder._read(folder / "opinions.json")
+    old = {
+        key: (label, json.loads(details))
+        for key, label, details in db.execute(
+            "SELECT identifier,label,details FROM live.records WHERE source='oiguskantsler'"
+        )
+    }
+    missing = old.keys() - {row["opinion_id"] for row in first}
+    if not missing:
+        return []
+    if len(first) != 20 or len(old) != 20 or len(missing) >= 20 or total <= 20:
+        raise ValueError("Unconfirmed opinion loss")
+    next_total, second = builder.fetch_opinion_page(1)
+    # A changing listing or a duplicate across the boundary cannot prove rotation.
+    if next_total != total or builder.fetch_opinion_page(0) != (total, first):
+        raise ValueError("Chancellor listing changed between requests")
+    rows = first + second
+    dates = [row["date_iso"] for row in rows]
+    if (
+        len({row["opinion_id"] for row in rows}) != len(rows)
+        or dates != sorted(dates, reverse=True)
+        or {row["opinion_id"] for row in second[: len(missing)]} != missing
+    ):
+        raise ValueError("Inconsistent Chancellor listing boundary")
+    for row in second[: len(missing)]:
+        if old[row["opinion_id"]] != (row["title"], {"date": row["date_iso"], "url": row["url"]}):
+            raise ValueError("Displaced opinion metadata changed")
+    save_json(folder / "opinions-next.json", {"total": total, "rows": second})
+    return sorted(missing)
+
+
 def fetch_one(db, source, folder, day, cache, staged):
     if source in builder.RT_KINDS:
         path = folder / f"{source}.json"
@@ -164,6 +197,9 @@ def fetch_one(db, source, folder, day, cache, staged):
     elif not staged:
         if source == "riigikohus":
             fetch(folder, day)
+        elif source == "oiguskantsler":
+            total = fetch(folder)
+            extra["rotation"] = confirm_opinion_rotation(db, folder, total)
         else:
             fetch(folder)
         if source == "eurlex":
@@ -318,6 +354,13 @@ def build_index(root, prior, work, day, staged, previous, cache):
                 if not count or date.fromisoformat(stamp) > day:
                     raise ValueError(f"Unexpected {source} date or count")
                 changes[source] = differences(db, source)
+                rotated = item.pop("rotation", [])
+                if rotated:
+                    if source != "oiguskantsler" or changes[source]["missing"] != rotated:
+                        raise ValueError("Unbound opinion rotation")
+                    changes[source]["rotated"] = rotated
+                    changes[source]["missing"] = []
+                    item["page_two_sha256"] = sha(folder / "opinions-next.json")
                 totals = {k: len(v) for k, v in changes[source].items()}
                 report[source] = {
                     **item,

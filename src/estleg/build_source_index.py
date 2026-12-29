@@ -186,12 +186,14 @@ def fetch_eis(folder: Path):
     save_json(folder / "eis.json", eis_listings.fetch_all())
 
 
-def fetch_opinions(folder: Path):
+def fetch_opinion_page(page_number: int):
     from bs4 import BeautifulSoup
     from estleg.generate_annotations import SEISUKOHAD_LISTING_URL, parse_listing_html
 
+    if page_number not in (0, 1):
+        raise ValueError("Unexpected Chancellor of Justice page")
     response = allowed_get(
-        SEISUKOHAD_LISTING_URL,
+        SEISUKOHAD_LISTING_URL + ("?page=1" if page_number else ""),
         headers={
             "User-Agent": "EstLeg/0.3 (+https://github.com/henrikaavik/estonian-legal-ontology)"
         },
@@ -205,13 +207,15 @@ def fetch_opinions(folder: Path):
         raise ValueError("Unexpected Chancellor of Justice response")
     listing = response.content.decode("utf-8")
     page = " ".join(BeautifulSoup(listing, "html.parser").stripped_strings)
-    window = re.search(r"Leitud vasteid:\s*1\s*[-–]\s*([0-9]+)\s*/\s*([0-9]+)", page)
+    window = re.search(r"Leitud vasteid:\s*([0-9]+)\s*[-–]\s*([0-9]+)\s*/\s*([0-9]+)", page)
+    start, end, total = map(int, window.groups()) if window else (0, 0, 0)
+    offset = 20 * page_number
     rows = parse_listing_html(listing)
     if (
-        not window
-        or int(window[1]) != min(20, int(window[2]))
+        start != offset + 1
+        or end != min(offset + 20, total)
         or not rows
-        or len(rows) != int(window[1])
+        or len(rows) != end - offset
         or len({r.opinion_id for r in rows}) != len(rows)
         or any(
             not r.opinion_id
@@ -220,14 +224,17 @@ def fetch_opinions(folder: Path):
             for r in rows
         )
     ):
-        raise ValueError("Invalid Chancellor of Justice first page")
-    save_json(
-        folder / "opinions.json",
-        [
-            {key: getattr(row, key) for key in ("opinion_id", "title", "url", "date_iso")}
-            for row in rows
-        ],
-    )
+        raise ValueError("Invalid Chancellor of Justice listing")
+    return total, [
+        {key: getattr(row, key) for key in ("opinion_id", "title", "url", "date_iso")}
+        for row in rows
+    ]
+
+
+def fetch_opinions(folder: Path):
+    total, rows = fetch_opinion_page(0)
+    save_json(folder / "opinions.json", rows)
+    return total
 
 
 def index_listings(db, folder: Path, day: str) -> None:
