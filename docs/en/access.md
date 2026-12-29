@@ -11,6 +11,15 @@
 
 An account can have one pending or approved request or one active or paused portal key at a time. You can apply up to five times in a rolling 24-hour window. You can withdraw a request before claiming the key.
 
+## Search in a browser
+
+1. Open [legal search](https://estleg.ee/otsing). Select **Selgita** (explain) and try **PKS § 101**. To search by part of an act title, leave the section blank.
+2. **Analüüsi** (analyse) adds cross-references. **Võrdle** (compare) shows the wording on two dates. **Kohtupraktika** (case law) includes up to ten related Supreme Court references. **Vaba küsimus** (custom question) adds your own question about the selected section.
+3. Enter your key in the API key field and choose **Otsi** (search). The field clears. Each search uses several MCP requests that count towards your rate limit.
+4. Check the date, sources and preview. Choose **Kopeeri tehisaru jaoks** (copy for AI) and paste the text into a web chat such as ChatGPT Free, Claude, Gemini or Copilot. If clipboard access is restricted, copy the selected text manually.
+
+Your chosen assistant provides the explanation or analysis. Check claims against the original sources. Links may refer to a different version of the section. The extract omits full court decisions.
+
 ## Connection settings
 
 | Setting | Value |

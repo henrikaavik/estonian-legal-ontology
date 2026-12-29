@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="et">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#fafbf8" />
+    <title>Õigusteabe otsing · EstLeg</title>
+    <link rel="icon" href="/assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <link rel="stylesheet" href="/assets/portal.css" />
+    <link rel="stylesheet" href="/assets/search.css" />
+    <script defer src="/assets/search.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Liigu otsingusse</a>
+    <header>
+      <div class="top wrap">
+        <a class="brand" href="/"
+          ><img src="/assets/mark.svg" width="36" height="36" alt="" />EstLeg</a
+        >
+        <a href="/kasutamine">Juhend</a>
+        <a href="/">Minu konto</a>
+      </div>
+    </header>
+    <main id="main" class="wrap">
+      <div class="lookup-heading">
+        <div>
+          <p class="eyebrow">Eesti õigusontoloogia</p>
+          <h1>Õigusteabe <em>otsing</em></h1>
+          <p>
+            Leia seadusesäte ja kopeeri see koos küsimuse ning allikaviidetega
+            oma tehisaru vestlusse.
+          </p>
+        </div>
+        <svg
+          class="motif"
+          viewBox="0 0 245 126"
+          width="245"
+          height="126"
+          aria-hidden="true"
+        >
+          <g stroke="#86b9ae" stroke-width="1.5" fill="none">
+            <path
+              d="M22 97C58 97 54 46 89 46H141C185 46 155 105 205 105M141 46C172 46 175 13 211 13M89 46C55 46 68 13 31 13"
+            />
+            <path stroke-dasharray="4 5" d="M31 13L22 97H205L211 13Z" />
+            <g fill="#e1f4ec">
+              <circle cx="31" cy="13" r="7" />
+              <circle cx="205" cy="105" r="10" />
+            </g>
+            <g fill="#00725e" stroke="none">
+              <circle cx="22" cy="97" r="9" />
+              <circle cx="211" cy="13" r="6" />
+            </g>
+          </g>
+          <circle cx="114" cy="59" r="43" fill="#dbefe7" />
+          <circle cx="114" cy="59" r="33" fill="#10434a" />
+          <text
+            x="114"
+            y="74"
+            text-anchor="middle"
+            fill="#fff"
+            font-family="Georgia, serif"
+            font-size="49"
+          >
+            §
+          </text>
+        </svg>
+      </div>
+      <noscript>Otsingu kasutamiseks luba brauseris JavaScript.</noscript>
+      <form id="lookup" autocomplete="off" method="post">
+        <fieldset id="controls">
+          <legend class="sr">Otsingu seaded</legend>
+          <fieldset id="modes">
+            <legend>Mida soovid teha?</legend>
+            <div class="options">
+              <label
+                ><input type="radio" name="mode" value="explain" checked /><span
+                  ><svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M4 4h16v13H9l-5 4zm4 5h8m-8 4h5" /></svg
+                  >Selgita</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="mode" value="analyse" /><span
+                  ><svg aria-hidden="true" viewBox="0 0 24 24">
+                    <circle cx="10" cy="10" r="7" />
+                    <path d="m15 15 6 6M7 10h6m-3-3v6" /></svg
+                  >Analüüsi</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="mode" value="compare" /><span
+                  ><svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M3 7h17l-5-5M21 17H4l5 5" /></svg
+                  >Võrdle</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="mode" value="cases" /><span
+                  ><svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path
+                      d="m2 8 10-5 10 5H2zm3 3v6m5-6v6m4-6v6m5-6v6M2 21h20"
+                    /></svg
+                  >Kohtupraktika</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="mode" value="custom" /><span
+                  ><svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="m4 16 13-13 4 4L8 20l-5 1zm10-10 4 4" /></svg
+                  >Vaba küsimus</span
+                ></label
+              >
+            </div>
+          </fieldset>
+          <p id="intent" aria-live="polite"></p>
+          <div class="fields">
+            <label
+              >Seadus või lühend
+              <input
+                id="law"
+                name="law"
+                type="text"
+                placeholder="Näiteks perekonnaseadus…"
+                maxlength="250"
+                required
+                spellcheck="false"
+                autocapitalize="off"
+              />
+            </label>
+            <label
+              >Paragrahv
+              <input
+                id="section"
+                name="paragraph"
+                type="text"
+                placeholder="Nt 101…"
+                maxlength="16"
+                spellcheck="false"
+              />
+            </label>
+            <label
+              ><span id="date-label">Seisuga</span>
+              <input id="on" name="on" type="date" aria-describedby="hint" />
+            </label>
+            <label id="later" hidden
+              >Teine kuupäev
+              <input id="compare" name="compare" type="date" />
+            </label>
+          </div>
+          <p id="hint">
+            Pealkirja järgi otsides jäta paragrahv tühjaks. Kuupäevata näed
+            viimast kontrollitud seisu.
+          </p>
+          <div class="examples">
+            <span>Proovi</span>
+            <button type="button" data-law="PKS" data-section="101">
+              PKS § 101
+            </button>
+            <button type="button" data-law="TLS" data-section="88">
+              TLS § 88
+            </button>
+            <button type="button" data-law="VÕS" data-section="6">
+              VÕS § 6
+            </button>
+          </div>
+          <div id="custom" hidden>
+            <label for="question">Sinu küsimus tehisarule</label>
+            <textarea
+              id="question"
+              spellcheck="false"
+              rows="3"
+              maxlength="1600"
+              placeholder="Näiteks milliseid erandeid säte nimetab…"
+              aria-describedby="private"
+            ></textarea>
+            <p id="private">
+              Küsimus jääb sinu brauserisse ja lisatakse kopeeritavale tekstile.
+              Jäta välja isikuandmed ja võtmed.
+            </p>
+          </div>
+          <div class="access">
+            <div>
+              <label for="key">EstLegi API-võti</label>
+              <a href="/" target="_blank" rel="noopener noreferrer"
+                >Taotle võtit ↗</a
+              >
+            </div>
+            <div class="submit-row">
+              <input
+                type="password"
+                id="key"
+                placeholder="Sisesta ainult võti…"
+                aria-describedby="key-note"
+                autocomplete="off"
+                spellcheck="false"
+                required
+                maxlength="4096"
+              />
+              <button type="submit" class="primary" id="submit">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="m15 15 6 6" />
+                </svg>
+                <span>Otsi</span>
+              </button>
+            </div>
+            <p id="key-note">
+              Võti saadetakse ainult EstLegile ja väli tühjendatakse iga päringu
+              järel.
+            </p>
+          </div>
+        </fieldset>
+      </form>
+      <p class="error" id="error" tabindex="-1" role="alert" hidden></p>
+      <p role="status" id="progress"></p>
+      <section id="answer" aria-labelledby="result-title" hidden>
+        <div class="result-head">
+          <div>
+            <p class="eyebrow" id="kind"></p>
+            <h2 tabindex="-1" id="result-title"></h2>
+          </div>
+          <button type="button" class="primary" id="copy" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="13" rx="2" />
+              <path d="M15 5V3H4v13h1" />
+            </svg>
+            Kopeeri tehisaru jaoks
+          </button>
+        </div>
+        <p id="copy-status" role="status"></p>
+        <div id="output"></div>
+        <details id="preview">
+          <summary>
+            Kopeeritava teksti eelvaade <span id="length"></span>
+          </summary>
+          <label class="sr" for="plain">Küsimus ja allikad</label>
+          <textarea id="plain" rows="12" readonly spellcheck="false"></textarea>
+        </details>
+        <p id="how">
+          Kleebi tekst valitud tehisaru vestlusse. Kontrolli vastuses toodud
+          väiteid algallikatest.
+        </p>
+      </section>
+      <details class="help">
+        <summary>Kuidas otsingut kasutada?</summary>
+        <p>
+          Sisesta seaduse pealkiri või lühend ja paragrahvi number. Näidete
+          klõpsamine täidab väljad. Valik „Võrdle“ vajab kahte kuupäeva.
+          Ülaindeksi võid kirjutada ka kujul 22_1.
+        </p>
+        <p>
+          Otsing kasutab EstLegi andmeväljaannet. Üks otsing hõlmab mitut
+          MCP-päringut, mis arvestatakse sinu võtme päringupiiri sisse. Pärast
+          otsingut saad muuta küsimuse tüüpi otse brauseris. Uue kuupäeva jaoks
+          tee uus otsing.
+        </p>
+        <p>
+          Vaata enne kopeerimist eelvaadet. EstLeg ei saada vastust ühelegi
+          tehisarule. Kui jagad teksti mujal, kontrolli esmalt, et see ei
+          sisaldaks tundlikke andmeid.
+        </p>
+      </details>
+    </main>
+    <footer class="wrap">
+      <span>EstLeg MCP</span><a href="/kasutamine">Kasutamine</a
+      ><a href="/privaatsus">Privaatsus</a>
+    </footer>
+  </body>
+</html>

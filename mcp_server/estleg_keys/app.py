@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
-from . import accounts, store
+from . import accounts, search, store
 
 PUBLIC = "estleg.ee"
 ACCOUNTS = Path("/accounts/accounts.db")
@@ -33,6 +33,10 @@ CONFIG = Path("/config/google.json")
 KEYS = Path("/grants/keys.db")
 USAGE = Path("/usage/usage.db")
 COOKIE = {"secure": True, "httponly": True, "samesite": "strict", "path": "/"}
+SEARCH_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+)
 CSP = (
     "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; "
     "style-src 'self' https://accounts.google.com/gsi/style; "
@@ -105,10 +109,11 @@ class Guard:
 
         async def secured(event):
             if event["type"] == "http.response.start":
+                policy = SEARCH_CSP if scope["path"] == "/otsing" else CSP
                 event["headers"].extend(
                     [
                         (b"cache-control", b"no-store, private"),
-                        (b"content-security-policy", CSP.encode()),
+                        (b"content-security-policy", policy.encode()),
                         (b"x-content-type-options", b"nosniff"),
                         (b"x-frame-options", b"DENY"),
                         (b"strict-transport-security", b"max-age=31536000"),
@@ -119,14 +124,14 @@ class Guard:
                 )
                 if (
                     host != PUBLIC
-                    or scope["path"] not in ("/", "/privaatsus", "/kasutamine")
+                    or scope["path"] not in ("/", "/privaatsus", "/kasutamine", "/otsing")
                     or SESSION in req.cookies
                 ):
                     event["headers"].append((b"x-robots-tag", b"noindex, nofollow"))
             await send(event)
 
         if host == "www." + PUBLIC:
-            path = scope["path"] if scope["path"] in ("/privaatsus", "/kasutamine") else "/"
+            path = scope["path"] if scope["path"] in ("/privaatsus", "/kasutamine", "/otsing") else "/"
             if req.method in ("HEAD", "GET"):
                 return await RedirectResponse("https://" + PUBLIC + path, 308)(
                     scope, receive, secured
@@ -190,14 +195,35 @@ def create_app():
     async def info_page(req):
         if req.state.host != PUBLIC:
             return error("Ei leitud.", 404)
+        if req.url.path == "/otsing":
+            return FileResponse(STATIC / "search.html")
         return FileResponse(
             STATIC / ("privacy.html" if req.url.path == "/privaatsus" else "usage.html")
         )
 
+    search_slots = asyncio.Semaphore(4)
+
+    async def lookup(req):
+        if req.state.host != PUBLIC:
+            return error("Ei leitud.", 404)
+        if req.url.query or len(req.headers.getlist("authorization")) != 1:
+            return error(search.AUTH, 401)
+        data = await payload(req)
+        if data is None:
+            return error("Vigane päring.", 400)
+        if search_slots.locked():
+            return error("Kõik otsingukohad on hõivatud. Proovi peagi uuesti.", 503)
+        async with search_slots:
+            try:
+                return JSONResponse(await search.search(data, req.headers["authorization"]))
+            except search.SearchError as exc:
+                return error(str(exc), exc.status)
+
     async def asset(req):
         name = req.path_params["name"]
         site_assets = (
-            ("portal.css", "graph.svg", "account.js") if req.state.host == PUBLIC else ("keys.js",)
+            ("portal.css", "graph.svg", "account.js", "search.js", "search.css")
+            if req.state.host == PUBLIC else ("keys.js",)
         )
         if name not in ("style.css", "login.js", "mark.svg", *site_assets):
             return error("Ei leitud.", 404)
@@ -355,6 +381,8 @@ def create_app():
         lifespan=lifespan,
         routes=[
             Route("/", index),
+            Route("/otsing", info_page),
+            Route("/api/search", lookup, methods=["POST"]),
             Route("/privaatsus", info_page),
             Route("/kasutamine", info_page),
             Route("/api/account", api, methods=["GET", "POST"]),

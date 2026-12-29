@@ -10,6 +10,8 @@ The portal also stores the account creation time. The administrator sees your em
 
 Deleting an account revokes its keys, invalidates active sessions and removes the profile and applications. Key activity records and usage counters remain. To replace a key, revoke it and [apply again](access.md).
 
+[Web search](https://estleg.ee/otsing) sends EstLeg the act, section, optional dates and key. The portal clears the key field and keeps no copy of the entered key or search history. MCP diagnostics may contain a hash of the parameters. Your custom question stays in the browser. Copying places the extract and question on your clipboard. Remove sensitive information before pasting elsewhere.
+
 ## Rights by layer
 
 | Layer | What to check before use |
