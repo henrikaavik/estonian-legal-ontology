@@ -163,7 +163,7 @@ def rewrite(raw, role, old, new):
     for template, n in swaps:
         was = str(q.ROOT / template.format(old["name"])) + ":"
         now = str(q.ROOT / template.format(new["name"])) + ":"
-        require(raw.count(was) == n and now not in raw, "Missing or ambiguous bind")
+        require(raw.count(was) == n and (now == was or now not in raw), "Missing or ambiguous bind")
         raw = raw.replace(was, now)
     return raw
 
@@ -249,15 +249,23 @@ def wait_stack(identifier, roles, *, stopped):
     raise TimeoutError("Coolify did not reach expected state")
 
 
+def mapping(ticket, old, initial):
+    """Validate the complete rollback and its inverse before any stop."""
+    origin = {"stack": old, "updater": old.get("updater_binding", old)}
+    target = {}
+    for k, item in origin.items():
+        target[k] = rewrite(initial[k], k, item, ticket["parent"])
+        require(
+            rewrite(target[k], k, ticket["parent"], item) == initial[k], "Non-reversible mapping"
+        )
+    return target
+
+
 def transaction(ticket, old, api, wait, check):
     """Preflight both documents before stopping services. Never start a mixed pair."""
     roles = {"updater": ("updater",), "stack": ("data", "mcp-http", "fuseki")}
     initial = {k: api(ticket[k]) for k in roles}
-    target = {k: rewrite(initial[k], k, old, ticket["parent"]) for k in roles}
-    for k in roles:
-        require(
-            rewrite(target[k], k, ticket["parent"], old) == initial[k], "Non-reversible mapping"
-        )
+    target = mapping(ticket, old, initial)
 
     def stop_pair():
         for k in roles:
@@ -276,7 +284,8 @@ def transaction(ticket, old, api, wait, check):
         stop_pair()
         for k in roles:
             require(api(ticket[k]) == initial[k], "Compose changed during rollback")
-            api(ticket[k], compose=target[k])
+            if target[k] != initial[k]:
+                api(ticket[k], compose=target[k])
         start_pair(target, check)
     except Exception:
         # A failed PATCH may have been accepted despite a timeout. Only unwind
@@ -295,33 +304,31 @@ def transaction(ticket, old, api, wait, check):
         raise
 
 
-def rollback(name, confirm):
-    require(ID.fullmatch(name), "Invalid release")
-    ticket = q.read(HOME / "tickets" / (name + ".json"))
-    require(ticket["child"] == name, "Wrong rollback ticket")
-    parent = verify_parent(ticket)
-    if not confirm:
-        print(
-            "Verified parent",
-            parent.name,
-            "for",
-            name,
-            "(dry run)",
-            "isolated only, split readers" if ticket["split"] else "",
-        )
-        return
-    require(not ticket["split"] and not ticket.get("detached"), "Cannot revert to mixed readers")
-    require(confirm == name + ":" + parent.name, "Expected CHILD:PARENT")
+def current_pair(ticket):
+    """A previously deployed platform may have left the trial worker on its parent."""
+    name = ticket["child"]
     live = q.layout()
     require(
         live.name == name
         and project("data") == ticket["stack"] == project("mcp-http") == project("fuseki")
-        and project("updater") == ticket["updater"],
+        and project("updater") == ticket["updater"]
+        and q.mount(q.instance("fuseki"), "/db", "tdb2") == q.ROOT / "tdb2" / name,
         "Wrong live service",
     )
-    require(q.check_inputs(parent), "Missing parent references")
-    updated = q.mount(q.instance("updater"), "/app", "updater/builds")
+    worker = q.instance("updater")
+    updated = q.mount(worker, "/app", "updater/builds")
+    base = q.mount(worker, "/baseline", "releases").parent
+    require(
+        base.name in (name, ticket["parent"]["name"])
+        and q.mount(worker, "/graphs", "releases") == base / "graphs"
+        and q.mount(worker, "/state", "updater") == q.ROOT / "updater" / ("state-" + base.name)
+        and q.read(updated / "baseline.json") == q.read(base / "baseline.json"),
+        "Invalid updater bindings",
+    )
     current = bindings(live, updated)
+    current["updater_binding"] = bindings(base, updated)
+    if base != live:
+        require(current["updater_binding"] == ticket["parent"], "Unexpected updater version")
     mcp = mcp_binding()
     require(
         mcp["name"] == name
@@ -331,6 +338,36 @@ def rollback(name, confirm):
     )
     require(q.read(live / "baseline.json") == ticket["child_baseline"], "Changed child")
     verify(live, ticket["child_baseline"])
+    docs = {
+        key: (Path("/data/coolify/services") / ticket[key] / "docker-compose.yml").read_text()
+        for key in ("stack", "updater")
+    }
+    mapping(ticket, current, docs)
+    return current
+
+
+def rollback(name, confirm):
+    require(ID.fullmatch(name), "Invalid release")
+    ticket = q.read(HOME / "tickets" / (name + ".json"))
+    require(ticket["child"] == name, "Wrong rollback ticket")
+    parent = verify_parent(ticket)
+    if not confirm:
+        if not ticket["split"] and not ticket.get("detached") and q.layout().name == name:
+            current_pair(ticket)
+            print("Verified live bindings and reversible mapping")
+        print(
+            "Verified parent",
+            parent.name,
+            "for",
+            name,
+            "(dry run)",
+            "isolated only" if ticket["split"] or ticket.get("detached") else "",
+        )
+        return
+    require(not ticket["split"] and not ticket.get("detached"), "Cannot revert to mixed readers")
+    require(confirm == name + ":" + parent.name, "Expected CHILD:PARENT")
+    require(q.check_inputs(parent), "Missing parent references")
+    current = current_pair(ticket)
     token = getpass.getpass("Coolify API token: ")
     require(bool(token), "Missing token")
 

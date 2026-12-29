@@ -214,11 +214,15 @@ def candidate_info(release, trial):
         output = dict(stage=phase, updated=date_field(job["updated"]))
         name = job.get("candidate")
         if name:
-            if not re.fullmatch(r"[0-9]{8}-[0-9a-f]{12}", name) or job["base"] != release.name:
+            if not re.fullmatch(r"[0-9]{8}-[0-9a-f]{12}", name) or not re.fullmatch(
+                r"[0-9]{8}(?:-[a-zA-Z0-9_-]{1,70})?", job["base"]
+            ):
                 return None
-            if job.get("trial") != trial.get("run_id") or trial.get("attempt", {}).get(
-                "started"
-            ) != trial.get("started"):
+            if (
+                job["base"] != release.name
+                or job.get("trial") != trial.get("run_id")
+                or trial.get("attempt", {}).get("started") != trial.get("started")
+            ):
                 output["stage"] = "stale"
             results = ROOT / "candidates/runtime" / name / "reports" / name
             output.update(
@@ -260,6 +264,8 @@ def candidate_info(release, trial):
             "baseline_changed",
         }
         output["reasons"] = sorted(allowed.intersection(job.get("reasons", [])))
+        if name and job["base"] != release.name and "baseline_changed" not in output["reasons"]:
+            output["reasons"].append("baseline_changed")
         return output
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {"stage": "failed", "reasons": ["build_failed"]}
@@ -448,12 +454,27 @@ def command(release, name, args, *, scratch=None):
 LARGE_GRAPHS = {"shacl-laws", "shacl-sidecars", "shacl-kov", "combined"}
 
 
-def jena_command(name, scratch):
+def jena_command(name, scratch, *, inference=False):
     """Use the host's pinned Jena distribution in a networkless, bounded JVM."""
     image = (WORK / "java-image").read_text().strip()
     if not re.fullmatch(r"eclipse-temurin:[\w.-]+@sha256:[0-9a-f]{64}", image):
         raise ValueError("Expected the pinned Java image")
     jena = ROOT / "packages" / "apache-jena-6.4.0"
+    # Keep temporary RDFS output outside the validator JVM's memory group.
+    # Both processes have their own 5 GiB ceiling even on a tmpfs work volume.
+    task = (
+        'JVM_ARGS="-Xmx700m" /jena/bin/riot --rdfs=schema.nt --output=nt data.nt > inferred.nt\n'
+        "test -s inferred.nt"
+        if inference
+        else """export JVM_ARGS="-Xmx3800m -XX:ActiveProcessorCount=2 -XX:+UseParallelGC"
+f=data.nt
+if test -s schema.nt; then
+    test -s inferred.nt
+    f=inferred.nt
+fi
+/jena/bin/shacl validate --shapes=/shapes/estonian_legal_shapes.ttl --data="$f" > results.ttl
+"""
+    )
     return [
         "docker",
         "run",
@@ -489,14 +510,7 @@ def jena_command(name, scratch):
         image,
         "bash",
         "-ec",
-        """export JVM_ARGS="-Xmx3800m -XX:ActiveProcessorCount=2 -XX:+UseParallelGC"
-f=data.nt
-if test -s schema.nt; then
-    JVM_ARGS="-Xmx700m" /jena/bin/riot --rdfs=schema.nt --output=nt data.nt > inferred.nt
-    f=inferred.nt
-fi
-/jena/bin/shacl validate --shapes=/shapes/estonian_legal_shapes.ttl --data="$f" > results.ttl
-""",
+        task,
     ]
 
 
@@ -524,6 +538,12 @@ def run_job(release, name, args, out):
         rc = execute(command(release, name, [script, *job], scratch=tmp))
         if rc:
             return rc
+        if (Path(tmp) / "schema.nt").stat().st_size:
+            rc = execute(jena_command(name, tmp, inference=True))
+            if rc:
+                return rc
+            if scratch != WORK:
+                (Path(tmp) / "data.nt").unlink()
         rc = execute(jena_command(name, tmp))
         # Jena returns 1 for a complete negative report. The standalone
         # policy still has to inspect every result and enforce class floors.

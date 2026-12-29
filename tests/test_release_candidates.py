@@ -248,7 +248,8 @@ def test_summary_redacts_and_detects_replaced_trial(tmp_path, monkeypatch):
     assert "private" not in json.dumps(info)
     trial["attempt"]["started"] = "other"
     assert q.candidate_info(release, trial)["stage"] == "stale"
-    assert q.candidate_info(Path("20231231"), trial) is None
+    old = q.candidate_info(Path("20231231"), trial)
+    assert old["stage"] == "stale" and "baseline_changed" in old["reasons"]
 
 
 def test_manifest_and_container_isolation(tmp_path):
@@ -505,3 +506,26 @@ def test_daily_retry_verifies_existing_receipt_instead_of_rebuilding(tmp_path, m
     q.save(tmp_path / "tickets" / (ID + ".json"), dict(child_baseline="different"))
     with pytest.raises(ValueError, match="incorrect_decision"):
         c.run_daily()
+
+
+def test_previous_updater_bindings_are_left_intact():
+    parent = dict(name="20240101", ref="snapshot-20240101-old", app="worker-old")
+    child = dict(name=ID, ref="snapshot-" + ID + "-new", app="worker-old", updater_binding=parent)
+    docs = dict(stack=compose(child)["platform"], updater=compose(parent)["worker"])
+    updated = switch.mapping(dict(parent=parent), child, docs)
+    assert updated["updater"] == docs["updater"]
+    assert updated["stack"] == compose(parent)["platform"]
+    with pytest.raises(ValueError):
+        switch.mapping(
+            dict(parent=parent), child, dict(docs, updater=docs["updater"] + "\n" + docs["updater"])
+        )
+
+
+def test_inference_cannot_fall_back_to_unexpanded_triples(tmp_path, monkeypatch):
+    (tmp_path / "java-image").write_text("eclipse-temurin:21-jre@sha256:" + "a" * 64)
+    monkeypatch.setattr(q, "WORK", tmp_path)
+    cmd = q.jena_command("shacl-laws", tmp_path, inference=True)
+    assert "riot --rdfs" in cmd[-1] and "test -s inferred.nt" in cmd[-1]
+    command = q.jena_command("shacl-laws", tmp_path)
+    assert "test -s inferred.nt" in command[-1] and "shacl validate" in command[-1]
+    assert "--memory=5g" in cmd and "--memory=5g" in command

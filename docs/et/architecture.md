@@ -63,7 +63,7 @@ GitHubis hoitakse koodi, dokumentatsiooni ja teste. Serveri `systemd` loeb Cooli
 
 ## Kandidaat ja tagasipöördumine
 
-Joonis kirjeldab ühise väljaande sihti. Tegelikud ühendused leiab [haldusvaatest](https://admin.estleg.ee/#data). Kui MCP kasutab andmekihist erinevat koopiat, jääb kandidaat ootele. 29. detsembri 2026 kontrollis olid MCP-s uuemad ELi ja kohtute seosed. Nende üleviimine ühisesse väljaandesse vajab uut graafikoostet.
+Tegelikud ühendused leiab [haldusvaatest](https://admin.estleg.ee/#data). Kui MCP kasutab andmekihist erinevat koopiat, jääb kandidaat ootele. 29. detsembril 2026 said MCP ja Fuseki ühise väljaande koos täiendatud ELi ja kohtute seostega. Varasema väljaande vastu tehtud hommikune proov ei kinnita uue väljaande kvaliteeti.
 
 Server hoiab tööfaile ja kontrollitud arhiivi kataloogis `/srv/estleg/candidates/`. [Katsetus](updates.md) ei suuna päringuid ümber. Pärast eraldi kinnitatud väljalaset saab haldaja taastada selle vahetu eelkäija, kui varasemad teenused kasutasid ühist väljaannet. Kontod, võtmed ja kasutusloendurid jäävad muutmata.
 

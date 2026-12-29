@@ -816,7 +816,7 @@ function drawStatus(report) {
       held: "Avaldamine peatatud",
       review: "Ootab ülevaatust",
       failed: "Koostamine ebaõnnestus",
-      stale: "Kuulub varasema proovi juurde",
+      stale: "Varasema proovi tulemus",
     };
     const reasons = {
       eis_fallback: "EIS-i uus väljavõte puudub",
@@ -845,6 +845,7 @@ function drawStatus(report) {
       [
         phases[candidate.stage] || "Teadmata",
         candidate.candidate,
+        candidate.base && "alus " + candidate.base,
         localTime(candidate.updated),
       ]
         .filter(Boolean)

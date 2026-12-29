@@ -63,7 +63,7 @@ GitHub stores code, documentation and tests. The host uses `systemd` to identify
 
 ## Candidates and rollback
 
-The diagram shows the intended shared release. Check the [dashboard](https://admin.estleg.ee/#data) for actual mounts. A separate MCP snapshot holds publication. On 29 December 2026 MCP included more recent EU and court links. Those links need a graph rebuild for a shared release.
+Check the [dashboard](https://admin.estleg.ee/#data) for actual mounts. A separate MCP snapshot holds publication. On 29 December 2026 MCP and Fuseki moved to a shared release with updated EU and court links. The morning trial used an older baseline and cannot certify the new release.
 
 The host keeps working files and the verified archive in `/srv/estleg/candidates/`. The [rehearsal](updates.md) leaves traffic unchanged. After a separately approved release, an operator can restore its immediate predecessor if the previous services used a common release. Account, grant and usage databases stay independent.
 
