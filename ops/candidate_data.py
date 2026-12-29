@@ -172,5 +172,9 @@ if __name__ == "__main__":
     result = build(
         Path("/work") / INDEX, Path("/trial/sources.sqlite3"), job / "sources.sqlite3", info
     )
+    from estleg.reviewed_links import check_index
+
+    with closing(sqlite3.connect("file:/job/sources.sqlite3?mode=ro&immutable=1", uri=True)) as db:
+        check_index(db)
     (job / "derivation.json").write_text(json.dumps(result, sort_keys=True))
     print("Candidate source inventory verified", flush=True)

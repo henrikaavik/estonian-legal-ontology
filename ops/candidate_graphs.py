@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from estleg import serialize_named_graphs as exporter
+from ops import curia_projection
 
 
 def export(root, dest):
@@ -17,6 +18,8 @@ def export(root, dest):
         if not files or any(path.suffix not in (".jsonld", ".json") for path in files):
             raise ValueError("Missing JSON-LD input for " + slot.name)
         rows = exporter.iter_slot_nquads(slot, root, overrides)
+        if slot.name == "curia" and (root / "curia/curia_eu_evidence.json").exists():
+            rows = curia_projection.project(rows, *curia_projection.load_evidence(root))
         n = exporter.write_nquads_gz(dest / (slot.name + ".nq.gz"), rows)
         if n <= 0:
             raise ValueError("Empty graph " + slot.name)
@@ -26,4 +29,7 @@ def export(root, dest):
 
 
 if __name__ == "__main__":
-    export(Path("/work/krr_outputs"), Path("/job"))
+    root = Path("/work/krr_outputs")
+    if not (root / "curia/curia_eu_evidence.json").is_file():
+        raise ValueError("Missing reviewed CURIA evidence")
+    export(root, Path("/job"))

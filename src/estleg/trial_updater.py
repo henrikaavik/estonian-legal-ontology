@@ -279,6 +279,17 @@ def build_index(root, prior, work, day, staged, previous, cache):
                     staged=source in staged,
                     weekly_due=due,
                 )
+                if source == "curia":
+                    # Apply the same guard to fresh, cached, and fallback observations.
+                    # Retain the actual observation date and recompute its digest.
+                    from estleg.reviewed_links import preserve_trial
+
+                    item["reviewed_links"] = preserve_trial(db)
+                    observed, coverage = db.execute(
+                        "SELECT as_of,coverage FROM inventory WHERE source='curia'"
+                    ).fetchone()
+                    db.execute("DELETE FROM inventory WHERE source='curia'")
+                    builder._mark(db, source, observed, coverage)
                 stamp, count, digest = db.execute(
                     "SELECT as_of,records,digest FROM inventory WHERE source=?", (source,)
                 ).fetchone()
