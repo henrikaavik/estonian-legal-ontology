@@ -161,6 +161,24 @@ def load(graphs, target, log):
         raise ValueError("Incomplete Jena load")
 
 
+SCAN_MS = 120_000
+
+
+def scan_config(db):
+    """Full-store checks need more time than public queries. Only edit a scratch copy."""
+    original = (q.ROOT / "config/estleg.ttl").read_text()
+    pattern = r'(ja:cxtName\s+"arq:queryTimeout"\s*;\s*ja:cxtValue\s+")\d+(")'
+    config, matched = re.subn(pattern, rf"\g<1>{SCAN_MS}\g<2>", original)
+    if matched != 1:
+        raise ValueError("Unexpected Fuseki query timeout configuration")
+    target = db.parent / "probe.ttl"
+    with target.open("x") as stream:
+        stream.write(config)
+    # A private temporary parent isolates this read-only bind mount.
+    target.chmod(0o444)
+    return target
+
+
 @contextmanager
 def isolated_fuseki(db):
     name = "estleg-qualification-fuseki-" + uuid4().hex[:12]
@@ -170,7 +188,7 @@ def isolated_fuseki(db):
         "-d",
         *mount(db, "/db", writable=True),
         *volatile_mount(db),
-        *mount(q.ROOT / "config/estleg.ttl", "/estleg.ttl"),
+        *mount(scan_config(db), "/estleg.ttl"),
         *mount(q.ROOT / "config/fuseki-health.sh", "/check.sh"),
         *mount(q.ROOT / "packages/apache-jena-fuseki-6.4.0", "/fuseki"),
         image("java"),
@@ -181,7 +199,7 @@ def isolated_fuseki(db):
         "/fuseki/fuseki-server.jar",
         "--config=/estleg.ttl",
         "--no-cors",
-        "--timeout=20000",
+        f"--timeout={SCAN_MS}",
     ]
     try:
         sp.run(cmd, check=True, timeout=90, stdout=sp.DEVNULL)

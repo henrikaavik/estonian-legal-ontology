@@ -464,6 +464,23 @@ def test_loads_previous_graphs_separately_only_if_needed(tmp_path, monkeypatch, 
     assert not list(tmp_path.glob("probe-*"))
 
 
+def test_full_scan_timeout_is_private_and_bounded(tmp_path, monkeypatch):
+    monkeypatch.setattr(q, "ROOT", tmp_path)
+    source = tmp_path / "config/estleg.ttl"
+    source.parent.mkdir()
+    original = 'ja:context [ ja:cxtName "arq:queryTimeout" ; ja:cxtValue "20000" ] .'
+    source.write_text(original)
+    db = tmp_path / "scratch/db"
+    db.mkdir(parents=True)
+    probe = services.scan_config(db)
+    assert probe.parent == db.parent
+    assert probe.read_text() == original.replace("20000", "120000")
+    assert source.read_text() == original
+    source.write_text(original + original)
+    with pytest.raises(ValueError, match="timeout"):
+        services.scan_config(db)
+
+
 def test_failed_build_preserves_diagnostics_and_live_tree(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "HOME", tmp_path)
     monkeypatch.setattr(q, "docker", lambda *a: "")

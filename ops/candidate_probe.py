@@ -19,7 +19,7 @@ def require(ok, label):
 
 def query(text):
     url = "http://127.0.0.1:3030/estleg/sparql?" + urlencode({"query": text, "output": "json"})
-    with urlopen(url, timeout=70) as response:
+    with urlopen(url, timeout=150) as response:
         return json.load(response)["results"]["bindings"]
 
 
