@@ -79,6 +79,8 @@ Server alustab kell **07.30 Eesti aja järgi** pärast aktiivse väljaande kontr
 
 Olek `held` näitab avaldamist takistavaid asjaolusid. Ka kõigi tehniliste kontrollide läbimisel võivad näiteks EIS-i varasem koopia, XML-i muutus, JSON-LD hoiatus või teenuste erinevad väljaanded vajada lahendamist. Olek `review` tähendab valmisolekut ülevaatuseks. **Automaatavaldamine on väljas.** [Taastamisjuhend](../../ops/README.md) eristab arhiivi avamist ja teenuste käsitsi tagasiviimist.
 
+Kui XML-is parandati korduv lõike tunnus ja määruse muudatuste ahelas kordub puudulik avaldamisviide, kasuta [RT lähtefailide parandamise juhendit](../../ops/README.md#rt-lähtefailide-parandamine--repairing-rt-source-files). Säilita algsed failid ja kontrolli parandatud kandidaati tervikuna.
+
 ## Enne avaldamist
 
 Kontrolli lähtefailide päritolu ja kuupäevi, loo ühest sisendist JSON-LD, SQLite ja N-Quads ning ehita eraldi TDB2. Kontrolli failide vastavust, SHACL-i piiranguid ja samu näidispäringuid mõlema teenuse proovikoopias. Üksiku SQLite’i faili vahetamine tekitaks versioonierinevuse.

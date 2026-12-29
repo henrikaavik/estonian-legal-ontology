@@ -140,6 +140,27 @@ python3 -B -m ops.source_delta build "/trial/$RUN"
 
 **EN.** Compare `/job/snapshot` with the parent. Check links, transposition of new directives and index-to-graph agreement. Prepare independent reference inputs and bind the package to the trial as described above. Neither command creates `ready.json` or publishes data.
 
+### RT lähtefailide parandamine / Repairing RT source files
+
+**ET.** Käivita `ops.repair_rt` ainult siis, kui ülevaatus kinnitas mõlemad allpool kirjeldatud vead. Kasuta võrguühenduseta kontrollikonteinerit. Ühenda arhiivist taastatud kandidaadi `krr_outputs` ja sama väljaande kontrollitud `data` kaust kirjutuskaitstult vastavalt teedele `/work/krr_outputs` ja `/work/data`. Pane tabelis loetletud ametlikud XML-failid kirjutuskaitstud kausta `/evidence`. Luba kirjutada ainult tühja kausta `/job`. Kasuta analüüsikihi päise `owl:versionInfo` kuupäeva.
+
+**EN.** Run `ops.repair_rt` only after review confirms both cases below. Use an offline validation container. Mount the archived candidate's `krr_outputs` and the matching verified reference `data` directory read-only at `/work/krr_outputs` and `/work/data`. Supply the official XML documents below read-only at `/evidence`. Only the empty `/job` directory needs write access. Use the date in the analytical overlay header's `owl:versionInfo`.
+
+| Fail / File | Eesti | English |
+| --- | --- | --- |
+| `old.xml` | Seaduse XML, mille räsi vastab arhiivile | Archived law XML matching the stored digest |
+| `law.xml` | Sama redaktsioon uuema metaandmete versiooni ja kuupäevaga ning parandatud teise lõike tunnusega | Same revision with newer metadata version and date and a corrected duplicate second subsection ID |
+| `regulation.xml` | KOV-i määruse terviktekst, mille ühe muudatuse korduvad märked on tekitanud puuduliku avaldamisviitega sündmusi | Consolidated municipal regulation with repeated markers for one event and incomplete generated citations |
+| `amending.xml` | Muutev määrus, mille tunnus, avaldamisviide ja jõustumine kinnitavad märked | Amending regulation confirming the identifiers, publication reference and effective date |
+
+```bash
+ESTLEG_BUILD_EVALUATION_DATE="$OVERLAY_DATE" python3 -B -m ops.repair_rt
+```
+
+**ET.** Väljundid on kaustas `/job/patch` ja vastavustabel failis `/job/repair.json`. Võrdle paragrahve, sündmuste tunnuseid, sätteviiteid ja koondgraafi. Lisa parandused eraldi kandidaati, ekspordi muutunud graafid uuesti, seo kontrollifailid uue manifestiga ning korda kõiki 18 kontrolli ja tagasipöördumise proovi. Säilita algne arhiiv. Käsk ei avalda andmeid ega anna avaldamisluba.
+
+**EN.** Review the replacement files in `/job/patch` and the ID mapping in `/job/repair.json`. Compare sections, event IDs, provision links and the combined graph. Apply the files to a separate candidate, re-export changed graphs, bind the check inputs to the new manifest and rerun all 18 checks and the rollback rehearsal. Retain the original archive. The command cannot approve or publish data.
+
 ### Taastamine / Recovery
 
 **ET.** Esimene käsk avab terviklikkuse kontrolli läbinud arhiivi ainult uues kaustas `restored/<id>/`. Teine kontrollib eelmise väljaande faile ja ühenduste kirjet. Kumbki käsk ei peata teenuseid. Muutunud või lahknev alusväljaanne keelab päris tagasipöördumise.
