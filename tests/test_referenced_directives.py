@@ -34,6 +34,7 @@ def _query(query):
 
 
 def test_referenced_directive_has_same_identity_in_graph_and_weekly_index(tmp_path, monkeypatch):
+    monkeypatch.setattr(eu, "BODY_REFERENCES", {})
     monkeypatch.setattr(eu, "sparql_query_with_retry", _query)
     (item,) = eu.fetch_referenced_directives({"32001L0001"}, tmp_path)
     node = eu.legislation_to_node(item, "Directive")
@@ -105,6 +106,7 @@ def test_estonian_titles_win_and_unverified_rt_numbers_are_never_minted(tmp_path
         assert CELEX not in text and "stray" not in text
         return [_binding(celex="31995L0003", work=WORK, title_en="Confirmed")]
 
+    monkeypatch.setattr(eu, "BODY_REFERENCES", {})
     monkeypatch.setattr(eu, "sparql_query_with_retry", query)
     (item,) = eu.fetch_referenced_directives({CELEX}, tmp_path)
     assert item["celex"] == "31995L0003"

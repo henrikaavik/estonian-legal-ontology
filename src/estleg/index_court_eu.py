@@ -102,6 +102,12 @@ def _add_eu(db, source, node):
             case_numbers=jsonld_texts(node.get("estleg:euCaseNumber")),
             interprets_eu_law=_refs(node, "interpretsEULaw"),
         )
+        references = [
+            iri for iri in jsonld_id_values(node.get("dcterms:references"))
+            if iri.startswith("estleg:EU_")
+        ]
+        if references:
+            details["references_eu_law"] = references
     else:
         alias = celex
         details.update(

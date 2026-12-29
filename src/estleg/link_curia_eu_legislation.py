@@ -11,6 +11,9 @@ Deterministic and offline. Two sources, CELLAR preferred:
 * ``title-regex`` — CELEX ids parsed from the Estonian ``rdfs:label`` /
   ``dcterms:title`` (the #418 fallback), appended.
 
+Reviewed document references have their own dcterms:references edges. They
+are independent of both interpretation and title extraction.
+
 Targets are kept only when the matching ``estleg:EU_*`` node already exists
 in the eurlex peeps. The source is stamped on the decision as
 ``estleg:derivationMethod``. No network.
@@ -24,10 +27,12 @@ The property is declared in ``controlled_vocabulary.jsonld`` with no
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
 
+from estleg.curia_reference_review import BY_DOCUMENT, CORRECTIONS, TITLE_ERRORS
 from estleg.estleg_common import (
     REPO_ROOT,
     add_derivation_method,
@@ -36,6 +41,7 @@ from estleg.estleg_common import (
     save_json,
 )
 from estleg.eurlex_common import sanitize_celex
+from estleg.rebuild_subcorpus_combined import rebuild_subcorpus_combined
 
 CURIA_FILES = (
     "curia/curia_judgments_peep.json",
@@ -180,6 +186,48 @@ def _set_edges(node: dict, iris: list[str]) -> None:
     )
 
 
+def _title_targets(node: dict, text: str) -> list[str]:
+    doc = node.get("estleg:celexNumber")
+    keys = parse_eu_citations(text)
+    if not isinstance(doc, str):
+        return keys
+    return [key for key in keys if (doc, key) not in TITLE_ERRORS]
+
+
+def link_reviewed_references(node: dict, known_iris: set[str]) -> bool:
+    """Add verified citations without attributing an interpretation to the court."""
+    doc = node.get("estleg:celexNumber")
+    if not isinstance(doc, str) or doc not in BY_DOCUMENT or "estleg:EUCourtDecision" not in _node_types(node):
+        return False
+    before = node.copy()
+    field = "dcterms:references"
+    targets = {celex_to_iri(key) for key in BY_DOCUMENT[doc]} & known_iris
+    missing = targets.difference(_existing_iris(node.get(field)))
+    if missing:
+        existing = node.get(field, [])
+        node[field] = [
+            *(existing if isinstance(existing, list) else [existing]),
+            *({"@id": iri} for iri in sorted(missing)),
+        ]
+    # Retire only erroneous title-derived links. Never delete an independent
+    # CELLAR interpretation, even if a legacy title mentioned the same act.
+    errors = {celex_to_iri(old) for decision, old in TITLE_ERRORS if decision == doc}
+    if errors:
+        methods = set(derivation_methods(node))
+        field = "estleg:mentionsEULawInTitle"
+        if field not in node and METHOD_TITLE in methods and METHOD_CELLAR not in methods:
+            field = "estleg:interpretsEULaw"
+        current = _existing_iris(node.get(field))
+        if errors.intersection(current):
+            keep = [{"@id": iri} for iri in current if iri not in errors]
+            if keep:
+                node[field] = keep[0] if len(keep) == 1 else keep
+            else:
+                node.pop(field)
+                remove_derivation_method(node, METHOD_TITLE)
+    return node != before
+
+
 def link_decision_node(
     node: dict,
     known_iris: set[str],
@@ -188,6 +236,7 @@ def link_decision_node(
     """Set ``estleg:interpretsEULaw`` edges. Returns True if changed."""
     if "estleg:EUCourtDecision" not in _node_types(node):
         return False
+    reviewed = link_reviewed_references(node, known_iris)
     before = json.dumps(
         [node.get("estleg:interpretsEULaw"), node.get("estleg:derivationMethod")],
         sort_keys=True,
@@ -197,13 +246,24 @@ def link_decision_node(
     observed = isinstance(celex, str) and celex in (cellar or {})
     if METHOD_CELLAR in old_methods and not observed:
         # A missing cache entry says nothing about an earlier official edge.
-        return False
+        return reviewed
     official = [
         celex_to_iri(c)
         for c in (cellar or {}).get(celex if isinstance(celex, str) else "", [])
         if celex_to_iri(c) in known_iris
     ]
-    if official:
+    if "estleg:mentionsEULawInTitle" in node or "estleg:citesEULaw" in node:
+        # Releases with separate citation properties already have a title
+        # channel. Never copy those mentions into the interpretation field.
+        if not observed:
+            return reviewed
+        if official:
+            _set_edges(node, list(dict.fromkeys(official)))
+            add_derivation_method(node, METHOD_CELLAR)
+        elif METHOD_CELLAR in old_methods:
+            node.pop("estleg:interpretsEULaw", None)
+            remove_derivation_method(node, METHOD_CELLAR)
+    elif official:
         _set_edges(node, list(dict.fromkeys(official)))
         add_derivation_method(node, METHOD_CELLAR)
         remove_derivation_method(node, METHOD_TITLE)
@@ -218,7 +278,7 @@ def link_decision_node(
         )
         targets = [
             celex_to_iri(c)
-            for c in parse_eu_citations(text)
+            for c in _title_targets(node, text)
             if celex_to_iri(c) in known_iris
         ]
         existing = (
@@ -238,7 +298,7 @@ def link_decision_node(
         [node.get("estleg:interpretsEULaw"), node.get("estleg:derivationMethod")],
         sort_keys=True,
     )
-    return before != after
+    return reviewed or before != after
 
 
 def load_known_eu_iris(krr_dir: Path) -> set[str]:
@@ -265,6 +325,8 @@ def process_file(
     known_iris: set[str],
     dry_run: bool,
     cellar: dict[str, list[str]] | None = None,
+    *,
+    review_only: bool = False,
 ) -> tuple[int, int, int]:
     """Backfill one CURIA file. Returns (changed, decisions, edges_added)."""
     doc = json.loads(path.read_text(encoding="utf-8"))
@@ -278,12 +340,23 @@ def process_file(
             continue
         decisions += 1
         before = len(_existing_iris(node.get("estleg:interpretsEULaw")))
-        if link_decision_node(node, known_iris, cellar):
+        edited = (
+            link_reviewed_references(node, known_iris)
+            if review_only else link_decision_node(node, known_iris, cellar)
+        )
+        if edited:
             changed += 1
             edges += len(_existing_iris(node.get("estleg:interpretsEULaw"))) - before
     if changed and not dry_run:
         save_json(path, doc)
     return changed, decisions, edges
+
+
+def _source_hashes(curia: Path) -> dict[str, str]:
+    return {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(curia.glob("curia_*_peep.json"))
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -303,13 +376,31 @@ def main(argv: list[str] | None = None) -> int:
         "--report",
         type=Path,
         default=None,
-        help="Write a deterministic JSON report (default: krr_outputs/curia/curia_eu_link_report.json).",
+        help="Report path. Reviewed links are also recorded in the in-corpus report for MCP.",
+    )
+    parser.add_argument(
+        "--review-only", action="store_true",
+        help="Apply reviewed citations to an existing release without redoing the CELLAR pass.",
     )
     args = parser.parse_args(argv)
-    report_path = args.report or (args.krr_dir / "curia" / "curia_eu_link_report.json")
-
+    curia = args.krr_dir / "curia"
+    report_path = curia / "curia_eu_link_report.json"
     known = load_known_eu_iris(args.krr_dir)
-    cellar = load_cellar_interprets()
+    evidence_path = curia / "curia_eu_evidence.json"
+    evidence = None
+    if evidence_path.is_file() and not args.dry_run:
+        # The reverse index is derived from titles and external CELLAR records.
+        # This pass leaves those inputs unchanged. Only carry forward an index
+        # that was valid before we changed the graph edges.
+        evidence = json.loads(evidence_path.read_bytes())
+        if (not isinstance(evidence, dict) or evidence.get("schema") != 1
+                or evidence.get("sources") != _source_hashes(curia)):
+            if args.review_only:
+                raise ValueError("Stale CURIA evidence. Rebuild the reverse index before linking.")
+            print("Stale CURIA evidence. Leaving the reverse index invalid until rebuilt.")
+            evidence = None
+    cellar = {} if args.review_only else load_cellar_interprets()
+    reviewed = {}
     print("=" * 70)
     print("Link CURIA decisions to EU legislation (#418)")
     print("=" * 70)
@@ -323,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
     samples: list[str] = []
 
     for rel in CURIA_FILES:
+        if args.review_only and rel.endswith("_combined.jsonld"):
+            continue
         path = args.krr_dir / rel
         if not path.exists():
             print(f"  SKIP (missing): {rel}")
@@ -335,6 +428,11 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             if "estleg:EUCourtDecision" not in _node_types(node):
                 continue
+            code = node.get("estleg:celexNumber")
+            if isinstance(code, str) and code in BY_DOCUMENT and not rel.endswith("_combined.jsonld"):
+                reviewed[code] = sorted(
+                    key for key in BY_DOCUMENT[code] if celex_to_iri(key) in known
+                )
             text = " ".join(
                 part
                 for part in (
@@ -343,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if part
             )
-            cites = parse_eu_citations(text)
+            cites = _title_targets(node, text)
             if not cites:
                 continue
             labeled_with_cite += 1
@@ -352,7 +450,9 @@ def main(argv: list[str] | None = None) -> int:
                 iri = node.get("@id")
                 if isinstance(iri, str) and len(samples) < 10:
                     samples.append(iri)
-        changed, decisions, edges = process_file(path, known, args.dry_run, cellar)
+        changed, decisions, edges = process_file(
+            path, known, args.dry_run, cellar, review_only=args.review_only
+        )
         total_changed += changed
         total_decisions += decisions
         total_edges += edges
@@ -389,10 +489,30 @@ def main(argv: list[str] | None = None) -> int:
         "sample_linked_ids": samples,
     }
     if not args.dry_run:
-        save_json(report_path, report)
+        if evidence is not None and total_changed:
+            evidence["sources"] = _source_hashes(curia)
+            save_json(evidence_path, evidence)
+        if args.review_only:
+            if (curia / "curia_combined.jsonld").exists():
+                rebuild_subcorpus_combined("curia", args.krr_dir)
+            # Preserve the last full run's interpretation statistics.
+            if report_path.exists():
+                report = json.loads(report_path.read_bytes())
+                report["known_eu_iris"] = len(known)
+        report["reviewed_references"] = reviewed
+        report["reference_corrections"] = [
+            {"document": doc, "method": method, "original": old, "corrected": new}
+            for doc, method, old, new in CORRECTIONS if new in reviewed.get(doc, ())
+        ]
+        # MCP consumes the in-corpus report, even when the operator also
+        # requested an external copy for a release audit.
+        save_json(args.report or report_path, report)
+        if reviewed and args.report and args.report != report_path:
+            save_json(report_path, report)
     print(f"\nmatch rate (parsed citations): {match_rate} "
           f"({labeled_linked}/{labeled_with_cite})")
     verb = "would add" if args.dry_run else "added"
+    print(f"reviewed {sum(map(len, reviewed.values()))} references in {len(reviewed)} decisions.")
     print(f"{verb} {total_edges} interpretsEULaw edges "
           f"on {total_changed} decisions.")
     return 0

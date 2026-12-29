@@ -2516,7 +2516,35 @@ def _curia_or_eurlex_url(node: Node) -> str:
     return eurlex_url(own) if own else ""
 
 
-_CURIA_METHODS = ("cellar-interprets", "title-regex", "cellar-cites", "interpretsEULaw", "celex-mention", "full-text")
+_CURIA_METHODS = ("cellar-interprets", "title-regex", "cellar-cites", "interpretsEULaw", "celex-mention", "full-text", "reviewed-reference")
+
+
+@lru_cache(maxsize=1)
+def _curia_review(path: Path) -> tuple[dict, dict]:
+    """Cross-check the review report against the linked decision in the graph."""
+    report = _load_json(path)
+    if not isinstance(report, dict) or not isinstance(report.get("reviewed_references"), dict):
+        return {}, {}
+    reviewed = {
+        doc: {act for act in targets if isinstance(act, str) and re.fullmatch(r"3[0-9]{4}L[0-9]{4}", act)}
+        for doc, targets in report["reviewed_references"].items()
+        if re.fullmatch(r"6[0-9]{4}[A-Z]{2}[0-9]{4}", doc) and isinstance(targets, list)
+    }
+    corrections = {}
+    rows = report.get("reference_corrections")
+    if not isinstance(rows, list):
+        return reviewed, corrections
+    for row in rows:
+        fields = ("document", "method", "original", "corrected")
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in fields):
+            continue
+        doc = row["document"]
+        if (row["method"] in ("title-regex", "full-text")
+                and row["corrected"] in reviewed.get(doc, ())
+                and re.fullmatch(r"3[0-9]{4}L[0-9]{4}", row["original"])
+                and row["original"] != row["corrected"]):
+            corrections[doc] = {key: row[key] for key in fields}
+    return reviewed, corrections
 
 
 @lru_cache(maxsize=1)
@@ -2593,6 +2621,7 @@ def eu_case_law_for_directive(
     references = body_index.get("by_act", {}).get(needle, {})
     scanned = body_index.get("scanned", {})
     body_matches: dict[str, str] = {}
+    corrected: dict[str, dict] = {}
     matches: dict[str, set[str]] = {}
     full: dict[str, Node] = {}
     for node in _curia_decisions():
@@ -2604,7 +2633,25 @@ def eu_case_law_for_directive(
         methods = set(indexed.get(own, ())) if indexed is not None else _curia_graph_evidence(node, needle)
         if not methods and _node_mentions_celex(node, needle, pattern):
             methods.add("celex-mention")
-        if own in references and own in scanned:
+        body_match = own in references and own in scanned
+        if "dcterms:references" in node:
+            reviewed, corrections = _curia_review(krr_dir() / "curia/curia_eu_link_report.json")
+            links = _linked_celexes(node["dcterms:references"])
+            if needle in links and needle in reviewed.get(own, []):
+                methods.add("reviewed-reference")
+            correction = corrections.get(own)
+            if correction and correction["corrected"] in links:
+                # A misprint in one translation cannot invalidate independent
+                # evidence such as a CELLAR citation or a different language.
+                method = correction["method"]
+                if needle == correction["original"]:
+                    if method == "title-regex":
+                        methods.discard(method)
+                    elif body_match and scanned[own][0] == "EN":
+                        body_match = False
+                if needle == correction["corrected"]:
+                    corrected[key] = correction
+        if body_match:
             methods.add("full-text")
             if key not in body_matches or not own.endswith("_EXT"):
                 body_matches[key] = own
@@ -2629,6 +2676,8 @@ def eu_case_law_for_directive(
             "match_basis": ordered[0],
             "evidence": ordered,
         }
+        if key in corrected:
+            row["reference_correction"] = corrected[key]
         if body_index:
             row["full_text_checked"] = key in body_matches or _text(node.get("estleg:celexNumber")) in scanned
         if key in body_matches:

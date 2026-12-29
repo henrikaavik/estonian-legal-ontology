@@ -238,7 +238,7 @@ phase order is preserved exactly.
 | 9 | enrichment | `extract_ntm_directives.py` (#711) | — | `*_peep.json`, `regulations/riik/*_peep.json`, `reports/ntm_directives.json` |
 | 10 | enrichment | `generate_transposition_mapping.py` | 9 | `*_peep.json`, `reports/transposition_mapping.json`, `eurlex/eurlex_combined.jsonld`, `regulations/riik/*_peep.json`, `eurlex/eurlex_directives_peep.json`, `eurlex/*_peep.json`, `eurlex/EURLEX_INDEX.json`, `reports/transposition_measures.json`, `exports/transposition_gap.csv`, `transposition_schema.json` |
 | 11 | enrichment | `rebuild_eurlex_combined` (`--rebuild-combined-from-peeps`) | 10 | `eurlex/eurlex_combined.jsonld` |
-| 12 | enrichment | `link_curia_eu_legislation.py` | 11 | `curia/*_peep.json`, `curia/curia_combined.jsonld`, `curia/curia_eu_link_report.json` |
+| 12 | enrichment | `link_curia_eu_legislation.py` | 11 | `curia/*_peep.json`, `curia/curia_combined.jsonld`, `curia/curia_eu_link_report.json`, `curia/curia_eu_evidence.json` (when present) |
 | 13 | enrichment | `rebuild_curia_combined` (`--subcorpus curia`) | 12 | `curia/curia_combined.jsonld` |
 | 14 | enrichment | `generate_harmonisation_links.py` | 10 | `*_peep.json`, `harmonisation/harmonisation_report.json` |
 | 15 | enrichment | `extract_court_provision_links.py` | — | `riigikohus/*_peep.json`, `*_peep.json`, `reports/court_provision_links_report.json` |

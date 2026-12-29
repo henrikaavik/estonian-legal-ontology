@@ -25,6 +25,7 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
 
+from estleg.curia_reference_review import BODY_REFERENCES
 from estleg.ingest_overlay import (
     IngestLayer,
     add_replace_overlays_argument,
@@ -420,7 +421,9 @@ _REFERENCE_SOURCES = {
 
 
 def _referenced_directives() -> set[str]:
-    result = set()
+    # The reviewed court references are absent from both CDM relationships.
+    # Ask CELLAR for the actual directive work, title and status on every run.
+    result = set(BODY_REFERENCES)
     for name, relation in _REFERENCE_SOURCES.items():
         # Start from directives. Joining all citations first can exhaust
         # the public endpoint's time limit before it returns any rows.

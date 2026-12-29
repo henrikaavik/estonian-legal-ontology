@@ -166,6 +166,7 @@ COMMITTED_INPUTS: tuple[str, ...] = (
     "riigikohus/RIIGIKOHUS_INDEX.json",
     "curia/*_peep.json",
     "curia/CURIA_INDEX.json",
+    "curia/curia_eu_evidence.json",  # optional, bound to the CURIA peeps
     "eurlex/*_peep.json",
     "eurlex/EURLEX_INDEX.json",
     # Sub-corpus T-Box projections (consolidate_tbox) — sources of the
@@ -386,14 +387,15 @@ STEPS: list[dict] = [
     },
     {
         "name": "link_curia_eu_legislation.py",
-        "description": "CURIA decision → EU legislation interpretsEULaw (#418)",
+        "description": "CURIA interpretations and reviewed references to EU acts",
         "script": "link_curia_eu_legislation.py",
         "depends_on": ["rebuild_eurlex_combined"],
-        "reads": ["curia/*_peep.json", "eurlex/*_peep.json"],
+        "reads": ["curia/*_peep.json", "eurlex/*_peep.json", "curia/curia_eu_evidence.json"],
         "writes": [
             "curia/*_peep.json",
             "curia/curia_combined.jsonld",
             "curia/curia_eu_link_report.json",
+            "curia/curia_eu_evidence.json",
         ],
     },
     # Offline sub-corpus aggregate rebuilds: schema + peeps, using the parity

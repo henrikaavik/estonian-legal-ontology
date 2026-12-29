@@ -2422,7 +2422,8 @@ DERIVATION_METHODS: frozenset[str] = frozenset(
         "riigikogu-title-date",  # ProcessStep: Riigikogu join via title + date window
         "minted-ecli",  # CourtDecision.ecliIdentifier minted locally, not published
         "rederived-case-type",  # CourtDecision.caseType re-derived from the chamber text
-        "title-regex",  # EUCourtDecision.interpretsEULaw parsed from the title
+        "title-regex",  # EUCourtDecision title match (legacy interpretsEULaw fallback)
+        "cellar-cites",  # EUCourtDecision.citesEULaw from CELLAR
         "cellar-interprets",  # EUCourtDecision.interpretsEULaw from CELLAR
     }
 )

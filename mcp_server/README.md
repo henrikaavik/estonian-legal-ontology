@@ -280,7 +280,7 @@ assessing an empty result.
 | `sanctions_for_law(law, limit=50)` | Recorded penalties for the law | "What penalties does KarS define?" |
 | `competent_authority_for_law(law)` | Which institutions enforce/administer it | "Which authority enforces the Personal Data Protection Act?" |
 | `transposition(query)` | EU directive ↔ Estonian law, both directions | "Which Estonian law transposes EU directive 31990L0314?" (or pass a law name to go the other way) |
-| `eu_case_law_for_directive(celex, limit=20)` | CURIA decisions that mention a directive CELEX | "Which CURIA judgments interpret 32000L0060?" |
+| `eu_case_law_for_directive(celex, limit=20, evidence="all")` | CURIA links by evidence. Use `cellar-interprets` for interpretations or `reviewed-reference` for checked citations. | "Which CURIA judgments interpret 32000L0060?" |
 | `define_term(term, limit=10)` | Look up a legal term in the concepts overlay | "What does 'elatis' mean in the ontology?" |
 | `laws_for_subject(subject, limit=20)` | Find laws by EuroVoc subject IRI or keyword | "Which laws are tagged with social security?" |
 | `amendment_history(law, limit=50)` | Recorded effected amendment events | "What amendments has KarS already received?" |
@@ -421,7 +421,8 @@ returns this table at runtime (`status` = `wired` / `loadable` / `excluded`).
 | `sanctions/`, `amendments/`, `regulations/` | wired | `sanctions_for_law`, `amendment_history`, `what_changed`, regulation tools, `kov_regulations_citing` |
 | `provision_versions/` | wired | `get_provision(as_of=…)`, `provision_history`, `what_changed`, `explain_provision` |
 | `riigikohus/`, `eelnoud/`, `institutions/` | wired | court / draft / authority tools |
-| `curia/curia_*_peep.json` | wired | `eu_case_law_for_directive` (CELEX substring; no `#418` interprets edges) |
+| `curia/curia_*_peep.json` | wired | `eu_case_law_for_directive` (interpretations, citations, title and CELEX matches) |
+| `curia/curia_eu_link_report.json` | wired | `reviewed-reference` requires a matching graph edge. `reference_correction` gives the document, evidence method, original and corrected CELEX. |
 | `transposition_mapping.json` | wired | `transposition`, `transposition_gaps` |
 | `eurlex/eurlex_directives_peep.json` | wired | `transposition_gaps` (`inForce` + `transposedBy`) |
 | other `eurlex/` peeps, `eurlex_combined.jsonld` | excluded | CELEX/EUR-Lex URLs only; the combined file stays on the server |

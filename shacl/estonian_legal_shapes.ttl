@@ -1547,9 +1547,21 @@ estleg:EUCourtDecisionShape
     sh:property [
         sh:path estleg:derivationMethod ;
         sh:datatype xsd:string ;
-        sh:in ( "title-regex" "cellar-interprets" ) ;
+        sh:in ( "title-regex" "cellar-interprets" "cellar-cites" ) ;
         sh:name "derivationMethod" ;
-        sh:description "How this decision's estleg:interpretsEULaw was derived (issue #717)." ;
+        sh:description "Source of an interpretation, title mention or citation in this decision." ;
+    ] ;
+    sh:property [
+        sh:path estleg:mentionsEULawInTitle ;
+        sh:nodeKind sh:IRI ;
+    ] ;
+    sh:property [
+        sh:path estleg:citesEULaw ;
+        sh:nodeKind sh:IRI ;
+    ] ;
+    sh:property [
+        sh:path dcterms:references ;
+        sh:nodeKind sh:IRI ;
     ] .
 
 # Shape for EUCourtDecisionType instances

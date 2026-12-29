@@ -423,7 +423,8 @@ TOOL_DESCRIPTIONS_ET: dict[str, str] = {
         "(decision_type) ja seose allikaid (evidence). Tõlgenduse leidmiseks "
         "vali cellar-interprets. Pealkirja vaste (title-regex) ja viide "
         "(cellar-cites) ei tõenda tõlgendust. Dokumendi sisus leiduvaid "
-        "viiteid otsi filtriga full-text. Näide: "
+        "viiteid otsi filtriga full-text. Kontrollitud seosed leiad filtriga "
+        "reviewed-reference. Väljal reference_correction on algne ja parandatud CELEX. Näide: "
         "\"Millised Euroopa Kohtu lahendid käsitlevad direktiivi 32000L0060?\""
     ),
     "harmonisation_for_directive": (
