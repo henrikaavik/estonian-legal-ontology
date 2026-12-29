@@ -65,6 +65,17 @@ here is in a tagged release yet.
 
 ### Identifier changes
 
+- **Action — update stored Harku amendment IDs.** The 29 December 2026
+  service update consolidated five incomplete references to the same
+  amendment of Harku valla hankekord (RT IV, 07.02.2025, 5). Replace each
+  of the following IDs with `estleg:Amendment_Reg_1059666_0d4f57dc2b`
+  and deduplicate the resulting links. The regulation ID is unchanged.
+  - `estleg:Amendment_Reg_1059666_c18f1f62f6`
+  - `estleg:Amendment_Reg_1059666_c18f1f62f6_2`
+  - `estleg:Amendment_Reg_1059666_c18f1f62f6_3`
+  - `estleg:Amendment_Reg_1059666_c18f1f62f6_4`
+  - `estleg:Amendment_Reg_1059666_c18f1f62f6_5`
+
 - **Action: five law IRIs disambiguated.** In five cases two law files
   minted the same abbreviation IRI after transliteration, so one IRI denoted
   two acts. The established law keeps the abbreviation and the other file

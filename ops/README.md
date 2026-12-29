@@ -86,6 +86,10 @@ fi
 python3 ops/build_check_inputs.py "$CHECKS" --seal "$SNAPSHOT"
 ```
 
+Andmestiku testides peavad hindamisvalimi manifesti `evaluation_date` ja KOV-i sarnasusindeksi `generated` kattuma. Kontroll loeb kuupäeva pärast failiräside võrdlemist. See kehtib ainult võrdlusfailide taasesitamise ajal. Allikate värskust hinnatakse endiselt tegeliku vaatluspäeva järgi.
+
+The offline dataset suite reads the build date from the sealed benchmark manifest and the municipal similarity index. Their `evaluation_date` and `generated` fields must agree. Reference files stay unchanged. The separate freshness check uses the real observation date.
+
 Paiguta tulemus õige väljaande kontrollikausta. Failid kuuluvad administraatorile ja konteineri kasutajal 10001 on lugemisõigus. Igapäevane kontroll kasutab ainult lugemisõigust. Muudatus lähtefailides või võrdlusfailides peatab vastava kontrolli. Uue väljaande kataloog arvuta enne avaldamist. Seaduste, lisakihtide ja KOV-i SHACL-i kontroll kasutab terve rühma RDFS-seoseid. Koondgraafi kontroll ei lisa järeldusi. Korraga töötab üks kuni 5 GiB mäluga graafikontroll, mis vajab alustamiseks vähemalt 8 GiB vaba kettaruumi.
 
 Install the sealed output under `quality/inputs/<id>`, owned by root and readable by container UID 10001. The daily job validates the snapshot binding and file digests and mounts the actual release corpus read-only. Rebuild the catalogue before publishing a new release. For laws, sidecars and municipalities, Jena applies the full bucket's subclass, subproperty, domain and range declarations before SHACL validation. The combined graph uses no inference and retains the class floor and narrow missing-classifier exception. Each graph runs separately with a 5 GiB memory cap and requires 8 GiB free scratch space to start.
@@ -139,6 +143,31 @@ python3 -B -m ops.source_delta build "/trial/$RUN"
 **ET.** Võrdle väljundit `/job/snapshot` alusväljaandega. Kontrolli seoseid, uute direktiivide ülevõtmist ja indeksi vastavust graafidele. Koosta sõltumatud kontrollifailid ning seo pakett ülal kirjeldatud prooviga. Käsud ei loo faili `ready.json` ega avalda andmeid.
 
 **EN.** Compare `/job/snapshot` with the parent. Check links, transposition of new directives and index-to-graph agreement. Prepare independent reference inputs and bind the package to the trial as described above. Neither command creates `ready.json` or publishes data.
+
+### RT lähtefailide parandamine / Repairing RT source files
+
+**ET.** Käivita `ops.repair_rt` ainult siis, kui ülevaatus kinnitas mõlemad allpool kirjeldatud vead. Kasuta võrguühenduseta kontrollikonteinerit. Ühenda arhiivist taastatud kandidaadi `krr_outputs` ja sama väljaande kontrollitud `data` kaust kirjutuskaitstult vastavalt teedele `/work/krr_outputs` ja `/work/data`. Pane tabelis loetletud ametlikud XML-failid kirjutuskaitstud kausta `/evidence`. Luba kirjutada ainult tühja kausta `/job`. Kasuta analüüsikihi päise `owl:versionInfo` kuupäeva.
+
+**EN.** Run `ops.repair_rt` only after review confirms both cases below. Use an offline validation container. Mount the archived candidate's `krr_outputs` and the matching verified reference `data` directory read-only at `/work/krr_outputs` and `/work/data`. Supply the official XML documents below read-only at `/evidence`. Only the empty `/job` directory needs write access. Use the date in the analytical overlay header's `owl:versionInfo`.
+
+| Fail / File | Eesti | English |
+| --- | --- | --- |
+| `old.xml` | Seaduse XML, mille räsi vastab arhiivile | Archived law XML matching the stored digest |
+| `law.xml` | Sama redaktsioon uuema metaandmete versiooni ja kuupäevaga ning parandatud teise lõike tunnusega | Same revision with newer metadata version and date and a corrected duplicate second subsection ID |
+| `regulation.xml` | KOV-i määruse terviktekst, mille ühe muudatuse korduvad märked on tekitanud puuduliku avaldamisviitega sündmusi | Consolidated municipal regulation with repeated markers for one event and incomplete generated citations |
+| `amending.xml` | Muutev määrus, mille tunnus, avaldamisviide ja jõustumine kinnitavad märked | Amending regulation confirming the identifiers, publication reference and effective date |
+
+```bash
+ESTLEG_BUILD_EVALUATION_DATE="$OVERLAY_DATE" python3 -B -m ops.repair_rt
+```
+
+**ET.** Väljundid on kaustas `/job/patch` ja vastavustabel failis `/job/repair.json`. Võrdle paragrahve, sündmuste tunnuseid, sätteviiteid ja koondgraafi. Lisa parandused eraldi kandidaati, ekspordi muutunud graafid uuesti, seo kontrollifailid uue manifestiga ning korda kõiki 18 kontrolli ja tagasipöördumise proovi. Säilita algne arhiiv. Käsk ei avalda andmeid ega anna avaldamisluba.
+
+**EN.** Review the replacement files in `/job/patch` and the ID mapping in `/job/repair.json`. Compare sections, event IDs, provision links and the combined graph. Apply the files to a separate candidate, re-export changed graphs, bind the check inputs to the new manifest and rerun all 18 checks and the rollback rehearsal. Retain the original archive. The command cannot approve or publish data.
+
+**ET.** Kanna kausta `/job/patch` sisu kandidaadi `krr_outputs` alla koos määruse pöördviitega `estleg:amendedBy`. XML-vahemäluga töökoopias kopeeri ka `/job/cache` sisu töökoopia juurkausta. Kontrolli faili `law.cache_file` asukohas enne XML-arhiivi koostamist. Uuenda ka faili `graphs/counts.json` kontrollsummat teenuse kontrollskriptis. Enne avaldamist lisa `amendment.replaced` vanad ja uued tunnused [väljalaskemärkmetesse](../docs/RELEASE_NOTES.md) jaotise **Action** alla. Ülevaatuse siseandmed jäävad privaatseks.
+
+**EN.** Apply `/job/patch` under the candidate's `krr_outputs`, including the regulation's inverse `estleg:amendedBy` link. For workspaces with an XML cache, also copy the contents of `/job/cache` to the workspace root. Verify the file at `law.cache_file` against the new digest before building the XML archive. Refresh the service checker's digest of `graphs/counts.json` too. Before publishing, list the old and new IDs from `amendment.replaced` as an **Action** in the [release notes](../docs/RELEASE_NOTES.md). Keep the rest of the audit private.
 
 ### Taastamine / Recovery
 

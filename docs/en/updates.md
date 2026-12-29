@@ -79,6 +79,8 @@ At **07:30 Tallinn time**, after the live release checks, a separate host job ru
 
 The `held` state records publication blockers. Even when all technical tests pass, an older EIS snapshot, changed XML, a JSON-LD warning or different live releases may require attention. The `review` state means ready for human review. **Automatic publication is disabled.** The [recovery guide](../../ops/README.md) separates unpacking an archive from an explicit live rollback.
 
+For a corrected duplicate XML subsection ID and repeated incomplete amendment citations, follow the [RT source repair procedure](../../ops/README.md#rt-lähtefailide-parandamine--repairing-rt-source-files). Keep the original files and validate the entire corrected candidate.
+
 ## Before publication
 
 Check input provenance and dates. Build JSON-LD, SQLite and N-Quads from the same input and load a separate TDB2. Check artifact parity, SHACL constraints and matching sample queries against both staged services. Replacing SQLite alone would create version skew.
