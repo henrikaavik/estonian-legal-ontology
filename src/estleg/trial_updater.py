@@ -493,6 +493,14 @@ def perform(state, root, graphs, start):
             "baseline_rt_parity": True,
             "candidate_graph_gaps": gaps,
         }
+        if previous:
+            # previous_index verified the same baseline, report and index.
+            # Keep one small comparison even after retention drops its files.
+            report["previous_summary"] = {
+                "completed": previous["completed"],
+                "fallback": len(previous["fallback"]),
+                "records": previous["records"],
+            }
         save_json(work / "report.json", report)
         # All files, including the SQLite journal, are closed before promotion
         # of this report inside /state. No serving path is modified.

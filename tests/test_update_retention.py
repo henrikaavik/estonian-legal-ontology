@@ -168,6 +168,8 @@ def test_real_mcp_empty_response_and_negative_control():
     retired = False
     wrong_method = False
     invented_interpretation = False
+    extra = []
+    missing = False
 
     async def call(tool, args):
         if tool == "search_source_records":
@@ -185,7 +187,11 @@ def test_real_mcp_empty_response_and_negative_control():
             "result": [
                 {
                     "ecli_or_celex": e,
-                    "evidence": ["reviewed-reference", *(links.METHODS[m] for m in flags)]
+                    "evidence": [
+                        "reviewed-reference",
+                        *(links.METHODS[m] for m in flags if not missing),
+                    ]
+                    + extra
                     + (["cellar-interprets"] if invented_interpretation else []),
                     "reference_correction": {
                         "document": d,
@@ -200,6 +206,13 @@ def test_real_mcp_empty_response_and_negative_control():
         }
 
     assert asyncio.run(links.check_mcp(call)) == 84
+    extra = ["cellar-cites", "title-regex", "full-text"]
+    assert asyncio.run(links.check_mcp(call)) == 84
+    extra = []
+    missing = True
+    with pytest.raises(ValueError, match="MCP"):
+        asyncio.run(links.check_mcp(call))
+    missing = False
     wrong_method = True
     with pytest.raises(ValueError, match="lost correction"):
         asyncio.run(links.check_mcp(call))
@@ -320,6 +333,14 @@ def test_graph_rejects_spurious_interpretation_and_conflicting_identity():
     assert links.check_graph(query) == 84
     d, a, *_ = next(item for item in links.LINKS if item[4] == "F")
     triple = ns["EUCJ_" + d], ns.interpretsEULaw, ns["EU_" + a]
+    citation = triple[0], ns.citesEULaw, triple[2]
+    court.add(citation)
+    assert links.check_graph(query) == 84
+    required = next(court.triples((None, ns.mentionsEULawInTitle, None)))
+    court.remove(required)
+    with pytest.raises(ValueError, match="mentionsEULawInTitle"):
+        links.check_graph(query)
+    court.add(required)
     court.add(triple)
     with pytest.raises(ValueError, match="interpretsEULaw"):
         links.check_graph(query)
@@ -420,3 +441,333 @@ def test_cleanup_rejects_incomplete_archive_and_unlocked_state(rollout):
     with pytest.raises(ValueError, match="unknown latest"):
         retention.cleanup(apply=True)
     assert (old / "snapshot/data").is_file() and "pending" not in q.read(journal)
+
+
+def make_state(base, status="complete", count=2):
+    state = retention.release_paths(base["release"])[3]
+    state.mkdir(parents=True)
+    (state / "trial.lock").touch()
+    for i in range(1, count + 1):
+        run = f"trial-202612{i + 20}T041500000000"
+        folder = state / run
+        folder.mkdir()
+        (folder / "sources.sqlite3").write_bytes(b"fixture")
+        report = dict(
+            mode="trial",
+            published=False,
+            baseline=base,
+            run_id=run,
+            status="complete",
+            started=f"2026-12-{i + 20}T04:15:00+02:00",
+            completed=f"2026-12-{i + 20}T04:19:00+02:00",
+            fallback=[],
+            records=i,
+            sections=2,
+            candidate_graph_gaps={},
+            sources={k: dict(status="fetched", as_of="2026-12-20") for k in q.SOURCES},
+            index_sha256=q.digest(folder / "sources.sqlite3"),
+        )
+        q.save(folder / "report.json", report)
+        q.save(state / "latest.json", report)
+    q.save(
+        state / "attempt.json",
+        dict(status=status, run_id=run) if status == "complete" else dict(status=status),
+    )
+    return state
+
+
+@pytest.mark.parametrize("role,status", [(0, "failed"), (1, "failed"), (1, "running")])
+def test_abandoned_attempt_does_not_pin_old_trials(rollout, role, status):
+    old, _ = rollout
+    state = make_state(retention.bindings()[role], status)
+    keep = q.read(state / "latest.json")
+    retention.cleanup(apply=True)
+    assert not (old / "graphs").exists()
+    assert [p.name for p in state.glob("trial-*")] == [keep["run_id"]]
+    assert q.read(state / "attempt.json")["status"] == status
+    assert q.read(state / "latest.json") == keep
+
+
+def test_cleanup_still_excludes_busy_updater(rollout):
+    import fcntl
+
+    old, _ = rollout
+    state = make_state(retention.bindings()[1], "running")
+    with (state / "trial.lock").open() as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        with pytest.raises(BlockingIOError):
+            retention.cleanup(apply=True)
+    assert (old / "graphs").exists()
+
+
+def test_updater_unhealthy_after_failure_only(tmp_path, monkeypatch):
+    base = dict(release="20261229", snapshot="abc")
+    monkeypatch.setattr(q, "ROOT", tmp_path)
+    live = tmp_path / "releases" / base["release"]
+    app = tmp_path / "updater/builds/app"
+    app.mkdir(parents=True)
+    q.save(app / "baseline.json", base)
+    state = make_state(base, "failed")
+    mounts = {
+        "/db": tmp_path / "tdb2" / live.name,
+        "/state": state,
+        "/app": app,
+        "/graphs": live / "graphs",
+        "/baseline": live / "snapshot",
+    }
+    monkeypatch.setattr(q, "mount", lambda container, target, parent: mounts[target])
+    monkeypatch.setattr(q, "layout", lambda: live)
+    monkeypatch.setattr(q, "instance", lambda role: role)
+    monkeypatch.setattr(
+        retention.switch, "mcp_binding", lambda: dict(name=live.name, snapshot="abc")
+    )
+    health = {"updater": "unhealthy"}
+
+    def inspect(*args):
+        return "true" if "Running" in args[-2] else health.get(args[-1], "healthy")
+
+    monkeypatch.setattr(q, "docker", inspect)
+    retention.live_check([base])
+    health["fuseki"] = "unhealthy"
+    with pytest.raises(ValueError, match="unhealthy"):
+        retention.live_check([base])
+    health.pop("fuseki")
+    q.save(state / "attempt.json", dict(status="complete"))
+    with pytest.raises(ValueError, match="unhealthy"):
+        retention.live_check([base])
+
+
+def ticket(child, parent):
+    path = candidate.HOME / "tickets" / (child["release"] + ".json")
+    path.parent.mkdir(exist_ok=True)
+    q.save(
+        path,
+        dict(
+            child=child["release"],
+            parent={"name": parent["release"]},
+            base=parent,
+            child_baseline=child,
+            split=False,
+            detached=False,
+        ),
+    )
+    return path
+
+
+def test_verified_ticket_paths_across_rollbacks_and_skipped_cleanups(rollout):
+    a, b, c, d, e = [dict(release=f"202612{day}") for day in range(25, 30)]
+    ticket(c, b)
+    ticket(d, c)
+    assert retention.superseded([b, a], [c, b]) == [c]
+    assert retention.superseded([d, b], [c, b]) == [c]
+    assert retention.superseded([d, c], [b, a]) == [a, b]
+    assert retention.superseded([e, d], [b, a]) == [a, b, c]
+    ticket(c, dict(b, snapshot="changed"))
+    with pytest.raises(ValueError):
+        retention.superseded([d, c], [b, a])
+    ticket(c, d)
+    with pytest.raises(ValueError):
+        retention.superseded([e, d], [b, a])
+
+
+def test_resume_after_another_forward_deployment(rollout, monkeypatch):
+    old, journal = rollout
+    live, parent = retention.bindings()
+    record = q.read(journal)
+    stale = old / "graphs"
+    record["pending"] = dict(
+        pair=[live, parent],
+        legacy=False,
+        targets={str(stale.relative_to(q.ROOT)): retention.identity(stale)},
+    )
+    q.save(journal, record)
+    (old / "snapshot/data").unlink()
+    (old / "snapshot").rmdir()
+    next_live = {"release": "20261231"}
+    monkeypatch.setattr(retention, "bindings", lambda: [next_live, live])
+
+    def verify(path, base):
+        assert base == parent and (path / "snapshot/data").exists()
+
+    monkeypatch.setattr(candidate, "verify", verify)
+    retention.cleanup()
+    assert stale.exists()
+    retention.cleanup(apply=True)
+    assert not stale.exists()
+    assert not (old.parent / parent["release"] / "snapshot").exists()
+    assert q.read(journal)["protected"] == [next_live, live] and "pending" not in q.read(journal)
+    assert (old.parent / live["release"] / "snapshot/data").is_file()
+
+
+def test_rollback_protects_the_pair_even_after_grandparent_was_pruned(rollout, monkeypatch):
+    old, journal = rollout
+    child, base = retention.bindings()
+    live = old.parent / base["release"]
+    last = old.parent / child["release"]
+    q.save(last / "baseline.json", child)
+    (q.ROOT / "tdb2" / last.name / "Data-0001").mkdir(parents=True)
+    (q.ROOT / "updater" / ("state-" + last.name)).mkdir(parents=True)
+    ticket(child, base)
+    ancestor = dict(release=old.name, snapshot="missing")
+    ticket(base, ancestor)
+    snapshot = old / "snapshot"
+    (snapshot / "data").unlink()
+    q.save(
+        journal,
+        dict(
+            protected=[base, ancestor],
+            pending=dict(
+                pair=[child, base],
+                targets={str(snapshot.relative_to(q.ROOT)): retention.identity(snapshot)},
+            ),
+        ),
+    )
+    monkeypatch.setattr(retention.switch, "parent_ticket", lambda *a: dict(base=base))
+    monkeypatch.setattr(retention.switch, "verify_parent", lambda tk: live)
+    monkeypatch.setattr(candidate, "verify", lambda folder, baseline: None)
+    monkeypatch.setattr(q, "check_inputs", lambda p: True)
+    assert retention.rolled_back(live) == [base, child]
+    snapshot.rmdir()
+    for prior in ([child, base], [base, child]):
+        q.save(journal, dict(protected=prior))
+        assert retention.rolled_back(live) == [base, child]
+        assert retention.superseded([base, child], prior) == []
+    assert retention.superseded([child, base], [base, child]) == []
+    monkeypatch.setattr(retention.switch, "parent_ticket", lambda *a: dict(base=child))
+    with pytest.raises(ValueError, match="binding"):
+        retention.rolled_back(live)
+
+
+def test_pending_never_removes_reactivated_release(rollout):
+    old, journal = rollout
+    previous = q.read(journal)["protected"]
+    pair = retention.bindings()
+    ticket(*pair)
+    path = old / "graphs"
+    pending = dict(pair=pair, targets={str(path.relative_to(q.ROOT)): retention.identity(path)})
+    assert retention.remaining(pending, previous, previous) == []
+    assert path.is_dir()
+    pending["targets"]["releases/20261230/venv"] = [0, 0]
+    with pytest.raises(ValueError, match="unexpected cleanup target"):
+        retention.remaining(pending, previous, previous)
+
+
+def test_skipped_ticket_must_be_verified(rollout):
+    a, b, c, d = [dict(release=f"202612{day}") for day in range(25, 29)]
+    with pytest.raises(ValueError, match="missing transition ticket"):
+        retention.superseded([d, c], [b, a])
+    for key in ("split", "detached"):
+        path = ticket(c, b)
+        q.save(path, {**q.read(path), key: True})
+        with pytest.raises(ValueError, match="verified rollback"):
+            retention.superseded([d, c], [b, a])
+    with pytest.raises(ValueError, match="changed rollback target"):
+        retention.superseded([b, d], [b, a])
+
+
+def test_failure_cannot_mask_bad_index(rollout):
+    state = make_state(retention.bindings()[0], "failed")
+    (state / q.read(state / "latest.json")["run_id"] / "sources.sqlite3").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="integrity"):
+        retention.cleanup(apply=True)
+
+
+def test_trial_history_survives_pruning_with_no_second_index(rollout, monkeypatch):
+    from datetime import datetime
+    from pathlib import Path
+
+    base = retention.bindings()[0]
+    state = make_state(base, count=1)
+    original = Path.read_text
+
+    def read(path, *args, **kwargs):
+        return "fixture" if str(path) == "/app/REVISION" else original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr(
+        trial_updater.shutil, "disk_usage", lambda _: type("Space", (), {"free": 16 * 1024**3})()
+    )
+    monkeypatch.setattr(trial_updater, "verify_baseline", lambda *a: base)
+
+    def build(root, prior, work, *args):
+        (work / "sources.sqlite3").write_bytes(b"fresh")
+        return {k: dict(status="fetched", records=3, as_of="2026-12-24") for k in q.SOURCES}, 2
+
+    monkeypatch.setattr(trial_updater, "build_index", build)
+    monkeypatch.setattr(trial_updater, "compare_graphs", lambda *a: {})
+    now = datetime(2026, 12, 24, 4, 15, tzinfo=q.TALLINN)
+    trial_updater.perform(state, state, state, now)
+    latest = q.read(state / "latest.json")
+    assert set(latest["previous_summary"]) == {"completed", "fallback", "records"}
+    q.save(
+        state / "attempt.json",
+        dict(status="complete", run_id=latest["run_id"], started=latest["started"]),
+    )
+    before = q.trial_info(state, base)["history"]
+    assert len(before) == 2
+    retention.cleanup(apply=True)
+    assert len(list(state.glob("trial-*"))) == 1
+    assert q.trial_info(state, base)["history"] == before
+
+
+def test_rollback_cancels_pending_retirement_of_intact_parent(rollout, monkeypatch):
+    old, journal = rollout
+    child, live = retention.bindings()
+    protected = q.read(journal)["protected"]
+    parent = protected[1]
+    snapshot = old / "snapshot"
+    manifest = snapshot / "SHA256SUMS"
+    manifest.write_text(q.digest(snapshot / "data") + "  data\n")
+    parent["snapshot"] = q.digest(manifest)
+    ticket(child, live)
+    ticket(live, parent)
+    monkeypatch.setattr(retention.switch, "parent_ticket", lambda *a: pytest.fail("intact parent"))
+    for remaining in (True, False):
+        record = dict(protected=protected)
+        if remaining:
+            record["pending"] = dict(
+                pair=[child, live],
+                targets={str(snapshot.relative_to(q.ROOT)): retention.identity(snapshot)},
+            )
+        else:
+            # The interrupted batch has been closed but the replan has not yet run.
+            record["protected"] = [child, live]
+        q.save(journal, record)
+        assert retention.rolled_back(old.parent / live["release"]) is None
+
+
+def test_recover_after_real_low_disk_attempt(rollout, monkeypatch):
+    old, _ = rollout
+    state = make_state(retention.bindings()[0])
+    keep = q.read(state / "latest.json")
+    usage = trial_updater.shutil.disk_usage(state)._replace(free=14 * 1024**3)
+    with monkeypatch.context() as patch:
+        patch.setattr(trial_updater.shutil, "disk_usage", lambda path: usage)
+        assert trial_updater.execute(state) is False
+    assert q.read(state / "attempt.json")["error"] == "OSError"
+    retention.cleanup(apply=True)
+    assert not (old / "snapshot").exists()
+    assert [p.name for p in state.glob("trial-*")] == [keep["run_id"]]
+
+
+@pytest.mark.parametrize("first_run", [True, False])
+def test_interrupted_between_trial_rename_and_pointer_update(rollout, first_run):
+    # The scheduler can be stopped after promoting the report directory but
+    # before saving latest.json. The only recognised extra run is that attempt.
+    old, _ = rollout
+    base = retention.bindings()[1]
+    state = make_state(base, "running", count=1 if first_run else 3)
+    runs = sorted(state.glob("trial-*"))
+    report = q.read(runs[-1] / "report.json")
+    q.save(state / "attempt.json", dict(started=report["started"], status="running"))
+    if first_run:
+        (state / "latest.json").unlink()
+    else:
+        q.save(state / "latest.json", q.read(runs[-2] / "report.json"))
+    retention.cleanup(apply=True)
+    assert not (old / "snapshot").exists()
+    assert sorted(state.glob("trial-*")) == runs[-2:]
+    assert set(retention.trial_paths(state, base, retired=True)) >= set(runs[-2:])
+    q.save(state / "attempt.json", dict(status="running", started="2026-12-25T04:15:00+02:00"))
+    with pytest.raises(ValueError):
+        retention.trial_paths(state, base, retired=True)

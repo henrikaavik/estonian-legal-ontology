@@ -2,7 +2,8 @@
 
 The independent fixtures use only public identifiers. Reviewed against the
 29 December release and the corrections in curia_reference_review, not
-regenerated from the candidate being tested. New references are allowed.
+regenerated from the candidate being tested. The reviewed channels are a
+minimum. Only reviewed interpretations may appear on these pairs.
 """
 
 import json
@@ -214,7 +215,8 @@ async def check_mcp(call, db=None):
             found = set(row.get("evidence", []))
             require(
                 "reviewed-reference" in found
-                and found.intersection(METHODS.values()) == {METHODS[m] for m in methods},
+                and {METHODS[m] for m in methods} <= found
+                and (METHODS["I"] in found) == ("I" in methods),
                 f"MCP {d} -> {a}",
             )
             if old:
@@ -277,7 +279,9 @@ def check_graph(query):
     for code, prop in PREDICATES.items():
         required = {(d, a) for d, a, _, _, tags in LINKS if code in tags}
         actual = pairs("?d d:references ?a ; e:" + prop + " ?a")
-        require(actual & EXPECTED == required, "incorrect " + prop)
+        require(required <= actual, "missing " + prop)
+        if code == "I":
+            require(actual & EXPECTED == required, "incorrect " + prop)
     values = " ".join(f"(e:EUCJ_{d} e:EU_{a})" for d, a in EXCLUDED)
     require(not pairs("VALUES (?d ?a) { " + values + " } ?d ?p ?a"), "retired graph target")
     return len(found)
