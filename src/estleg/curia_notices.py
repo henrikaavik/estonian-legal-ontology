@@ -1,4 +1,4 @@
-"""Verify isolated gaps in the CURIA inventory against CELLAR branch notices.
+"""Verify isolated gaps in CURIA and EUR-Lex against CELLAR branch notices.
 
 Only explicit positive evidence can restore a missing identifier. An HTTP
 success, a redirect or an earlier appearance in the corpus is insufficient.
@@ -19,6 +19,13 @@ from estleg.estleg_common import allowed_get, parse_xml, save_json
 from estleg.eurlex_common import sparql_query_with_retry
 
 MAX_GAPS = 250
+MAX_ACT_GAPS = 50
+ACT = re.compile(r"3[0-9]{4}([RLD])[0-9]{4}")
+ACT_TYPES = {
+    "R": {"REG", "REG_DEL", "REG_IMPL"},
+    "L": {"DIR", "DIR_DEL", "DIR_IMPL"},
+    "D": {"DEC", "DEC_DEL", "DEC_IMPL"},
+}
 MAX_BYTES = 8_000_000
 ORIGIN = "https://publications.europa.eu"
 AUTHORITY = "http://publications.europa.eu/resource/authority/"
@@ -89,7 +96,10 @@ def resolve_location(location: str) -> str:
 
 
 def download(celex: str) -> bytes:
-    url = notice_url(celex)
+    if ACT.fullmatch(celex):
+        url = f"{ORIGIN}/resource/celex/{celex}"
+    else:
+        url = notice_url(celex)
     for attempt in range(2):
         with allowed_get(url, headers=HEADERS, timeout=30, stream=True) as resp:
             if attempt == 0 and resp.status_code == 303:
@@ -111,48 +121,74 @@ def download(celex: str) -> bytes:
     raise ValueError("Unresolved notice")
 
 
-def verify(celex: str, data: bytes) -> dict:
-    check_identifier(celex)
+def verify(celex: str, data: bytes, *, legislation=False) -> dict:
+    if legislation:
+        match = ACT.fullmatch(celex)
+        if not match:
+            raise ValueError("Unsupported primary act")
+        types = ACT_TYPES[match[1]]
+    else:
+        check_identifier(celex)
+        types = {TYPES[celex[5:7]]}
     doc = parse_xml(data, max_bytes=MAX_BYTES)
     if doc.tag != "NOTICE" or len(doc.findall("WORK")) != 1 or len(doc.findall("EXPRESSION")) != 1:
         raise ValueError("Expected one work and one expression")
-    work = doc.findtext("WORK/URI/VALUE")
+    def single(path):
+        values = doc.findall(path)
+        if len(values) != 1 or not values[0].text:
+            raise ValueError("Ambiguous notice identity")
+        return values[0].text
+
+    work = single("WORK/URI/VALUE")
+    resource = single("WORK/WORK_HAS_RESOURCE-TYPE/URI/VALUE")
+    titles = [
+        (t.findtext("VALUE") or "").strip()
+        for t in doc.findall("EXPRESSION/EXPRESSION_TITLE")
+        if t.findtext("LANG") in ("et", "est") and (t.findtext("VALUE") or "").strip()
+    ]
     if (
-        not work
-        or doc.findtext("EXPRESSION/EXPRESSION_BELONGS_TO_WORK/URI/VALUE") != work
-        or doc.findtext("WORK/RESOURCE_LEGAL_ID_CELEX/VALUE") != celex
-        or doc.findtext("WORK/WORK_HAS_RESOURCE-TYPE/URI/VALUE")
-        != AUTHORITY + "resource-type/" + TYPES[celex[5:7]]
-        or doc.findtext("EXPRESSION/EXPRESSION_USES_LANGUAGE/URI/VALUE")
+        single("EXPRESSION/EXPRESSION_BELONGS_TO_WORK/URI/VALUE") != work
+        or single("WORK/RESOURCE_LEGAL_ID_CELEX/VALUE") != celex
+        or resource not in {AUTHORITY + "resource-type/" + kind for kind in types}
+        or single("EXPRESSION/EXPRESSION_USES_LANGUAGE/URI/VALUE")
         != AUTHORITY + "language/EST"
-        or not any(
-            (t.findtext("VALUE") or "").strip() and t.findtext("LANG") in ("et", "est")
-            for t in doc.findall("EXPRESSION/EXPRESSION_TITLE")
-        )
+        or not titles
     ):
         raise ValueError("CELEX, type, expression or language mismatch")
+    if legislation:
+        from estleg.generate_eu_legislation import CELLAR_WORK
+
+        if not CELLAR_WORK.fullmatch(work):
+            raise ValueError("Invalid CELLAR work")
     return {
         "work": work,
         "sha256": hashlib.sha256(data).hexdigest(),
         "language": "EST",
-        "type": TYPES[celex[5:7]],
+        "type": resource.rsplit("/", 1)[1],
+        **({"title": min(titles)} if legislation else {}),
     }
 
 
-def reconcile(folder: Path, missing: set[str]) -> dict[str, dict]:
+def reconcile(folder: Path, missing: set[str], *, legislation=False) -> dict[str, dict]:
     """Bound network work. The caller still rejects any remaining loss."""
-    if len(missing) > MAX_GAPS:
+    if len(missing) > (MAX_ACT_GAPS if legislation else MAX_GAPS):
         return {}
+    source = "eurlex" if legislation else "curia"
     verified = {}
     failed = {}
     for key in sorted(missing):
         time.sleep(1)
         try:
-            verified[key] = verify(key, download(key))
+            if legislation:
+                if not ACT.fullmatch(key):
+                    raise ValueError("Unsupported primary act")
+            else:
+                check_identifier(key)
+            verified[key] = verify(key, download(key), legislation=legislation)
         except (ValueError, RequestException, ParseError) as e:
             status = getattr(getattr(e, "response", None), "status_code", None)
             failed[key] = status or type(e).__name__
             if status in (401, 403, 429) or len(failed) >= 5:
                 break
-    save_json(folder / "curia-notices.json", {"verified": verified, "failed": failed})
+    save_json(folder / f"{source}-notices.json", {"verified": verified, "failed": failed})
     return verified

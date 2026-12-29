@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 
 from estleg import build_source_index as builder
 from estleg import check_rt_release as checks
-from estleg import cellar_inventory, curia_notices, eis_listings
+from estleg import cellar_inventory, court_replacements, curia_notices, eis_listings
 from estleg.estleg_common import save_json
 from estleg.eurlex_common import graph_act_title
 
@@ -169,13 +169,17 @@ def fetch_one(db, source, folder, day, cache, staged):
         if source == "eurlex":
             prior = db.execute("SELECT identifier FROM prior.records WHERE source=?", (source,))
             extra["confirmed_celex"] = builder.supplement_cellar(folder, source, {r[0] for r in prior})
+            extra["reference_only"] = len(builder._reference_titles(folder))
+            notices = folder / "eurlex-notices.json"
+            if notices.exists():
+                extra["confirmed_by_notice"] = len(builder._read(notices)["verified"])
         if source == "curia":
             extra.update(complete_curia(db, folder))
     index(db, folder, day)
     return extra
 
 
-def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
+def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True, root=None):
     if source in WEEKLY and not weekly_due:
         carry_forward(db, source)
         return {"status": "weekly_cache"}
@@ -186,6 +190,21 @@ def collect(db, source, folder, day, cache, *, staged=False, weekly_due=True):
         if source in WEEKLY or source == "eis":
             # Search backends sometimes return truncated lists with HTTP 200.
             rejected = builder.missing_identifiers(db, source)
+            if source == "riigikohus" and root is not None and not staged:
+                # Reconfirm against the sealed graph on every fresh sweep,
+                # including when the preceding trial already saw the move.
+                proofs = court_replacements.verify(db, root)
+                if proofs:
+                    accepted = {p["previous"] for p in proofs.values()}
+                    rejected = sorted(set(rejected) - accepted)
+                    for oid, proof in proofs.items():
+                        db.execute(
+                            """UPDATE records SET details=json_set(details,'$.replacement',json(?))
+                            WHERE source='riigikohus' AND identifier=?""",
+                            (json.dumps(proof, sort_keys=True), oid),
+                        )
+                    db.execute("DELETE FROM inventory WHERE source='riigikohus'")
+                    builder._mark(db, source, day, "metadata")
             if rejected:
                 raise ValueError("Identifier loss requires review")
     except (OSError, sqlite3.OperationalError) as exc:
@@ -241,9 +260,22 @@ def differences(db, source):
         if coverage and coverage[0] == "graph_metadata":
             old = {key: title.strip() for key, title in old.items()}
             new = {key: graph_act_title(title).strip() for key, title in new.items()}
+    added, missing = new.keys() - old.keys(), old.keys() - new.keys()
+    extra = {}
+    if source == "riigikohus":
+        moves = dict(db.execute("""SELECT json_extract(details,'$.replacement.previous'),identifier
+            FROM main.records WHERE source='riigikohus'
+            AND json_type(details,'$.replacement') IS NOT NULL ORDER BY identifier"""))
+        if moves:
+            if not moves.keys() <= missing or not set(moves.values()) <= added:
+                raise ValueError("RIK replacement no longer matches the baseline")
+            extra["replaced"] = moves
+            missing -= moves.keys()
+            added -= set(moves.values())
     return {
-        "added": sorted(new.keys() - old.keys()),
-        "missing": sorted(old.keys() - new.keys()),
+        **extra,
+        "added": sorted(added),
+        "missing": sorted(missing),
         "changed": sorted(i for i in new.keys() & old.keys() if new[i] != old[i]),
     }
 
@@ -276,6 +308,7 @@ def build_index(root, prior, work, day, staged, previous, cache):
                     folder,
                     day.isoformat(),
                     cache,
+                    root=root,
                     staged=source in staged,
                     weekly_due=due,
                 )

@@ -301,3 +301,46 @@ def test_exact_title_confirmation_precedes_document_lookup(db, tmp_path, monkeyp
     assert result["confirmed_celex"] == 1
     assert result["sparql_missing"] == 0
     assert builder._read(tmp_path / "curia.json") == sorted([ID, "62026CJ0001"])
+
+
+ACT = "32000R0001"
+REG_XML = XML.replace(ID.encode(), ACT.encode()).replace(b"OPIN_AG", b"REG_DEL")
+
+
+def test_small_eurlex_gap_recovers_by_verified_notice(tmp_path, monkeypatch):
+    for kind, letter in builder._EU_TYPES.items():
+        builder.save_json(tmp_path / f"{kind}-titles.json", {f"32000{letter}0002": "Test"})
+    monkeypatch.setattr(notices.time, "sleep", lambda _: None)
+    monkeypatch.setattr(notices, "download", lambda key: REG_XML if key == ACT else pytest.fail())
+    monkeypatch.setattr(builder.cellar_inventory, "confirm_titles", lambda keys: {})
+    assert builder.supplement_cellar(tmp_path, "eurlex", {ACT}, report=True) == 1
+    assert builder._read(tmp_path / "supplement-titles.json") == {ACT: "Ettepanek"}
+    verified = builder._read(tmp_path / "eurlex-notices.json")["verified"]
+    assert verified[ACT]["sha256"] == hashlib.sha256(REG_XML).hexdigest()
+    assert not (tmp_path / "eurlex-missing.json").exists()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        XML,
+        REG_XML.replace(b"REG_DEL", b"DIR"),
+        REG_XML.replace(b"language/EST", b"language/ENG"),
+        REG_XML.replace(b"<LANG>et", b"<LANG>en"),
+        REG_XML.replace(URI.encode(), b"https://example.org/", 1),
+        REG_XML.replace(URI.encode(), b"https://example.org/"),
+        REG_XML.replace(b"</WORK>", b"<RESOURCE_LEGAL_ID_CELEX><VALUE>x</VALUE></RESOURCE_LEGAL_ID_CELEX></WORK>"),
+    ],
+)
+def test_mismatched_legislation_notice_rejected(bad):
+    with pytest.raises(ValueError):
+        notices.verify(ACT, bad, legislation=True)
+
+
+def test_notice_budgets_and_namespaces_stay_separate(tmp_path, monkeypatch):
+    monkeypatch.setattr(notices.time, "sleep", lambda _: None)
+    monkeypatch.setattr(notices, "download", lambda _: pytest.fail())
+    assert not notices.reconcile(tmp_path, {ACT})
+    assert not notices.reconcile(tmp_path, {ID}, legislation=True)
+    many = {f"32000R{k:04d}" for k in range(notices.MAX_ACT_GAPS + 1)}
+    assert not notices.reconcile(tmp_path, many, legislation=True)
