@@ -13,6 +13,7 @@ import requests
 from estleg.estleg_common import assert_allowed_http_url
 
 EIS_HOME = "https://eelnoud.valitsus.ee/main"
+MAX_BYTES = 64_000_000
 PHASES = ("publicConsult", "review", "submission")
 _LIST = "m.f0.menu.f1.list"
 _FORM = _LIST + ".form."
@@ -146,7 +147,12 @@ def import_snapshot(path, day: str) -> dict:
     """
     import json
 
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 64_000_000:
+    if (
+        path.parent.is_symlink()
+        or path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_size > MAX_BYTES
+    ):
         raise ValueError("Missing or invalid EIS snapshot")
     payload = json.loads(path.read_bytes())
     if payload.get("as_of") != day or payload.get("source") != EIS_HOME:
@@ -162,6 +168,9 @@ def import_snapshot(path, day: str) -> dict:
             row["deadline"] is None or isinstance(row["deadline"], str)
         ):
             raise ValueError("Incomplete EIS row")
-        if datetime.strptime(row["date"], "%Y-%m-%d").date().isoformat() != row["date"]:
+        if (
+            datetime.strptime(row["date"], "%Y-%m-%d").date().isoformat() != row["date"]
+            or row["date"] > day
+        ):
             raise ValueError("Invalid EIS date")
     return {"rows": rows, "totals": payload["totals"], "as_of": day, "source": EIS_HOME}

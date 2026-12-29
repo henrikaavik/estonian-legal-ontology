@@ -2,8 +2,8 @@
 """
 Fetch Supreme Court (Riigikohus) decisions from RIK and generate JSON-LD ontology files.
 
-Data source: https://rikos.rik.ee (Supreme Court decisions search)
-API: GET https://rikos.rik.ee/?aasta=YYYY&pageSize=100&lk=N
+Data source: https://rikos.riigikohus.ee (Supreme Court decisions search)
+API: GET https://rikos.riigikohus.ee/?aasta=YYYY&pageSize=100&lk=N
 
 Generates:
   - krr_outputs/riigikohus/riigikohus_YYYY_peep.json  (per-year files)
@@ -15,7 +15,7 @@ Full decision text (issue #135)
 By default this script ingests only the search-result table (date,
 case number, decision type, a long abstract used as ``estleg:summary``,
 and the RIK object id). Each decision additionally has a detail page at
-``https://rikos.rik.ee/LahendiOtsingEriVaade?asjaNr=<case_nr>&failObjektId=<oid>`` that serves the *full*
+``https://rikos.riigikohus.ee/LahendiOtsingEriVaade?asjaNr=<case_nr>&failObjektId=<oid>`` that serves the *full*
 decision text (``RIIGIKOHUS``, the operative part, ``ASJAOLUD``,
 reasoning, etc.) — for both the modern ``WordSection1`` layout and the
 older bare-``<P>`` layout.
@@ -95,7 +95,9 @@ RK_IRI_COLLISIONS_PATH = REPO_ROOT / "data" / "rk_iri_collisions.json"
 
 NS = "https://w3id.org/estleg/"
 
+# Keep the stable links in published graphs. Only the HTTP origin has moved.
 SEARCH_URL = "https://rikos.rik.ee/"
+FETCH_ORIGIN = "https://rikos.riigikohus.ee/"
 PAGE_SIZE = 100
 RATE_DELAY = 0.3  # seconds between requests
 
@@ -570,8 +572,10 @@ def _get_search_page(params: dict[str, object]) -> str:
     last_exc: BaseException | None = None
     for attempt in range(YEAR_RETRIES):
         try:
-            resp = allowed_get(SEARCH_URL, params=params, timeout=30)
+            resp = allowed_get(FETCH_ORIGIN, params=params, timeout=30)
             resp.raise_for_status()
+            if resp.status_code != 200:
+                raise ValueError("Unexpected court search status")
             return resp.text
         except Exception as exc:  # noqa: BLE001 — broad to retry network/HTTP blips
             last_exc = exc
@@ -2044,6 +2048,10 @@ def _court_text_cache_is_fresh(
 
 def _http_get_decision_page(url: str) -> str:
     """GET a RIK detail page, retrying transient failures with backoff."""
+    if url.startswith(SEARCH_URL):
+        url = FETCH_ORIGIN + url.removeprefix(SEARCH_URL)
+    if not url.startswith(FETCH_ORIGIN):
+        raise ValueError("Unexpected court detail origin")
     last_exc: BaseException | None = None
     for attempt in range(DETAIL_RETRIES):
         try:
@@ -2053,6 +2061,8 @@ def _http_get_decision_page(url: str) -> str:
                 timeout=DETAIL_TIMEOUT,
             )
             resp.raise_for_status()
+            if resp.status_code != 200:
+                raise ValueError("Unexpected court detail status")
             return resp.text
         except Exception as exc:  # noqa: BLE001 — broad to retry network/HTTP blips
             last_exc = exc

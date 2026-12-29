@@ -2331,6 +2331,7 @@ ALLOWED_HTTP_HOSTS: frozenset[str] = frozenset(
         "www.eelnoud.valitsus.ee",
         "www.oiguskantsler.ee",
         "rikos.rik.ee",
+        "rikos.riigikohus.ee",
         "www.rikos.rik.ee",
         "publications.europa.eu",
         "www.publications.europa.eu",

@@ -148,6 +148,10 @@ def trial_info(state, baseline):
                 "as_of": datetime.fromisoformat(row["as_of"]).date().isoformat(),
                 **{k: int(row.get(k, 0)) for k in ("records", "added", "changed", "missing")},
             }
+            if name == "oiguskantsler" and state_name == "fetched":
+                rotated = row.get("rotated", 0)
+                if type(rotated) is int and 0 < rotated < 20:
+                    result["sources"][name]["rotated"] = rotated
             if name == "riigikohus":
                 # The dashboard counts changed documents, not file deletions.
                 result["sources"][name]["changed"] += int(row.get("replaced", 0))
@@ -248,6 +252,9 @@ def candidate_info(release, trial):
         allowed = {
             "partial_trial",
             "eis_fallback",
+            "eis_missing",
+            "oiguskantsler_fallback",
+            "oiguskantsler_missing",
             "mcp_split",
             "json_review",
             "xml_review",

@@ -66,6 +66,17 @@ def test_trial_is_not_a_published_release(tmp_path):
     latest.write_text(json.dumps(trial))
     court = q.trial_info(tmp_path, trial["baseline"])["sources"]["riigikohus"]
     assert court["changed"] == 1 and court["missing"] == 0
+    for status, value, expected in (
+        ("fetched", 1, 1),
+        ("fetched", 20, None),
+        ("fetched", "private", None),
+        ("fallback", 1, None),
+    ):
+        trial["sources"]["oiguskantsler"] = dict(row, status=status, rotated=value)
+        latest.write_text(json.dumps(trial))
+        item = q.trial_info(tmp_path, trial["baseline"])["sources"]["oiguskantsler"]
+        assert item.get("rotated") == expected
+        assert "private" not in json.dumps(item)
     latest.write_text(json.dumps({**trial, "published": True}))
     assert not q.trial_info(tmp_path, trial["baseline"])["sources"]
 

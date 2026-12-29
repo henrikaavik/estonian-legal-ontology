@@ -61,11 +61,25 @@ A partial result is operationally healthy and **requires review**.
 
 **EIS.** The scheduled worker never crawls the portal. Until a supported
 feed is available, a trusted operator can supply a complete UTF-8 snapshot
-at `/state/inbox/eis/YYYY-MM-DD.json` before the scheduled run. Copy to a
-temporary name, then rename it into place on the same filesystem. Grant the
-worker read access. Retain the original source and retrieval record outside
-Git. The following schema belongs to EstLeg. It does not imply the availability
-of an EIS export service.
+at `/state/inbox/eis/YYYY-MM-DD.json` before the scheduled run. After the
+first completed trial, run these commands inside the updater with the export
+on standard input. The first command checks the file. The second repeats
+validation and installs it atomically without overwriting a different file.
+
+```bash
+python -B -m estleg.stage_eis < export.json
+python -B -m estleg.stage_eis --stage < export.json
+```
+
+Check the totals, additions, changes and SHA-256 against the delivery record.
+The command compares identifiers with the previous verified trial, including
+repeated stages. A busy trial lock, rejected file or conflicting delivery
+returns a nonzero exit code. The original observation day must still be today
+in Tallinn. Staging does not start a trial. If the daily run has already
+finished, run the trial again before midnight and recheck any candidate inputs.
+Retain the original source and retrieval record outside Git.
+The schema below belongs to EstLeg. It does not imply that EIS offers an
+export service.
 
 - `source` must be `https://eelnoud.valitsus.ee/main`. The top-level `as_of`
   and filename must equal the actual Tallinn observation date of this run.
@@ -73,7 +87,8 @@ of an EIS export service.
   and `submission`. `rows` contains all three sets, including repeated stages.
 - Each row contains exactly `code`, `title`, `phase`, `stage`, `kind`,
   `date` (YYYY-MM-DD) and `deadline`. Values are strings, with null also
-  allowed for a missing deadline. The file limit is 64 MB.
+  allowed for a missing deadline. Initiation dates cannot be later than the
+  observation day. The file limit is 64 MB.
 - The worker checks these declarations, counts and previous identifiers.
   It cannot authenticate the origin of a supplied file. Never redate an old
   snapshot or substitute an RSS window. A missing file produces
@@ -83,9 +98,19 @@ of an EIS export service.
 **Chancellor of Justice.** The [public listing](https://www.oiguskantsler.ee/seisukohad-ja-algatused/seisukohad)
 is a rolling first-page sample. The identified EstLeg client checks HTTP
 status, HTML, the displayed range, row count (up to 20), unique keys, dates
-and official links. Entries leaving this window are not confirmed deletions.
+and official links. When a record leaves a full sample, the worker checks
+page two and rereads page one. The total must stay fixed, the first page
+must repeat exactly and the two pages must have unique identifiers in
+descending date order. The displaced records must lead page two with
+matching identifiers, titles, dates and links. The report counts them as
+`rotated` and records the digest of `inputs/opinions-next.json`. The sample
+still contains only page one. An unconfirmed move retains the previous
+observation and blocks publication. The admin view shows confirmed moves
+separately from missing records.
 
-**Riigikohus.** Repeated RIK document IDs across result pages trigger a
+**Riigikohus.** The worker sends searches and document requests directly to
+`rikos.riigikohus.ee` and rejects redirects. Existing graph links and permanent
+identifiers stay stable. Repeated RIK document IDs across result pages trigger a
 retry of the year. A repeated ID may have displaced a different document
 even when the row count matches. Distinct documents in one case keep
 their own links and text cache entries.

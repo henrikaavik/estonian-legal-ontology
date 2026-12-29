@@ -740,10 +740,23 @@ function drawStatus(report) {
     );
   if (t.status === "unmatched" || t.status === "unavailable")
     note("Aktiivsele väljaandele vastavat prooviraportit ei saa kuvada.", true);
-  if (t.sources.eis?.waiting)
+  const eis = t.sources.eis;
+  if (eis?.status === "fallback")
     note(
-      "EIS kasutab varasemat koopiat. Uuendaja ootab lubatud andmeväljavõtet.",
+      "EIS-i viimase kinnitatud väljavõtte kuupäev on " +
+        eis.as_of +
+        ". " +
+        (eis.waiting
+          ? "Uuendaja ootab kõigi kolme menetlusetapi lubatud täisväljavõtet."
+          : "Uut väljavõtet ei õnnestunud kinnitada. Kontrolli kuupäeva, menetlusetappe ja puuduvaid tunnuseid."),
       true,
+    );
+  const moved = t.sources.oiguskantsler?.rotated;
+  if (moved)
+    note(
+      "Õiguskantsleri loendi esimeselt lehelt teisele liikunud seisukohti on " +
+        num(moved) +
+        ". Nende pealkiri, kuupäev ja dokumendilink kattuvad varasemaga.",
     );
   const stale = report.checks.freshness?.overdue || [];
   if (stale.length)
@@ -819,7 +832,10 @@ function drawStatus(report) {
       stale: "Varasema proovi tulemus",
     };
     const reasons = {
-      eis_fallback: "EIS-i uus väljavõte puudub",
+      eis_fallback: "EIS-i uus väljavõte on kinnitamata",
+      eis_missing: "EIS-i menetluskirjeid on puudu",
+      oiguskantsler_fallback: "õiguskantsleri loend on kinnitamata",
+      oiguskantsler_missing: "õiguskantsleri loendist puudub varasem seisukoht",
       mcp_split: "MCP ja andmekihi väljaanded erinesid kontrolli ajal",
       partial_trial: "uuendus on osaline",
       json_review: "JSON-LD vajab ülevaatust",

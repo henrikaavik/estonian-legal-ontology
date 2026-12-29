@@ -16,8 +16,8 @@ The [trial updater](../UPDATER_TRIAL.md) checks on first launch, then daily at *
 | --- | --- |
 | Riigi Teataja | Reuse requires matching identifiers and a verified XML digest. A new version requires valid XML. |
 | EIS | Requires an authorized same-day full export for three stages. Missing input yields `awaiting_authorized_export` and retains the previous observation. A recent RSS window is insufficient. |
-| Chancellor of Justice | Checks the first page, up to 20 entries. Disappearance from that page does not prove deletion. |
-| Supreme Court | If a document identifier recurs across search pages, the updater retries the year. It requests the decision using both the case number and the document identifier. |
+| Chancellor of Justice | The sample covers the first 20 entries. A move to page two counts as `rotated` only after the identifier, title, date and link match and the first page is unchanged on rereading. An unconfirmed move blocks publication. |
+| Supreme Court | The worker queries `rikos.riigikohus.ee` directly. If a document identifier recurs across search pages, the updater retries the year. It requests the decision using both the case number and the document identifier. |
 | CURIA | The updater combines CELLAR class and resource type listings. For missing CELEX identifiers it checks for an Estonian title, then checks the official document notice. |
 | EUR-Lex | The updater checks previously observed identifiers missing from the primary act list, including corrections. If any remain unconfirmed, it retains the last verified list. |
 

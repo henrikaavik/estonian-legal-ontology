@@ -344,3 +344,74 @@ def test_notice_budgets_and_namespaces_stay_separate(tmp_path, monkeypatch):
     assert not notices.reconcile(tmp_path, {ID}, legislation=True)
     many = {f"32000R{k:04d}" for k in range(notices.MAX_ACT_GAPS + 1)}
     assert not notices.reconcile(tmp_path, many, legislation=True)
+
+
+def test_opinion_second_page_requires_correct_range(monkeypatch):
+    def get(url, **kw):
+        assert url.endswith("?page=1")
+        return response(opinion_page().replace("1 – 2 / 2".encode(), b"21 - 22 / 22"))
+
+    monkeypatch.setattr(builder, "allowed_get", get)
+    total, rows = builder.fetch_opinion_page(1)
+    assert total == 22 and len(rows) == 2
+    monkeypatch.setattr(builder, "allowed_get", lambda *a, **k: response(opinion_page()))
+    with pytest.raises(ValueError):
+        builder.fetch_opinion_page(1)
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "title", "url", "date", "boundary", "duplicate", "total", "shift", "loss"]
+)
+def test_rotation_only_accepts_verified_displaced_opinions(tmp_path, monkeypatch, change):
+    def opinion(i):
+        return dict(
+            opinion_id=f"opinion_{i}",
+            title=f"Arvamus {i}",
+            date_iso=DAY,
+            url=f"https://www.oiguskantsler.ee/{i}.pdf",
+        )
+
+    prior = tmp_path / "live.db"
+    with closing(sqlite3.connect(prior)) as old, old:
+        old.executescript(builder.SCHEMA)
+        builder.save_json(tmp_path / "opinions.json", [opinion(i) for i in range(1, 21)])
+        builder.index_opinions(old, tmp_path, DAY)
+
+    first = [opinion(i) for i in range(20)]
+    second = [opinion(i) for i in range(20, 40)]
+    if change in ("url", "title"):
+        second[0][change] += "2"
+    if change == "date":
+        second[0]["date_iso"] = "2026-12-26"
+    if change == "boundary":
+        second.reverse()
+    if change == "duplicate":
+        second[-1] = first[-1]
+    if change == "loss":
+        second[0] = opinion(99)
+    repeat = first[::-1] if change == "shift" else first
+    responses = iter([(40, first), (41 if change == "total" else 40, second), (40, repeat)])
+    monkeypatch.setattr(builder, "fetch_opinion_page", lambda n: next(responses))
+    with closing(sqlite3.connect(":memory:", uri=True)) as db:
+        db.executescript(builder.SCHEMA)
+        for key in ("live", "prior"):
+            trial.attach(db, key, prior)
+        result = trial.collect(db, "oiguskantsler", tmp_path, DAY, tmp_path)
+        proof = tmp_path / "opinions-next.json"
+        if change == "none":
+            assert result["rotation"] == ["opinion_20"]
+            assert builder._read(proof)["rows"] == second
+            assert db.execute("SELECT COUNT(*) FROM records").fetchone() == (20,)
+        else:
+            assert result["status"] == "fallback"
+            assert not proof.exists()
+            assert not any(trial.differences(db, "oiguskantsler").values())
+
+
+def test_eis_export_rejects_future_initiation(tmp_path):
+    payload = export()
+    payload["rows"][0]["date"] = "2026-12-28"
+    path = tmp_path / "eis.json"
+    builder.save_json(path, payload)
+    with pytest.raises(ValueError):
+        eis.import_snapshot(path, DAY)
