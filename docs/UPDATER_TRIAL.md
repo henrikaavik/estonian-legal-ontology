@@ -120,6 +120,8 @@ A remaining gap triggers the fallback
 to the previous observation. A missing legal force statement stays
 unknown in the graph and MCP index. When the baseline comes from the
 graph, the EUR-Lex title comparison uses the graph’s 500-character limit.
+The rich index trims any trailing whitespace after that cut, including
+non-breaking spaces. Candidate checks use the same order of operations.
 Comparisons between two full title lists include the entire title.
 
 **Referenced directives.** The EUR-Lex graph and weekly inventory both

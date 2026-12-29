@@ -128,6 +128,16 @@ def test_index_rejects_mixed_inputs(tmp_path, fail):
         data.build(base, tmp_path / RUN / "sources.sqlite3", tmp_path / "out", report)
 
 
+@pytest.mark.parametrize("separator", [" ", "\u00a0", "  "])
+def test_title_review_uses_the_graph_then_the_index_display_rule(separator):
+    prefix = "A" * (500 - len(separator))
+    old = ("a", prefix, "", "", '{"graph_id":"estleg:Doc"}')
+    new = ("a", prefix + separator + "more", "", "", "{}")
+    assert data.compare("eurlex", old, new) == "clipped_titles"
+    edited = ("a", "Z" + new[1][1:], "", "", "{}")
+    assert data.compare("eurlex", old, edited) == "title_review"
+
+
 def test_title_review_and_missing_graph_id():
     old = ("a", "title", "", "", '{"graph_id":"estleg:Doc"}')
     new = ("a", "title extended", "", "", "{}")
