@@ -29,6 +29,10 @@ const instructions = {
     "Uuri nimetatud Riigikohtu lahendite seost selle sättega. Esita kohtu seisukoht üksnes siis, kui saad lugeda lahendi teksti ja viidata selle punktile. Kui sul puudub ligipääs, anna kontrollimiseks küsimused. Ära järelda lahendi sisu üksnes viitest.",
 };
 let result = null;
+let selectedLaw = null;
+byId("law").addEventListener("input", () => {
+  selectedLaw = null;
+});
 
 function add(parent, tag, text, cls) {
   const item = document.createElement(tag);
@@ -88,6 +92,7 @@ function choices(rows, unresolved) {
     );
     button.type = "button";
     button.addEventListener("click", () => {
+      selectedLaw = row;
       byId("law").value = row.title;
       clearResult();
       byId("section").focus();
@@ -116,15 +121,23 @@ function render() {
     add(output, "p", message, "warn");
     blocks.push(message);
   };
+  if (result.warning) warn(result.warning);
   if (comparing && versions[0].text === versions[1].text) {
     warn("Kuvatud sõnastus on mõlemal kuupäeval sama.");
   }
   for (const v of versions) {
     const article = add(output, "article");
-    const stamp = "Seisuga " + dateET(v.date);
-    const interval = v.to
-      ? "Kehtivus " + dateET(v.from) + " – " + dateET(v.to)
-      : "Kehtiv alates " + dateET(v.from) + " · lõppkuupäev puudub";
+    const stamp =
+      (result.unverified ? "Päringu kuupäev " : "Seisuga ") + dateET(v.date);
+    const kind =
+      v.period === "edition"
+        ? "Õigusakti redaktsioon"
+        : "Sätte sõnastus ajaloos";
+    const interval =
+      kind +
+      " · " +
+      dateET(v.from) +
+      (v.to ? " – " + dateET(v.to) : " · lõppkuupäev teadmata");
     add(article, "h3", stamp);
     const meta = add(article, "p", interval + " · ", "meta");
     source(meta, v.url, "Riigi Teataja");
@@ -229,6 +242,7 @@ for (const id of ["law", "section", "on", "compare"])
 for (const button of document.querySelectorAll(".examples button")) {
   button.addEventListener("click", () => {
     clearResult();
+    selectedLaw = null;
     byId("law").value = button.dataset.law;
     byId("section").value = button.dataset.section;
     if (mode() === "compare") {
@@ -242,7 +256,8 @@ for (const button of document.querySelectorAll(".examples button")) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearResult();
-  const law = byId("law").value.trim();
+  const title = byId("law").value;
+  const law = selectedLaw?.title === title ? selectedLaw.name : title.trim();
   const on = byId("on").value;
   const compare = mode() === "compare" ? byId("compare").value : "";
   if (compare && compare <= on) {

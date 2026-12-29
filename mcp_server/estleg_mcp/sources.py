@@ -109,6 +109,22 @@ def _result(row: sqlite3.Row) -> dict[str, Any]:
     return {**details, "identifier": row["identifier"], "label": row["label"]}
 
 
+def law_abbreviations() -> dict[str, str]:
+    """Official spelling by stable RT act ID, independent of the edition ID."""
+    try:
+        with _open() as db:
+            rows = db.execute("SELECT identifier, details FROM records WHERE source='laws'")
+            out = {}
+            for tid, raw in rows:
+                details = json.loads(raw)
+                abbreviation = details.get("abbreviation") if isinstance(details, dict) else None
+                if isinstance(abbreviation, str) and abbreviation.strip():
+                    out[tid] = abbreviation.strip()
+            return out
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return {}
+
+
 def compare_law(act: data.Node | None) -> dict[str, Any] | None:
     """Compare only stable group IDs. Titles and abbreviations can collide."""
     if not act:

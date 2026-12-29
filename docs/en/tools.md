@@ -15,6 +15,8 @@ provision_history("PKS", "101")
 
 Check the title, validity interval and linked consolidated text. The `snapshot` field identifies the graph version. `inventory.as_of` dates the source observation. Check `rt_coverage` for missing XML or excluded sections. If `truncated` is true, use `full_text=True` where supported or narrow the search.
 
+MCP links the official Riigi Teataja abbreviation to a stable act ID. Exact spellings with diacritics take precedence. For ambiguous matches, use the `name` returned by `search_laws`. When `get_provision` returns `source_as_of`, the fields `valid_from` and `valid_to` describe the act’s edition. On historical rows, they describe the wording of the section. Without an observation date, the result includes `validity_warning` and an open-ended history row has `currently_in_force` set to `null`.
+
 ## How do the source and graph compare?
 
 ```text

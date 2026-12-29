@@ -198,6 +198,19 @@ def overview(keys, usage):
     return {"keys": rows, "history": events, "days": days}
 
 
+def active_grant(keys, header):
+    """Read the current grant without charging a request. Only MCP consumes quota."""
+    scheme, _, token = (header or "").strip().partition(" ")
+    if scheme.lower() != "bearer" or not token.strip() or len(token) > 4096:
+        return None
+    with connect(keys, "ro") as db:
+        return db.execute(
+            """SELECT id,name,rpm FROM keys WHERE digest=? AND state='active'
+            AND (expires IS NULL OR expires>?)""",
+            (digest(token.strip()), int(time.time())),
+        ).fetchone()
+
+
 class ManagedRegistry:
     """MCP opens the grant database read-only for each request. No fallback."""
 
@@ -215,15 +228,7 @@ class ManagedRegistry:
             return db.execute("SELECT count(*) FROM keys").fetchone()[0]
 
     def authorize(self, header):
-        scheme, _, token = (header or "").strip().partition(" ")
-        if scheme.lower() != "bearer" or not token.strip() or len(token) > 4096:
-            return None, 0
-        with connect(self.keys, "ro") as db:
-            row = db.execute(
-                """SELECT id,name,rpm FROM keys WHERE digest=? AND state='active'
-                AND (expires IS NULL OR expires>?)""",
-                (digest(token.strip()), int(time.time())),
-            ).fetchone()
+        row = active_grant(self.keys, header)
         if not row:
             return None, 0
         return row["name"], self.consume(row["id"], row["rpm"])

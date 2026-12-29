@@ -20,6 +20,10 @@ An account can have one pending or approved request or one active or paused port
 
 Your chosen assistant provides the explanation or analysis. Check claims against the original sources. Links may refer to a different version of the section. The extract omits full court decisions.
 
+The dates of the act’s edition can differ from the history of the section’s wording. If the source index is ahead of the graph, use the graph date or an earlier date. For an act without an observation date, choose a date explicitly and check validity in Riigi Teataja. The copied text includes a warning.
+
+One search may run per key at a time. The portal cancels the request when the browser disconnects.
+
 ## Connection settings
 
 | Setting | Value |

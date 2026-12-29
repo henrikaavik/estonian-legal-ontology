@@ -760,12 +760,12 @@
         <button type="button" class="tool expand" aria-label="Suurenda joonist 4"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg>Suurenda</button>
       </figure>
       <div class="release" id="valjaanne">
-        <h3 class="kicker">Aktiivne väljaanne · <time datetime="2026-12-29">29.12.2026</time> · käsitsi avaldatud</h3>
-        <p><strong>Andmekiht, MCP, Fuseki ja uuendaja kasutavad sama väljaannet</strong> <code>20261229-77e60803fa5f</code>. <span class="ref">MCP vastuse väljal <code>snapshot.corpus_ref</code> on <code>snapshot-20261229-77e60803fa5f-7e753ba861f7</code>.</span></p>
+        <h3 class="kicker">Kontrollitud väljaanne · <time datetime="2026-12-29">29.12.2026</time> · käsitsi avaldatud</h3>
+        <p><strong>Kontrolli aktiivset väljaannet <a href="https://admin.estleg.ee/#data">haldusvaates</a> ja MCP tööriistaga <code>source_status()</code>.</strong> 29.12.2026 kasutasid andmekiht, MCP, Fuseki ja uuendaja sama väljaannet <code>20261229-harku-4519d917f6</code>. <span class="ref">Välja <code>snapshot.corpus_ref</code> väärtus oli <code>snapshot-20261229-harku-4519d917f6-26bea4ac0b8b</code>.</span></p>
         <p><strong><a href="#redaktsioonikontroll">Kõik 18 kontrolli</a></strong> ja 95 andmestiku testi õnnestusid. <strong class="hold">Automaatavaldamine on väljas.</strong> EIS-i 31 403 kirjet pärinevad 27. detsembrist.</p>
         <p class="links"><a href="#proovitulemus">Allikate kuupäevad</a><a href="#uuendaja">Viimane proov</a><a href="#taastamine">Tagasipöördumine</a><a class="out" href="https://admin.estleg.ee/#data">Haldusvaade</a></p>
       </div>
-      <p class="note">Serveri kaustas <code>/srv/estleg/releases/20261229-77e60803fa5f/</code> on andmekoopia <code>snapshot/</code> ja laadimisfailid <code>graphs/</code>. Tabel näitab, kust konteinerid neid ja teenuste muid andmeid loevad.</p>
+      <p class="note">Serveri kaustas <code>/srv/estleg/releases/&lt;väljaanne&gt;/</code> on andmekoopia <code>snapshot/</code> ja laadimisfailid <code>graphs/</code>. Tabel näitab, kust konteinerid neid ja teenuste muid andmeid loevad.</p>
       <table aria-label="EstLegi teenused, andmete asukohad ja päringud">
         <thead><tr><th scope="col">Komponent</th><th scope="col">Asukoht konteineris</th><th scope="col">Kasutus</th></tr></thead>
         <tbody>
@@ -782,7 +782,7 @@
           <tr>
             <th scope="row">Jena Fuseki 6.4.0<small>estleg-fuseki</small></th>
             <td><code>/db</code> · TDB2<br><code>:3030/estleg/sparql</code></td>
-            <td>Serveris asub kirjutatav andmebaas kaustas <code>/srv/estleg/tdb2/20261229-77e60803fa5f/</code>. Päring loeb seitsme graafi ühendit. Üksiku graafi valib <code>GRAPH</code>.</td>
+            <td>Serveris asub kirjutatav andmebaas kaustas <code>/srv/estleg/tdb2/&lt;väljaanne&gt;/</code>. Päring loeb seitsme graafi ühendit. Üksiku graafi valib <code>GRAPH</code>.</td>
           </tr>
           <tr>
             <th scope="row">MCP<small>estleg-mcp-http</small></th>
@@ -819,7 +819,7 @@
       <div class="outputs">
         <div class="item">
           <h3>Mis on graafis?</h3>
-          <p>Seitse graafi sisaldavad kokku 18 606 301 RDF-nelikut. Need hõlmavad seadusi, määrusi, Riigikohtu lahendeid, eelnõusid, EUR-Lexi, CURIA dokumente ja lisakihte.</p>
+          <p>Seitse graafi sisaldavad kokku 18 606 302 RDF-nelikut. Need hõlmavad seadusi, määrusi, Riigikohtu lahendeid, eelnõusid, EUR-Lexi, CURIA dokumente ja lisakihte.</p>
         </div>
         <div class="item">
           <h3>Mida näitab kuupäev?</h3>
@@ -857,7 +857,7 @@
           <div class="kicker">Coolify · proovirežiim</div>
           <h3>Kuidas EstLeg muudatused leiab?</h3>
           <p><a href="https://app.coolify.io/">Coolify</a> teenus <code>estleg-updater</code> võrdleb värskeid allikaloendeid aktiivse väljaandega. Kogu proov toimub eraldi. MCP ja Fuseki vastavad samal ajal päringutele.</p>
-          <p><strong>29.12.2026 kell 18.42–18.45 · osaline proov</strong><br>Kuue allika andmed loeti uuesti. Riigikohtu, EUR-Lexi ja CURIA puhul kasutati nädalakontrolli tulemusi ning EIS-i puhul 27. detsembri väljavõtet. Kirjetes muutusi ei leitud.</p>
+          <p><strong>29.12.2026 kell 18.53–19.10 · osaline proov</strong><br>Uuendaja kontrollis üheksa allikat uuesti. EIS-i puhul kasutas ta 27. detsembri väljavõtet. Kirjetes muutusi ei leitud.</p>
         </div>
         <ol class="steps">
           <li>
@@ -924,14 +924,14 @@
         <summary>29.12.2026 väljaande tulemused · 18 kontrolli ja 95 testi läbitud</summary>
         <ul>
           <li><strong>Riigi Teataja.</strong> SQLite’i, JSON-LD ja Fuseki andmed kattusid kõigi 15 862 rühma- ja redaktsioonitunnuse paari puhul. Kolme näidisseaduse 971 paragrahvi vastasid XML-ile. Põhiseaduse XML-i kontrollsumma parandamine ei muutnud sätete teksti.</li>
-          <li><strong>JSON-LD ja graafid.</strong> 28 970 faili kontrollis oli null viga ja null hoiatust. Harku valla hankekorra korduvad muudatusmärked koondati üheks sündmuseks. Neli sätteviidet säilisid. Kõik seitse SHACL-i kontrolli ja koondgraafi kontroll õnnestusid.</li>
+          <li><strong>JSON-LD ja graafid.</strong> 28 970 faili kontrollis oli null viga ja null hoiatust. Harku valla hankekorra muutmissündmus sai pöördviite. Neli sätteviidet säilisid. Kõik seitse SHACL-i kontrolli ja koondgraafi kontroll õnnestusid.</li>
           <li><strong>Kohtupraktika ja ELi õigus.</strong> MCP, Fuseki ja prooviuuendaja andsid samad 84 kontrollitud seost 66 CURIA dokumendi ja 51 direktiivi vahel. Kõik 17 lisandunud EUR-Lexi akti olid leitavad mõlemast teenusest. Riigikohtu ühe dokumendi asendamisel säilisid lahendi püsiidentifikaator ja neli tõlgendusseost.</li>
           <li><strong>Testide ulatus.</strong> Kõik 95 andmestiku testi õnnestusid, kui võrdlusfailide taasloomisel kasutati nende algset koostamiskuupäeva. Täpsuse hindamiseks on EuroVoci märksõnadel 4 ja sihtrühmadel 3 kinnitatud näidet. Mõlema puhul on vaja vähemalt 30 näidet.</li>
         </ul>
       </details>
       <div id="taastamine" class="item">
         <h3>Kuidas taastada eelmine väljaanne?</h3>
-        <p>Server säilitab aktiivse väljaande ja selle vahetu eelkäija <code>20261229-refs-afa239c821</code>. Tagasipöördumise proov ja eelkontroll õnnestusid. Pärast eraldi kinnitust saab haldaja viia andmekihi, MCP, Fuseki ja uuendaja koos tagasi eelmisele väljaandele. Kontod, API-võtmed ja kasutusloendurid säilivad.</p>
+        <p>Server säilitab aktiivse väljaande ja selle vahetu eelkäija. 29. detsembri Harku paranduse eelkäija oli <code>20261229-77e60803fa5f</code>. Pärast eraldi kinnitust saab haldaja viia andmekihi, MCP, Fuseki ja uuendaja koos tagasi eelmisele väljaandele. Kontod, API-võtmed ja kasutusloendurid säilivad.</p>
         <p>Server kontrollib säilitatavaid väljaandeid pärast edukat kandidaaditööd ja iga päev kell 17.30. Samal kettal asuva arhiivi kõrvale on vaja sõltumatut varukoopiat.</p>
       </div>
       <details class="review" id="andmeuuendus">
@@ -941,7 +941,7 @@
           <li><strong>Kontrollid.</strong> Registrid, failikataloog ja testide võrdlusfailid asuvad kaustas <code>quality/inputs/&lt;väljaanne&gt;/</code>. Privaatsed tulemused ja logid on kaustas <code>quality/reports/&lt;väljaanne&gt;/</code>.</li>
           <li><strong>Kandidaat.</strong> Koostaja kasutab kausta <code>candidates/runtime/</code> ning võrdleb arhiivi algfailidega. Arhiiv ja kontrollitõend asuvad kaustas <code>candidates/archives/&lt;väljaanne&gt;/</code>. Eraldi taastamiskoht on <code>candidates/restored/</code>.</li>
           <li><strong>Tagasipöördumine.</strong> Fail <code>candidates/tickets/&lt;väljaanne&gt;.json</code> määrab eelmise väljaande ja selle kontrollsummad. Fail <code>candidates/retention.json</code> loetleb kaitstud väljaanded. Vanemates kaustades võib olla veel kasutusel olevat tarkvara.</li>
-          <li><strong>Aktiivse väljaande taastamine arhiivist.</strong> Arhiivi kontrollskriptis on graafide loendurifaili vana kontrollsumma. Taastamisel rakenda enne kasutamist väljaandepõhine parandus ja kontrolli kogu tulemus uuesti. Täpsed juhised on failis <code>releases/20261229-77e60803fa5f/README.et.md</code>.</li>
+          <li><strong>Taastamine arhiivist.</strong> Vaata esmalt faili <code>releases/&lt;väljaanne&gt;/README.et.md</code>. Harku paranduse arhiiv on <code>archive/active-20261229-harku-4519d917f6.tar.zst</code>. Kontrolli enne taastamist arhiivi ja pärast taastamist failide kontrollsummasid.</li>
         </ul>
       </details>
     </section>
@@ -972,7 +972,7 @@
           </li>
           <li>
             <h3>Otsi ja ava allikas</h3>
-            <p>Sisesta API-võti peidetud väljale ja vajuta „Otsi“. Kontrolli teksti ja kehtivusaega Riigi Teatajas. Kuupäeva vahele jättes saad viimase vaadeldud seisu. Võtmeväli tühjeneb päringu saatmisel.</p>
+            <p>Sisesta API-võti peidetud väljale ja vajuta „Otsi“. Kontrolli teksti ja kehtivusaega Riigi Teatajas. Kuupäevata saad viimase kontrollitud seisu. Vaatluskuupäevata ajalooline tekst vajab eraldi kuupäeva ja kehtivuse kontrolli. Võtmeväli tühjeneb päringu saatmisel.</p>
           </li>
           <li>
             <h3>Vaata eelvaadet ja kopeeri</h3>
@@ -989,6 +989,7 @@
           <li><strong>Kohtupraktika.</strong> Kuni kümme seotud Riigikohtu lahendi numbrit ja olemasolevad lingid. Seos võib puudutada teist redaktsiooni. Kontrolli kohtu seisukohta lahendi täistekstist.</li>
           <li><strong>Vaba küsimus.</strong> Sinu enda küsimus valitud sätte kohta. Brauser lisab küsimuse väljavõttele kohapeal. Otsing kasutab seaduse nime, paragrahvi ja kuupäeva.</li>
         </ul>
+        <p>Õigusakti redaktsiooni kuupäevad võivad erineda sätte sõnastuse ajaloost. Kui graaf on allikaindeksist maas, kasutab otsing graafi kuupäeva ja hoiatab kasutajat. Vaatluskuupäevata teksti juures on hoiatus ka kopeeritavas väljavõttes.</p>
         <p>Selgituse või analüüsi koostab sinu valitud tehisaru pärast teksti kleepimist. EstLeg näitab allikmaterjali ja koostab küsimuse. Kui link puudub või tekst on lühendatud, jääb hoiatus ka kopeeritavasse teksti.</p>
       </details>
       <figure class="chart" id="veebiparing">
@@ -1028,8 +1029,8 @@
       <details class="review" id="otsinguteenus">
         <summary>Kuidas veebiteenus otsingut töötleb ja millised andmed säilivad?</summary>
         <p>Avaliku portaali <code>POST /api/search</code> töötab Coolify konteineris <code>estleg-admin</code>. Kood asub serveris kaustas <code>/srv/estleg/admin/builds/v2/estleg_keys/</code>. Otsing töötab ainult domeenil <code>estleg.ee</code>. Veebiteenus saadab võtme HTTPS-i kaudu päises <code>Authorization</code> ainult aadressile <code>https://mcp.estleg.ee/mcp</code>.</p>
-        <p>Tööriist <code>search_laws</code> pakub kuni kaheksa vastet. Sätte seosed annab <code>explain_provision</code>. Tööriist <code>get_provision</code> toob kummagi kuupäeva teksti eraldi. Veebiteenus kontrollib sätte tunnust, kehtivusaega ja väljaande tunnust. Kui väljaanne päringute vahel muutub, tuleb otsingut korrata.</p>
-        <p>Iga uus otsing vajab võtit ja kasutab mitut MCP-päringut. Veebivorm ei talleta võtit ega otsinguajalugu. MCP peab kasutusloendurit ning tehnilises logis võib säilida parameetrite räsi. <a href="https://estleg.ee/privaatsus">Privaatsus</a> · <a href="https://estleg.ee/kasutamine">Kasutusjuhend</a></p>
+        <p>Tööriist <code>search_laws</code> pakub kuni kaheksa vastet. Valiku järel saadab brauser seaduse tunnuse. MCP seob ametliku lühendi seadusega Riigi Teataja püsitunnuse järgi. Sätte seosed annab <code>explain_provision</code>. Tööriist <code>get_provision</code> toob kummagi kuupäeva teksti eraldi. Veebiteenus kontrollib sätte tunnust, kehtivusaega ja väljaande tunnust. Kui väljaanne päringute vahel muutub, tuleb otsingut korrata.</p>
+        <p>Portaal kontrollib võtme kehtivust enne otsingu alustamist. Korraga saab teha ühe otsingu võtme kohta ja kokku neli otsingut. Ühenduse katkemisel lõpetab portaal päringu. Üks otsing kasutab mitut MCP-päringut. Veebivorm ei talleta võtit ega otsinguajalugu. MCP peab kasutusloendurit ning tehnilises logis võib säilida parameetrite räsi. <a href="https://estleg.ee/privaatsus">Privaatsus</a> · <a href="https://estleg.ee/kasutamine">Kasutusjuhend</a></p>
       </details>
       <div id="chatgpt-app" class="item">
         <h3>EstLegi otseühendus ChatGPT töölauarakenduses</h3>
@@ -1150,7 +1151,7 @@
       <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/et/operations.md">Käitamine</a>
       <a class="out" href="https://github.com/henrikaavik/estonian-legal-ontology/blob/main/docs/en/architecture.md" lang="en" hreflang="en">English</a>
       <a href="#algus">Üles ↑</a>
-      <small>Serveri seis <time datetime="2026-12-29">29. detsembril 2026</time> · Uuendaja lähtekood <a href="https://github.com/henrikaavik/estonian-legal-ontology/commit/803e39a7d23615ad170e5c88c94680903fe4077d">803e39a7d2</a> koos <a href="https://github.com/henrikaavik/estonian-legal-ontology/commit/afa239c82112469caa1b3cff1617801487cf05ff">viidete ja säilitamise muudatustega afa239c821</a> · Joonised on koostatud Mermaid.js-iga.</small>
+      <small>Serveri seis <time datetime="2026-12-29">29. detsembril 2026</time> · <a href="https://github.com/henrikaavik/estonian-legal-ontology/pull/782">Harku pöördviite parandus</a> · <a href="https://github.com/henrikaavik/estonian-legal-ontology/pull/779">Väljaannete säilitamine</a> · Joonised on koostatud Mermaid.js-iga.</small>
     </div>
   </footer>
   <dialog aria-labelledby="modal-heading">

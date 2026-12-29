@@ -269,7 +269,8 @@ _HUMAN_ABBREVIATIONS: dict[str, str] = {
     "MKS": "Maksukorralduse seadus",
     "TLS": "Töölepingu seadus",
     "RLS": "Riigilõivuseadus",
-    "TTKS": "Töötervishoiu ja tööohutuse seadus",
+    "TTKS": "Tervishoiuteenuste korraldamise seadus",
+    "TTOS": "Töötervishoiu ja tööohutuse seadus",
     "IKS": "Isikuandmete kaitse seadus",
     "RHS": "Riigihangete seadus",
     "SHS": "Sotsiaalhoolekande seadus",
@@ -299,7 +300,7 @@ _HUMAN_ABBREVIATIONS: dict[str, str] = {
 class LawRecord:
     """A resolved law: its corpus slug, peep files, title, and abbreviation."""
 
-    __slots__ = ("name", "files", "title", "abbrev")
+    __slots__ = ("name", "files", "title", "abbrev", "official", "display_title")
 
     def __init__(
         self, name: str, files: list[str], title: str, abbrev: str | None
@@ -308,6 +309,8 @@ class LawRecord:
         self.files = files
         self.title = title
         self.abbrev = abbrev
+        self.official = ""
+        self.display_title = ""
 
     def __repr__(self) -> str:  # pragma: no cover - debug aid
         return f"LawRecord(name={self.name!r}, abbrev={self.abbrev!r})"
@@ -354,6 +357,16 @@ def _records_by_slug() -> dict[str, LawRecord]:
         if not title:
             title = _title_from_slug(name)
         records[name] = LawRecord(name=name, files=files, title=title, abbrev=abbrev)
+    # Read each act once for the lifetime of this immutable release. Never infer
+    # an official abbreviation from a similar title, a slug or an IRI prefix.
+    from . import sources
+
+    abbreviations = sources.law_abbreviations()
+    for rec in records.values():
+        act = act_node(load_law_graph(rec))
+        if act:
+            rec.official = abbreviations.get(_text(act.get("estleg:terviktekstId")), "")
+            rec.display_title = " ".join(act_title(act).split())
     return records
 
 
@@ -361,15 +374,14 @@ def _records_by_slug() -> dict[str, LawRecord]:
 def _resolver_index() -> dict[str, str]:
     """Build a lookup key -> slug map for ``resolve_law``.
 
-    All keys are normalised (lowercased NFC, and an accent-folded variant).
-    Built in increasing-priority order, first-writer-wins, so later groups
-    override earlier ones for the same string:
+    Legacy keys are first-writer-wins except for curated overrides. The
+    displayed titles and official abbreviations then supersede legacy aliases.
 
     1. slugs (lowest priority)
     2. registry (IRI-prefix) abbreviations from law_abbreviations.json
     3. canonical titles
     4. well-known human abbreviations (KarS, VÕS, ...), resolved via title
-       (highest priority, so "PS" maps to the põhiseadus even if some other
+       (so "PS" maps to the põhiseadus even if some other
        law's slug/registry-abbrev folded to the same key)
     """
     index: dict[str, str] = {}
@@ -413,6 +425,19 @@ def _resolver_index() -> dict[str, str]:
             # Force these to win even over a colliding slug/registry key.
             index[_nfc(human_abbrev).lower()] = slug
             index.setdefault(_fold(human_abbrev), slug)
+    # Keep accent-sensitive keys separate from folded aliases. A collision
+    # offers choices instead of resolving to whichever act happened to load first.
+    for field in ("display_title", "official"):
+        exact: dict[str, set[str]] = {}
+        folded: dict[str, set[str]] = {}
+        for slug, record in records.items():
+            value = getattr(record, field)
+            if value:
+                exact.setdefault(_nfc(value).lower(), set()).add(slug)
+                folded.setdefault(_fold(value), set()).add(slug)
+        for group in (folded, exact):
+            for key, slugs in group.items():
+                index[key] = next(iter(slugs)) if len(slugs) == 1 else ""
     return index
 
 
@@ -442,18 +467,19 @@ def _iri_prefix_to_slug() -> list[tuple[str, str]]:
 def resolve_law(query: str) -> LawRecord | None:
     """Resolve a free-text law reference to a :class:`LawRecord`.
 
-    Matches (in order): exact title, accent-folded title, abbreviation
-    (e.g. ``KarS``, ``VÕS``), and slug. Returns ``None`` if nothing matches.
+    Accepts stable slugs, titles and abbreviations. Exact official forms take
+    precedence over accent-folded aliases. Ambiguous official matches return None.
     """
     if not query or not query.strip():
         return None
-    q = query.strip()
+    q = " ".join(query.split())
     records = _records_by_slug()
+    if q in records:
+        return records[q]
     index = _resolver_index()
     for key in (_nfc(q).lower(), _fold(q)):
-        slug = index.get(key)
-        if slug:
-            return records.get(slug)
+        if key in index:
+            return records.get(index[key])
     return None
 
 
@@ -631,7 +657,8 @@ def search_law_records(query: str, limit: int = 10) -> list[LawRecord]:
     """
     if not query or not query.strip():
         return []
-    needle = _fold(query.strip())
+    exact = _nfc(" ".join(query.split())).lower()
+    needle = _fold(exact)
     tokens = [t for t in needle.split() if t]
     ev_groups, ev_leftover = _eurovoc_query_parts(needle)
     records = _records_by_slug()
@@ -642,7 +669,9 @@ def search_law_records(query: str, limit: int = 10) -> list[LawRecord]:
         hay_abbrev = _fold(rec.abbrev) if rec.abbrev else ""
         hay_human = _fold(human.get(rec.name, ""))
         hay_slug = _fold(rec.name)
-        hay_all = f"{hay_title} {hay_abbrev} {hay_human} {hay_slug}"
+        hay_display = _fold(rec.display_title)
+        hay_official = _fold(rec.official)
+        hay_all = f"{hay_title} {hay_abbrev} {hay_human} {hay_slug} {hay_display} {hay_official}"
         token_hit = bool(tokens) and all(t in hay_all for t in tokens)
         ev_hit = bool(ev_groups) and all(
             any(term in hay_all for term in terms) for terms in ev_groups
@@ -655,12 +684,18 @@ def search_law_records(query: str, limit: int = 10) -> list[LawRecord]:
             or token_hit
             or ev_hit
         ):
-            if needle in (hay_title, hay_abbrev, hay_human):
+            if exact == _nfc(rec.official).lower():
+                rank = -2
+            elif exact == _nfc(rec.display_title).lower() or exact == rec.name:
+                rank = -1
+            elif needle in (hay_title, hay_abbrev, hay_human, hay_display, hay_official):
                 rank = 0
             elif (
                 hay_title.startswith(needle)
                 or hay_abbrev.startswith(needle)
                 or hay_human.startswith(needle)
+                or hay_display.startswith(needle)
+                or hay_official.startswith(needle)
             ):
                 rank = 1
             else:
@@ -808,10 +843,10 @@ def _slug_to_human_abbrev() -> dict[str, str]:
 def display_abbrev(record: LawRecord) -> str:
     """The abbreviation to show a human: conventional form if known.
 
-    Prefers the curated human abbreviation (``KarS``, ``VÕS``, ``TLS``, ...);
+    Prefers the RT abbreviation, then the curated human abbreviation (``KarS``, ``VÕS``, ``TLS``, ...);
     falls back to the registry (migrated IRI-prefix) abbreviation, then "".
     """
-    return _slug_to_human_abbrev().get(record.name) or record.abbrev or ""
+    return record.official or _slug_to_human_abbrev().get(record.name) or record.abbrev or ""
 
 
 # ---------------------------------------------------------------------------

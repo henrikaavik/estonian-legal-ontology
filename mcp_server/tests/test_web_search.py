@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from starlette.testclient import TestClient
 
-from estleg_keys import app, search
+from estleg_keys import app, search, store
 
 SITE = "https://estleg.ee"
 DEMO = "Bearer fixture-only"
@@ -115,7 +115,7 @@ def test_no_substitute_for_missing_or_wrong_version(changes, status):
 def test_reject_future_dates_and_offer_choices_for_unresolved_reference():
     with pytest.raises(search.SearchError, match="vaatlus"):
         collect(AsyncMock(return_value=GRAPH), on="2026-01-01")
-    found = {"result": [{"title": "Näidisseadus", "abbrev": "NS"}]}
+    found = {"result": [{"name": "law_1", "title": "Näidisseadus", "abbrev": "NS"}]}
     assert collect(AsyncMock(return_value=found), paragraph="")["choices"][0]["abbrev"] == "NS"
     assert collect(AsyncMock(side_effect=[{"note": "missing"}, found]))["unresolved"]
     with pytest.raises(search.SearchError) as err:
@@ -159,13 +159,24 @@ def test_upstream_errors_are_private_and_revisions_cannot_mix(monkeypatch, statu
     assert DEMO not in str(err.value)
 
 
-def test_public_search_isolated_from_admin(tmp_path, monkeypatch):
+@pytest.fixture
+def portal(tmp_path, monkeypatch):
     cfg = tmp_path / "google.json"
     cfg.write_text(
         json.dumps(dict(email="owner.test@gmail.com", client_id="test.apps.googleusercontent.com"))
     )
     monkeypatch.setattr(app, "CONFIG", cfg)
-    client = TestClient(app.create_app(), base_url=SITE)
+    keys, usage = tmp_path / "keys.db", tmp_path / "usage.db"
+    store.initialize(
+        keys, usage, {"example": DEMO[7:], **{f"client{i}": f"test-{i}" for i in range(6)}}
+    )
+    monkeypatch.setattr(app, "KEYS", keys)
+    monkeypatch.setattr(app, "USAGE", usage)
+    return app.create_app()
+
+
+def test_public_search_isolated_from_admin(portal, monkeypatch):
+    client = TestClient(portal, base_url=SITE)
     page = client.get("/otsing")
     assert page.status_code == 200 and "Kopeeri tehisaru jaoks" in page.text
     for label in ("Selgita", "Analüüsi", "Võrdle", "Kohtupraktika", "Vaba küsimus"):
@@ -208,3 +219,146 @@ def test_public_search_isolated_from_admin(tmp_path, monkeypatch):
     response = client.post(url, json=REQUEST, headers=headers)
     assert response.json() == {"choices": []}
     fake.assert_awaited_once_with(REQUEST, DEMO)
+
+
+def test_undated_history_has_warning_and_rejects_future_dates():
+    graph = dict(GRAPH, corpus_as_of="", source_comparison=None)
+    with pytest.raises(search.SearchError, match="Vaatluskuupäev"):
+        collect(AsyncMock(return_value=graph))
+    for dates in ({"on": "9999-12-30"}, {"on": "2018-01-01", "compare": "9999-12-30"}):
+        call = AsyncMock(return_value=graph)
+        with pytest.raises(search.SearchError, match="Tulevase"):
+            collect(call, **dates)
+        assert call.await_count == 1
+    result = collect(AsyncMock(side_effect=[graph, VERSION]), on=VERSION["as_of"])
+    assert result["unverified"] and "ei ole kinnitatud" in result["warning"]
+    assert result["versions"][0]["period"] == "provision"
+
+
+def test_display_period_follows_each_version_and_not_the_comparison_as_a_whole():
+    old = dict(VERSION, as_of="2024-01-01")
+    current = dict(VERSION, source_as_of="2025-01-01")
+    result = collect(
+        AsyncMock(side_effect=[GRAPH, old, current]), on=old["as_of"], compare=current["as_of"]
+    )
+    assert [v["period"] for v in result["versions"]] == ["provision", "edition"]
+    assert not result["warning"] and not result["unverified"]
+
+
+def test_newer_index_uses_graph_date_for_default_and_limit():
+    graph = dict(GRAPH, source_comparison={"as_of": "2026-01-01", "same_redaction": False})
+    day = graph["corpus_as_of"]
+    call = AsyncMock(side_effect=[graph, dict(VERSION, as_of=day, valid_from=day)])
+    result = collect(call)
+    assert call.await_args.kwargs["as_of"] == day
+    assert "redaktsioon" in result["warning"]
+    with pytest.raises(search.SearchError, match=day):
+        collect(AsyncMock(return_value=graph), on=day, compare="2024-01-01")
+    with pytest.raises(search.SearchError, match="puudub"):
+        collect(AsyncMock(return_value=dict(graph, corpus_as_of="")))
+
+
+def test_pasted_titles_and_choice_identifiers():
+    title = "Seadus\u00a0nr\u202f16" + " pikk" * 60
+    assert search.inputs({"law": title}, "test")[0] == "Seadus nr 16" + " pikk" * 60
+    found = {"result": [{"name": "real_slug", "title": title, "abbrev": ""}]}
+    row = collect(AsyncMock(return_value=found), paragraph="")["choices"][0]
+    assert row["name"] == "real_slug" and row["title"] == title
+
+
+def test_only_valid_grants_can_start_search_without_charging_quota(portal, monkeypatch):
+    client = TestClient(portal, base_url=SITE)
+    fake = AsyncMock(return_value={"choices": []})
+    monkeypatch.setattr(search, "search", fake)
+
+    def ask(token):
+        return client.post(
+            "/api/search", json=REQUEST, headers={"origin": SITE, "authorization": token}
+        ).status_code
+
+    assert ask("Bearer invented") == 401
+    with store.connect(app.KEYS, "rw") as db:
+        db.execute("UPDATE keys SET expires=1 WHERE name='client0'")
+        db.execute("UPDATE keys SET state='paused' WHERE name='client1'")
+        db.execute("UPDATE keys SET state='revoked' WHERE name='client2'")
+    for i in range(3):
+        assert ask(f"Bearer test-{i}") == 401
+    fake.assert_not_awaited()
+    assert ask(DEMO) == 200
+    with store.connect(app.USAGE, "ro") as db:
+        assert db.execute("SELECT COUNT(*) FROM counters").fetchone()[0] == 0
+    monkeypatch.setattr(app, "KEYS", app.KEYS.with_name("missing.db"))
+    assert ask(DEMO) == 503
+    assert fake.await_count == 1
+
+
+def test_slots_are_per_key_and_browser_disconnect_cancels_mcp(portal, monkeypatch):
+    async def scenario():
+        started = asyncio.Queue()
+        cancelled = []
+
+        async def hold(data, header):
+            started.put_nowait(header)
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.append(header)
+
+        monkeypatch.setattr(search, "search", hold)
+
+        async def request(token, disconnect=None):
+            events = []
+
+            async def receive():
+                if not events:
+                    events.append(1)
+                    return {"type": "http.request", "body": json.dumps(REQUEST).encode()}
+                await disconnect.wait()
+                return {"type": "http.disconnect"}
+
+            sent = []
+
+            async def send(event):
+                sent.append(event)
+
+            headers = [
+                (b"host", b"estleg.ee"),
+                (b"origin", SITE.encode()),
+                (b"authorization", f"Bearer {token}".encode()),
+                (b"content-type", b"application/json"),
+            ]
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "scheme": "https",
+                "path": "/api/search",
+                "headers": headers,
+                "query_string": b"",
+            }
+            await portal(scope, receive, send)
+            return sent[0]["status"]
+
+        stop = [asyncio.Event() for _ in range(5)]
+
+        async def reserve(i):
+            task = asyncio.create_task(request(f"test-{i}", stop[i]))
+            assert await asyncio.wait_for(started.get(), 3) == f"Bearer test-{i}"
+            return task
+
+        tasks = [await reserve(0)]
+        assert await request("test-0") == 429
+        tasks.extend([await reserve(i) for i in range(1, 4)])
+        assert await request("invented") == 401
+        assert await request("test-4") == 503
+        stop[0].set()
+        assert await asyncio.wait_for(tasks.pop(0), 3) == 499
+        assert cancelled == ["Bearer test-0"]
+        tasks.append(await reserve(4))
+        for event in stop:
+            event.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), 3)
+        assert len(cancelled) == 5
+        monkeypatch.setattr(search, "search", AsyncMock(return_value={}))
+        assert await request("test-0", asyncio.Event()) == 200
+
+    asyncio.run(scenario())
