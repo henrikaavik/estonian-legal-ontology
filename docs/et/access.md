@@ -20,6 +20,10 @@ Korraga võib kontol olla üks ootel või kinnitatud taotlus või üks aktiivne 
 
 Selgituse või analüüsi koostab sinu valitud tehisaru. Kontrolli väiteid algallikatest. Sätte seosed võivad puudutada muud redaktsiooni ja kohtuotsuste täistekste väljavõte ei sisalda.
 
+Õigusakti redaktsiooni kuupäevad ja sätte sõnastuse ajalugu võivad erineda. Kui allikaindeks on graafist ees, saad kasutada graafi kuupäeva või varasemat päeva. Vaatluskuupäevata akti puhul vali kuupäev ise ja kontrolli kehtivust Riigi Teatajast. Ka kopeeritud tekstis on hoiatus.
+
+Sama võtmega saab teha korraga ühe otsingu. Lehe sulgemisel katkestab portaal päringu, kui ühendus sulgub.
+
 ## Ühenduse seaded
 
 | Seade | Väärtus |

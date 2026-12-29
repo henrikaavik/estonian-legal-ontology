@@ -1,12 +1,14 @@
 """Public portal's read-only MCP client. The caller supplies the only credential."""
 
 import asyncio
-from datetime import date
+from datetime import date, datetime
 import re
 from urllib.parse import urlsplit
 
 from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
+
+from .store import TZ
 
 # MCP 2 uses HTTPX2 and returns a pair of streams instead of the SDK 1 triple.
 if "structured_content" in types.CallToolResult.model_fields:
@@ -31,9 +33,10 @@ def inputs(data, key):
         isinstance(value, str) for value in data.values()
     ):
         raise SearchError("Kontrolli otsinguvälju.")
-    law = data.get("law", "").strip()
+    # Titles copied from the registry may contain non-breaking or thin spaces.
+    law = re.sub(r"[^\S\r\n\t]+", " ", data.get("law", "")).strip()
     if (
-        not 2 <= len(law) <= 250
+        not 2 <= len(law) <= 2048
         or not law.isprintable()
         or "§" in law
         or key in law
@@ -101,25 +104,47 @@ async def collect(call, law, paragraph, on, compare):
     if not graph.get("id"):
         found = await call("search_laws", query=law, limit=8)
         choices = [
-            {"title": row["title"], "abbrev": row["abbrev"], "url": source(row.get("rt_url"))}
+            {
+                "name": row["name"],
+                "title": row["title"],
+                "abbrev": row["abbrev"],
+                "url": source(row.get("rt_url")),
+            }
             for row in found["result"]
-            if row.get("title")
+            if row.get("title") and row.get("name")
         ]
         if not choices:
-            raise SearchError("Seadust ei leitud. Proovi ametlikku lühendit või lühemat nime.", 404)
+            raise SearchError("Seadust ei leitud. Proovi lühemat nime või nimeosa.", 404)
         return {"choices": choices, "unresolved": bool(paragraph)}
 
     # The source observation and the legal effective date are different facts.
     info = graph.get("source_comparison") or {}
-    observed = info.get("as_of") or graph.get("corpus_as_of")
+    graph_day = graph.get("corpus_as_of")
+    observed = info.get("as_of") or graph_day
+    warning = ""
+    if info.get("same_redaction") is False:
+        warning = (
+            "Riigi Teataja allikaindeksis on teine redaktsioon. "
+            "Uuemat sõnastust kontrolli Riigi Teatajast."
+        )
+        if not graph_day:
+            raise SearchError(warning + " Graafi vaatluskuupäev puudub.", 422)
+        observed = min(graph_day, observed)
     if observed and (compare or on) > observed:
         raise SearchError(
-            f"Valitud kuupäev on hilisem kui viimane vaatlus ({observed}). Vali varasem kuupäev.",
+            f"{warning} Viimane kasutatav vaatlus on {observed}. Vali see või varasem kuupäev.".strip(),
             422,
         )
+    if not observed:
+        warning = (
+            "Vaatluskuupäev puudub. See on ajalooline väljavõte. "
+            "Seaduse kehtivus valitud kuupäeval ei ole kinnitatud. Kontrolli Riigi Teatajast."
+        )
+        if not on:
+            raise SearchError("Vaatluskuupäev puudub. Vali ajaloolise teksti jaoks kuupäev.", 422)
+        if (compare or on) > datetime.now(TZ).date().isoformat():
+            raise SearchError("Tulevase kuupäeva kohta puudub kinnitatud tekst.", 422)
     day = on or observed
-    if not day:
-        raise SearchError("Vaatluskuupäev puudub. Vali kuupäev ise.", 422)
     versions = []
     for stamp in (day, compare):
         if not stamp:
@@ -142,6 +167,7 @@ async def collect(call, law, paragraph, on, compare):
         versions.append(
             {
                 "date": stamp,
+                "period": "edition" if row.get("source_as_of") else "provision",
                 "from": row["valid_from"],
                 "to": row.get("valid_to"),
                 "url": source(row.get("redaction_rt_url")),
@@ -154,6 +180,8 @@ async def collect(call, law, paragraph, on, compare):
         "abbrev": graph["abbrev"],
         "paragraph": graph.get("paragrahv") or f"§ {paragraph}",
         "versions": versions,
+        "warning": warning,
+        "unverified": not observed,
         "snapshot": graph["snapshot"]["corpus_ref"],
         **related(graph),
     }

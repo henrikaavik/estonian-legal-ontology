@@ -378,6 +378,18 @@ def get_law(law: str, as_of: str | None = None) -> dict[str, Any]:
     return _law_as_of(rec, result, as_of)
 
 
+def _history_date_issue(result: dict[str, Any], iso: str, field: str) -> dict[str, str] | None:
+    """An open-ended timeline alone cannot prove current or future validity."""
+    if day := result.get(field):
+        if iso > day:
+            return {"note": i18n.msg("after_graph_date", date=day)}
+    elif iso > provenance.evaluation_date():
+        return {"note": i18n.msg("undated_future")}
+    else:
+        result["validity_warning"] = i18n.msg("unverified_history")
+    return None
+
+
 def _law_as_of(
     rec: data.LawRecord, result: dict[str, Any], as_of: str
 ) -> dict[str, Any]:
@@ -392,8 +404,8 @@ def _law_as_of(
     iso = data.normalize_iso_date(as_of)
     if iso is None:
         return {"note": i18n.msg("bad_date", field="as_of", value=as_of)}
-    if (day := result.get("consolidated_as_of")) and iso > day:
-        return {"note": i18n.msg("after_graph_date", date=day)}
+    if issue := _history_date_issue(result, iso, "consolidated_as_of"):
+        return issue
     index = data.law_version_index(rec)
     if not index:
         return {"note": i18n.msg("no_law_history", law=rec.title)}
@@ -446,7 +458,8 @@ def get_provision(
     corpus records none). The returned text is the redaction that was in force on
     ``as_of``. When ``source_as_of`` is present, ``currently_in_force`` refers
     to that observation day. For historical rows it means open-ended in the
-    recorded history, which cannot certify validity today. A
+    recorded history, which cannot certify validity today. An undated
+    open-ended entry has a null flag and carries a validity_warning. A
     missing law/§, or an ``as_of`` outside the recorded version history, yields a
     {note}.
     """
@@ -510,8 +523,8 @@ def _provision_as_of(
     iso = data.normalize_iso_date(as_of)
     if iso is None:
         return {"note": i18n.msg("bad_date", field="as_of", value=as_of)}
-    if (day := result.get("corpus_as_of")) and iso > day:
-        return {"note": i18n.msg("after_graph_date", date=day)}
+    if issue := _history_date_issue(result, iso, "corpus_as_of"):
+        return issue
     timeline = data.provision_version_timeline(rec, node.get("@id", ""))
     chosen = data.version_in_force_on(timeline, iso)
     if chosen is None:
@@ -536,10 +549,10 @@ def _provision_as_of(
     result["redaction_id"] = chosen["redaction_id"]
     result["valid_from"] = chosen["valid_from"]
     result["valid_to"] = chosen["valid_to"] or None
-    # The chosen redaction was, by construction, in force on ``as_of``; this
-    # field reports whether it is ALSO the redaction still in force today
-    # (open-ended valid_to), not whether it was in force on the queried date.
-    result["currently_in_force"] = not chosen["valid_to"]
+    # A missing end date cannot establish validity without an observation.
+    result["currently_in_force"] = (
+        None if not result.get("corpus_as_of") and not chosen["valid_to"] else not chosen["valid_to"]
+    )
     # The act citation stays in ``rt_url``; the historical redaction's own
     # riigiteataja.ee URL is the precise citation for this text (#714).
     result["redaction_rt_url"] = chosen.get("rt_url", "")

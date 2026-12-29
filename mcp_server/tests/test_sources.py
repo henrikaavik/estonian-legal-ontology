@@ -308,3 +308,80 @@ def test_legacy_directive_lookup_and_technical_notes(database, tmp_path, monkeyp
         assert {row["matched_law_name"] for row in rows} == {"law", "kord_t123"}
         assert all(row["evidence"] == ["rt_ntm"] for row in rows)
     assert data.normalize_celex("12/34/EL") == "12/34/EL"
+
+
+def test_undated_history_has_no_current_validity_claim(monkeypatch):
+    rec = data.LawRecord("law", [], "Näidisseadus", "NS")
+    past = {"text": "Ajalooline", "redaction_id": "123", "valid_from": "1995-01-01", "valid_to": ""}
+    monkeypatch.setattr(server.provenance, "evaluation_date", lambda: "2026-01-01")
+    monkeypatch.setattr(data, "provision_version_timeline", lambda *_: [past])
+    result = server._provision_as_of(rec, {}, {"paragrahv": "§ 1"}, "2026-01-01")
+    assert result["currently_in_force"] is None
+    assert result["validity_warning"] and result["legal_text"] == "Ajalooline"
+    assert "note" in server._provision_as_of(rec, {}, {}, "2026-01-02")
+    assert "note" in server._law_as_of(rec, {}, "2026-01-02")
+
+
+def test_official_abbreviations_use_stable_id_and_exact_accents(database, monkeypatch):
+    # The fixture has two different RT group IDs and a deliberately colliding title.
+    with closing(sqlite3.connect(database)) as db:
+        for tid, abbreviation in (("42", "ROS"), ("43", "RÕS")):
+            db.execute(
+                "UPDATE records SET details=json_set(details,'$.abbreviation',?) WHERE identifier=?",
+                (abbreviation, tid),
+            )
+        db.commit()
+    folder = database.parent.parent
+    monkeypatch.setattr(data, "corpus_root", lambda: folder)
+    (folder / "krr_outputs").mkdir(exist_ok=True)
+    laws = []
+    for name, tid, title in (
+        ("teine", "43", "Teine\u00a0seadus"),
+        ("esimene", "42", "Esimene seadus"),
+    ):
+        filename = name + "_peep.json"
+        laws.append({"name": name, "files": [filename]})
+        (folder / filename).write_text(
+            json.dumps(
+                {
+                    "@graph": [
+                        {"@type": "estleg:Act", "estleg:terviktekstId": tid, "dcterms:title": title}
+                    ]
+                }
+            )
+        )
+    (folder / "krr_outputs" / "INDEX.json").write_text(json.dumps({"laws": laws}))
+    monkeypatch.setattr(data, "_eurovoc_expansion_groups", lambda: ())
+    cached = (data._records_by_slug, data._resolver_index, data._slug_to_human_abbrev)
+    for f in cached:
+        f.cache_clear()
+    try:
+        assert data.resolve_law("ros").name == "esimene"
+        law = data.resolve_law("RO\u0303S")
+        assert law.name == "teine"
+        assert data.display_abbrev(law) == "RÕS"
+        assert data.resolve_law("Teine seadus") == law
+        assert data.search_law_records("rõs", 1) == [law]
+        assert data.resolve_law("teine") == law
+        assert law.abbrev is None  # The internal IRI prefix has not changed.
+    finally:
+        for f in cached:
+            f.cache_clear()
+
+
+def test_ambiguous_official_aliases_require_explicit_selection(monkeypatch):
+    records = {}
+    for name, abbrev in (("one", "SöS"), ("two", "SõS")):
+        rec = data.LawRecord(name, [], name, "SOS")
+        rec.official = abbrev
+        rec.display_title = "Sama pealkiri"
+        records[name] = rec
+    monkeypatch.setattr(data, "_records_by_slug", lambda: records)
+    data._resolver_index.cache_clear()
+    try:
+        assert data.resolve_law("SOS") is None
+        assert data.resolve_law("Sama pealkiri") is None
+        assert data.resolve_law("SöS") == records["one"]
+        assert data.resolve_law("two") == records["two"]
+    finally:
+        data._resolver_index.cache_clear()

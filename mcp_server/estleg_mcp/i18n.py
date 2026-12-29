@@ -85,6 +85,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "et": "Otsing peab sisaldama 1–250 tähemärki ja tulemuste piir peab olema 1–50.",
         "en": "Provide 1–250 search characters and a limit of 1–50.",
     },
+    "undated_future": {
+        "et": "Vaatluskuupäev puudub. Tulevase kuupäeva kohta ei saa kehtivust kinnitada.",
+        "en": "No observation date is available to verify a future version.",
+    },
+    "unverified_history": {
+        "et": "Vaatluskuupäev puudub. Ajalooline väljavõte ei kinnita akti kehtivust. Kontrolli Riigi Teatajast.",
+        "en": "No observation date is available. The historical extract cannot establish legal validity. Check Riigi Teataja.",
+    },
     "after_graph_date": {
         "et": "Küsitud kuupäev on hilisem kui akti seis graafis ({date}). Kontrolli allikaindeksi kuupäeva ja Riigi Teatajat.",
         "en": "The requested date is after this act's graph snapshot ({date}). Check the source index date and Riigi Teataja.",

@@ -143,6 +143,27 @@ class Guard:
         await self.app(scope, receive, secured)
 
 
+async def search_response(req, data, header):
+    """The body is exhausted. A subsequent ASGI disconnect cancels the MCP call."""
+    async def disconnected():
+        while (await req.receive())["type"] != "http.disconnect":
+            pass
+
+    upstream = asyncio.create_task(search.search(data, header))
+    watcher = asyncio.create_task(disconnected())
+    try:
+        done, _ = await asyncio.wait((upstream, watcher), return_when=asyncio.FIRST_COMPLETED)
+        if watcher in done:
+            return PlainTextResponse("", 499)
+        return JSONResponse(upstream.result())
+    except search.SearchError as exc:
+        return error(str(exc), exc.status)
+    finally:
+        for task in (upstream, watcher):
+            task.cancel()
+        await asyncio.gather(upstream, watcher, return_exceptions=True)
+
+
 def create_app():
     config = json.loads(CONFIG.read_bytes())
     clients = {HOST: config["client_id"], PUBLIC: config.get("portal_client")}
@@ -201,7 +222,8 @@ def create_app():
             STATIC / ("privacy.html" if req.url.path == "/privaatsus" else "usage.html")
         )
 
-    search_slots = asyncio.Semaphore(4)
+    # One process, one event loop. There is no await between checking and reserving.
+    active_searches = set()
 
     async def lookup(req):
         if req.state.host != PUBLIC:
@@ -211,13 +233,25 @@ def create_app():
         data = await payload(req)
         if data is None:
             return error("Vigane päring.", 400)
-        if search_slots.locked():
+        header = req.headers["authorization"]
+        if not re.fullmatch(r"Bearer [!-~]{1,4096}", header):
+            return error(search.AUTH, 401)
+        try:
+            grant = await asyncio.to_thread(store.active_grant, KEYS, header)
+        except (sqlite3.Error, OSError):
+            return error("Võtme kontroll ebaõnnestus. Proovi hiljem uuesti.", 503)
+        if grant is None:
+            return error(search.AUTH, 401)
+        kid = grant["id"]
+        if kid in active_searches:
+            return error("Selle võtmega otsing juba käib. Oota selle lõppu.", 429)
+        if len(active_searches) >= 4:
             return error("Kõik otsingukohad on hõivatud. Proovi peagi uuesti.", 503)
-        async with search_slots:
-            try:
-                return JSONResponse(await search.search(data, req.headers["authorization"]))
-            except search.SearchError as exc:
-                return error(str(exc), exc.status)
+        active_searches.add(kid)
+        try:
+            return await search_response(req, data, header)
+        finally:
+            active_searches.discard(kid)
 
     async def asset(req):
         name = req.path_params["name"]

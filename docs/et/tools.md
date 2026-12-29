@@ -15,6 +15,8 @@ provision_history("PKS", "101")
 
 Kontrolli pealkirja, kehtivusvahemikku ja viidatud tervikteksti. Välja `snapshot` järgi saad tuvastada graafi versiooni. `inventory.as_of` kirjeldab allika vaatlemise aega. `rt_coverage` näitab, milline XML või säte jäi välja. Kui `truncated` on tõene, küsi toetatud tööriistas `full_text=True` või täpsusta otsingut.
 
+MCP seob Riigi Teataja ametliku lühendi akti püsitunnusega. Esmalt otsitakse täpset vastet koos täpitähtedega. Mitme vaste korral kasuta tööriista `search_laws` tagastatud välja `name`. Vastuses `get_provision` tähistab `source_as_of` allika vaatluspäeva. Sel juhul käivad `valid_from` ja `valid_to` õigusakti redaktsiooni kohta. Ajalookirjel kirjeldavad need sätte sõnastuse perioodi. Kui vaatluskuupäev puudub, annab `validity_warning` sellest teada ning avatud lõpuga ajalookirje `currently_in_force` on `null`.
+
 ## Kuidas võrrelda allikat ja graafi?
 
 ```text
