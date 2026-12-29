@@ -135,6 +135,8 @@ def trial_info(state, baseline):
             sections=int(latest["sections"]),
             gaps=sum(int(n) for n in latest["candidate_graph_gaps"].values()),
         )
+        if re.fullmatch(r"trial-[0-9]{8}T[0-9]{12}", str(latest.get("run_id", ""))):
+            result["run_id"] = latest["run_id"]
         for name in SOURCES:
             row = latest["sources"][name]
             state_name = row["status"]
@@ -191,11 +193,95 @@ def active(release):
     )
 
 
+def candidate_info(release, trial):
+    """Expose counters and fixed flags only, never container logs or files."""
+    path = ROOT / "candidates/status.json"
+    if not path.is_file():
+        return None
+    try:
+        job = read(path)
+        phase = job["stage"]
+        if phase not in {
+            "building",
+            "checking",
+            "probing",
+            "archiving",
+            "held",
+            "review",
+            "failed",
+        }:
+            raise ValueError("Invalid phase")
+        output = dict(stage=phase, updated=date_field(job["updated"]))
+        name = job.get("candidate")
+        if name:
+            if not re.fullmatch(r"[0-9]{8}-[0-9a-f]{12}", name) or not re.fullmatch(
+                r"[0-9]{8}(?:-[a-zA-Z0-9_-]{1,70})?", job["base"]
+            ):
+                return None
+            if (
+                job["base"] != release.name
+                or job.get("trial") != trial.get("run_id")
+                or trial.get("attempt", {}).get("started") != trial.get("started")
+            ):
+                output["stage"] = "stale"
+            results = ROOT / "candidates/runtime" / name / "reports" / name
+            output.update(
+                candidate=name,
+                base=job["base"],
+                total=18,
+                passed=int(job.get("passed", 0)),
+                tests=int(job.get("tests", 0)),
+                rollback=job.get("rollback") is True,
+            )
+            if phase in ("checking", "probing", "archiving") and results.is_dir():
+                keys = {**validation_jobs("daily"), **validation_jobs("gates")}
+                checks = {
+                    k: read(results / (k + ".json"))
+                    for k in keys
+                    if (results / (k + ".json")).is_file()
+                }
+                output["passed"] = sum(c.get("status") == "pass" for c in checks.values())
+                output["tests"] = int(checks.get("invariants", {}).get("passed", 0))
+        allowed = {
+            "partial_trial",
+            "eis_fallback",
+            "mcp_split",
+            "json_review",
+            "xml_review",
+            "eurlex_titles",
+            "checks_incomplete",
+            "tests_incomplete",
+            "rollback_unverified",
+            "low_space",
+            "catalogue",
+            "new_graphs_required",
+            "build_failed",
+            "old_observation",
+            "stale_trial",
+            "expired_cache",
+            "superseded_trial",
+            "missing_rt_inventory",
+            "baseline_changed",
+        }
+        output["reasons"] = sorted(allowed.intersection(job.get("reasons", [])))
+        if name and job["base"] != release.name and "baseline_changed" not in output["reasons"]:
+            output["reasons"].append("baseline_changed")
+        return output
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {"stage": "failed", "reasons": ["build_failed"]}
+
+
 def summary():
     page = mount(instance("admin"), "/app", "admin/builds") / "data-status.json"
     try:
         release = layout()
         info = active(release)
+        info["mcp_aligned"] = (
+            mount(instance("mcp-http"), "/corpus", "releases") == release / "snapshot"
+        )
+        info["fuseki_aligned"] = (
+            mount(instance("fuseki"), "/db", "tdb2") == ROOT / "tdb2" / release.name
+        )
         services = {}
         for role in ("data", "fuseki", "mcp-http", "updater"):
             value = docker(
@@ -209,6 +295,9 @@ def summary():
             )
         state = mount(instance("updater"), "/state", "updater")
         trial = trial_info(state, read(release / "baseline.json"))
+        report = candidate_info(release, trial)
+        if report:
+            trial["candidate"] = report
         checks = {}
         for f in (WORK / "reports" / release.name).glob("*.json"):
             checks[f.stem] = read(f)
@@ -264,9 +353,9 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_inputs(release):
+def check_inputs(release, *, directory=None):
     """Bind supplemental registries, catalog and frozen samples to one release."""
-    root = WORK / "inputs" / release.name
+    root = directory if directory is not None else WORK / "inputs" / release.name
     if not root.is_dir():
         return None
     src = release / "snapshot"
@@ -306,6 +395,11 @@ def check_inputs(release):
     return root
 
 
+def container_name(name):
+    prefix = "estleg-verify-" if WORK == ROOT / "quality" else "estleg-check-release-"
+    return prefix + name
+
+
 def command(release, name, args, *, scratch=None):
     src = release / "snapshot"
     image = (WORK / "python-image").read_text().strip()
@@ -317,7 +411,7 @@ def command(release, name, args, *, scratch=None):
         "run",
         "--rm",
         "--name",
-        "estleg-verify-" + name,
+        container_name(name),
         "--network",
         net,
         "--read-only",
@@ -360,18 +454,33 @@ def command(release, name, args, *, scratch=None):
 LARGE_GRAPHS = {"shacl-laws", "shacl-sidecars", "shacl-kov", "combined"}
 
 
-def jena_command(name, scratch):
+def jena_command(name, scratch, *, inference=False):
     """Use the host's pinned Jena distribution in a networkless, bounded JVM."""
     image = (WORK / "java-image").read_text().strip()
     if not re.fullmatch(r"eclipse-temurin:[\w.-]+@sha256:[0-9a-f]{64}", image):
         raise ValueError("Expected the pinned Java image")
     jena = ROOT / "packages" / "apache-jena-6.4.0"
+    # Keep temporary RDFS output outside the validator JVM's memory group.
+    # Both processes have their own 5 GiB ceiling even on a tmpfs work volume.
+    task = (
+        'JVM_ARGS="-Xmx700m" /jena/bin/riot --rdfs=schema.nt --output=nt data.nt > inferred.nt\n'
+        "test -s inferred.nt"
+        if inference
+        else """export JVM_ARGS="-Xmx3800m -XX:ActiveProcessorCount=2 -XX:+UseParallelGC"
+f=data.nt
+if test -s schema.nt; then
+    test -s inferred.nt
+    f=inferred.nt
+fi
+/jena/bin/shacl validate --shapes=/shapes/estonian_legal_shapes.ttl --data="$f" > results.ttl
+"""
+    )
     return [
         "docker",
         "run",
         "--rm",
         "--name",
-        "estleg-verify-" + name,
+        container_name(name),
         "--hostname",
         "localhost",
         "--network",
@@ -401,14 +510,7 @@ def jena_command(name, scratch):
         image,
         "bash",
         "-ec",
-        """export JVM_ARGS="-Xmx3800m -XX:ActiveProcessorCount=2 -XX:+UseParallelGC"
-f=data.nt
-if test -s schema.nt; then
-    JVM_ARGS="-Xmx700m" /jena/bin/riot --rdfs=schema.nt --output=nt data.nt > inferred.nt
-    f=inferred.nt
-fi
-/jena/bin/shacl validate --shapes=/shapes/estonian_legal_shapes.ttl --data="$f" > results.ttl
-""",
+        task,
     ]
 
 
@@ -418,17 +520,30 @@ def run_job(release, name, args, out):
 
     if name not in LARGE_GRAPHS:
         return execute(command(release, name, args))
+    scratch = WORK
     if shutil.disk_usage(WORK).free < 8 * 2**30:
-        raise OSError("Insufficient scratch capacity for a complete graph")
+        if WORK.parent != ROOT / "candidates/runtime":
+            raise OSError("Insufficient scratch capacity for a complete graph")
+        from ops.candidate_services import memory_available
+
+        scratch = Path("/dev/shm")
+        if memory_available() < 8 * 2**30 or shutil.disk_usage(scratch).free < 6 * 2**30:
+            raise OSError("Insufficient scratch capacity for a complete graph")
     # The source and shapes stay read-only. Only ephemeral N-Triples and
     # the Turtle report cross container boundaries, one full bucket at a time.
-    with tempfile.TemporaryDirectory(dir=WORK, prefix="shacl-") as tmp:
+    with tempfile.TemporaryDirectory(dir=scratch, prefix="shacl-") as tmp:
         os.chown(tmp, 10001, 10001)
         script = "ops/shacl_stream.py"
         job = [name.removeprefix("shacl-"), "/job"]
         rc = execute(command(release, name, [script, *job], scratch=tmp))
         if rc:
             return rc
+        if (Path(tmp) / "schema.nt").stat().st_size:
+            rc = execute(jena_command(name, tmp, inference=True))
+            if rc:
+                return rc
+            if scratch != WORK:
+                (Path(tmp) / "data.nt").unlink()
         rc = execute(jena_command(name, tmp))
         # Jena returns 1 for a complete negative report. The standalone
         # policy still has to inspect every result and enforce class floors.
@@ -478,8 +593,7 @@ def validation_metrics(log):
 def accuracy_gaps(log):
     """Only report recognised layers with insufficient adjudicated examples."""
     layers = (
-        "altLabelFolds|competence|courtLinks|crossReferences|deontic|eurovoc|"
-        "sanctions|targetGroup"
+        "altLabelFolds|competence|courtLinks|crossReferences|deontic|eurovoc|sanctions|targetGroup"
     )
     pattern = (
         rf"^- `({layers})`: .*? — insufficient "
@@ -520,7 +634,7 @@ def validate(release, name, args):
                 try:
                     rc = run_job(release, name, args, out)
                 except sp.TimeoutExpired:
-                    sp.run(["docker", "stop", "-t", "5", "estleg-verify-" + name], timeout=30)
+                    sp.run(["docker", "stop", "-t", "5", container_name(name)], timeout=30)
                     raise
         state["status"] = "pass" if rc == 0 else "failed"
         if name in ("schema", "fidelity", "freshness") and (
@@ -602,6 +716,34 @@ def reference_checks():
     }
 
 
+def validation_jobs(task):
+    if task == "gates":
+        jobs = {
+            "json": ["scripts/validate_all.py"],
+            "versions": ["scripts/link_amendment_versions.py", "--check"],
+        }
+        for bucket in BUCKETS:
+            jobs["shacl-" + bucket] = ["scripts/shacl_validate_all.py", "--bucket", bucket]
+        jobs["combined"] = ["scripts/validate_combined_standalone.py"]
+        jobs.update(reference_checks())
+    elif task == "daily":
+        jobs = {
+            "parity": [],
+            "freshness": ["scripts/check_rt_staleness.py", "--fetch", "--release-inventory"],
+            "schema": ["scripts/check_rt_staleness.py", "--schema-canary"],
+            "fidelity": [
+                "scripts/check_text_fidelity.py",
+                "--sample",
+                "25",
+                "--seed",
+                datetime.now(TALLINN).strftime("%G%V"),
+            ],
+        }
+    else:
+        jobs = {"parity": []}
+    return jobs
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("task", choices=["summary", "daily", "gates", "parity"])
@@ -614,30 +756,7 @@ def main():
     group = "gates" if task == "gates" else "daily"
     with (WORK / (group + ".lock")).open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if task == "gates":
-            jobs = {
-                "json": ["scripts/validate_all.py"],
-                "versions": ["scripts/link_amendment_versions.py", "--check"],
-            }
-            for bucket in BUCKETS:
-                jobs["shacl-" + bucket] = ["scripts/shacl_validate_all.py", "--bucket", bucket]
-            jobs["combined"] = ["scripts/validate_combined_standalone.py"]
-            jobs.update(reference_checks())
-        elif task == "daily":
-            jobs = {
-                "parity": [],
-                "freshness": ["scripts/check_rt_staleness.py", "--fetch", "--release-inventory"],
-                "schema": ["scripts/check_rt_staleness.py", "--schema-canary"],
-                "fidelity": [
-                    "scripts/check_text_fidelity.py",
-                    "--sample",
-                    "25",
-                    "--seed",
-                    datetime.now(TALLINN).strftime("%G%V"),
-                ],
-            }
-        else:
-            jobs = {"parity": []}
+        jobs = validation_jobs(task)
         results = []
         for name, args in jobs.items():
             if layout() != release:

@@ -1,0 +1,18 @@
+[Unit]
+Description=Build and qualify an isolated EstLeg data release
+Requires=docker.service
+After=docker.service estleg-quality@gates.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/estleg/candidates/code
+ExecStart=/usr/bin/python3 -B -u -m ops.candidate build
+TimeoutStartSec=10h
+Nice=10
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/estleg/candidates /srv/estleg/quality/gates.lock
+Environment=HOME=/tmp

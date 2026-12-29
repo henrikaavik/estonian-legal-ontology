@@ -21,7 +21,7 @@ flowchart TB
 
 [Portaal](https://estleg.ee/) ja [haldusliides](https://admin.estleg.ee/) töötavad samas veebiprotsessis. Neil on eraldi Google’i kliendid, seansid ja küpsised. Ainult seadistuses lubatud kinnitatud konto saab taotlusi üle vaadata. Tavakasutaja konto ei anna haldusõigusi.
 
-## Kaks vaadet ühele väljaandele
+## Ühise väljaande ülesehitus
 
 ```mermaid
 flowchart TB
@@ -35,6 +35,10 @@ flowchart TB
     R -.->|"Võrdlusalus"| W["Prooviuuendaja"]
     X["Allikate uued seisud"] --> W
     W --> V["Eraldi indeks ja võrdlusaruanne"]
+    R --> B["Kandidaat kell 07.30"]
+    V --> B --> T["Eraldi MCP, uus TDB2 ja Fuseki"]
+    T --> P["Eelmise väljaande proov ja arhiiv"]
+    P --> D
     R --> Q["Serveri andmekontrollid"]
     V --> D["Koondseis iga 2 minuti järel"]
     Q --> D
@@ -57,9 +61,11 @@ MCP loeb faile otse. Fuseki ei asu MCP-päringu teel. Graaf ja allikaindeks või
 
 GitHubis hoitakse koodi, dokumentatsiooni ja teste. Serveri `systemd` loeb Coolify EstLegi teenuste tegelikke andmekatalooge. Kontrollide aruanded jäävad serverisse. [Haldusvaade](https://admin.estleg.ee/#data) saab ainult kahe minuti järel uueneva kokkuvõtte. Halduskonteiner ei vaja Dockerile ega andmekogule ligipääsu.
 
-## Plaanitud avaldamine
+## Kandidaat ja tagasipöördumine
 
-Praegu lõpeb automaatne töö aruandega. Kavandatud avaldamisel kontrollitakse esmalt ühest külmutatud sisendist valminud MCP ja Fuseki koopiat, seejärel lülitatakse mõlemad samale versioonile. Eelmise paari säilitamine võimaldab taastamist. Kontod, võtmed ja kasutusloendurid jäävad andmevahetusest välja.
+Tegelikud ühendused leiab [haldusvaatest](https://admin.estleg.ee/#data). Kui MCP kasutab andmekihist erinevat koopiat, jääb kandidaat ootele. 29. detsembril 2026 said MCP ja Fuseki ühise väljaande koos täiendatud ELi ja kohtute seostega. Varasema väljaande vastu tehtud hommikune proov ei kinnita uue väljaande kvaliteeti.
+
+Server hoiab tööfaile ja kontrollitud arhiivi kataloogis `/srv/estleg/candidates/`. [Katsetus](updates.md) ei suuna päringuid ümber. Pärast eraldi kinnitatud väljalaset saab haldaja taastada selle vahetu eelkäija, kui varasemad teenused kasutasid ühist väljaannet. Kontod, võtmed ja kasutusloendurid jäävad muutmata.
 
 [Teenuse lähtekood](../../mcp_server/README.md) · [Joonistega HTML-fail](../eesti-oigusontoloogia-arhitektuur.html) · [Põhiharu tehniline lisa inglise keeles](../ARCHITECTURE.md)
 
