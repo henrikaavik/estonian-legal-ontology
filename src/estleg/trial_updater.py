@@ -425,12 +425,34 @@ def first_inputs(state, day):
 
 def previous_run(state):
     latest = state / "latest.json"
+    if latest.is_symlink():
+        raise ValueError("Invalid trial pointer")
     if not latest.is_file():
         return {}
     result = builder._read(latest)
     if not re.fullmatch(r"trial-[0-9]{8}T[0-9]{12}", result["run_id"]):
         raise ValueError("Invalid trial ID")
     return result
+
+
+def previous_index(state, previous, release):
+    """A checksum alone cannot tell whether the observation belongs to this release."""
+    folder = state / previous["run_id"]
+    report, index = folder / "report.json", folder / "sources.sqlite3"
+    if (
+        previous.get("baseline") != release
+        or previous.get("mode") != "trial"
+        or previous.get("published") is not False
+        or previous.get("status") not in ("complete", "partial")
+        or folder.is_symlink()
+        or report.is_symlink()
+        or index.is_symlink()
+        or builder._read(report) != previous
+    ):
+        raise ValueError("Previous trial does not match the active baseline")
+    if sha(index) != previous["index_sha256"]:
+        raise ValueError("Previous trial checksum mismatch")
+    return index
 
 
 def perform(state, root, graphs, start):
@@ -443,9 +465,7 @@ def perform(state, root, graphs, start):
     prior = root / ".cache/sources.sqlite3"
     staged = {}
     if previous:
-        prior = state / previous["run_id"] / "sources.sqlite3"
-        if sha(prior) != previous["index_sha256"]:
-            raise ValueError("Previous trial checksum mismatch")
+        prior = previous_index(state, previous, release)
     else:
         staged = first_inputs(state, day)
 
@@ -478,15 +498,8 @@ def perform(state, root, graphs, start):
         # of this report inside /state. No serving path is modified.
         work.rename(state / run_id)
         save_json(state / "latest.json", report)
-    keep = {run_id, previous.get("run_id")}
-    for path in state.glob("trial-*"):
-        if (
-            path.name not in keep
-            and re.fullmatch(r"trial-[0-9]{8}T[0-9]{12}", path.name)
-            and (path / "report.json").is_file()
-            and not path.is_symlink()
-        ):
-            shutil.rmtree(path)
+    # Only ops.retention has the candidate lock, deployment bindings and
+    # mount inventory required to remove completed observations safely.
     return report
 
 

@@ -166,15 +166,39 @@ def build(base, trial, out, report):
     return audit
 
 
+def project_reviewed_links(db, evidence):
+    from estleg.reviewed_links import check_index
+    from ops.curia_projection import index_interpretations
+
+    check_index(db)
+    with db:
+        added = index_interpretations(db, evidence)
+        if added:
+            day, coverage = db.execute(
+                "SELECT as_of,coverage FROM inventory WHERE source='curia'"
+            ).fetchone()
+            db.execute("DELETE FROM inventory WHERE source='curia'")
+            builder._mark(db, "curia", day, coverage)
+        check_index(db)
+    return added
+
+
 if __name__ == "__main__":
+    from estleg.reviewed_links import check_index
+    from ops.curia_projection import load_evidence
+
     job = Path("/job")
     info = read(Path("/trial/report.json"))
+    # The rich records below replace the sparse trial rows. Check both
+    # independently so a broken trial cannot be hidden by that replacement.
+    with closing(sqlite3.connect("file:/trial/sources.sqlite3?mode=ro&immutable=1", uri=True)) as db:
+        check_index(db, trial=True)
     result = build(
         Path("/work") / INDEX, Path("/trial/sources.sqlite3"), job / "sources.sqlite3", info
     )
-    from estleg.reviewed_links import check_index
-
-    with closing(sqlite3.connect("file:/job/sources.sqlite3?mode=ro&immutable=1", uri=True)) as db:
-        check_index(db)
+    evidence, _, _ = load_evidence(Path("/work/krr_outputs"))
+    with closing(sqlite3.connect("file:/job/sources.sqlite3?mode=rw", uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        result["curia"]["interpretations_added"] = project_reviewed_links(db, evidence)
     (job / "derivation.json").write_text(json.dumps(result, sort_keys=True))
     print("Candidate source inventory verified", flush=True)

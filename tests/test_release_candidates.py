@@ -189,7 +189,9 @@ def evidence():
     results = {k: dict(status="pass", started=TIME, completed=TIME) for k in c.jobs()}
     results["invariants"].update(passed=95)
     results["json"].update(files=3, errors=0, warnings=0, release_catalogue=4, embedded_catalogue=4)
-    results["parity"].update(ref="new", rollback_ref="old")
+    results["parity"].update(
+        ref="new", rollback_ref="old", reviewed_links=84, rollback_reviewed_links=84
+    )
     return results
 
 
@@ -198,6 +200,10 @@ def test_all_pass_means_review_only_and_does_not_override_blockers():
     assert len(c.jobs()) == 18
     results = evidence()
     assert c.assess(report, results, [], {}) == []
+    for field in ("reviewed_links", "rollback_reviewed_links"):
+        del results["parity"][field]
+        assert c.assess(report, results, [], {}) == ["checks_incomplete"]
+        results["parity"][field] = 84
     report.update(status="partial", fallback=["eis"])
     results["freshness"]["changed_xml"] = ["PS"]
     results["invariants"]["skipped"] = 1
@@ -453,7 +459,7 @@ def test_loads_previous_graphs_separately_only_if_needed(tmp_path, monkeypatch, 
 
     def probe(path, ns, log):
         probes.append(path.name)
-        return {"graphs": {"laws": 1}, "ref": path.name}
+        return {"graphs": {"laws": 1}, "ref": path.name, "reviewed_links": 84}
 
     monkeypatch.setattr(services, "load", load)
     monkeypatch.setattr(services, "isolated_fuseki", server)
@@ -461,6 +467,7 @@ def test_loads_previous_graphs_separately_only_if_needed(tmp_path, monkeypatch, 
     result = services.qualify(new, old)
     assert probes == ["new", "old"] and imports == (["new"] if same else probes)
     assert result["rollback_ref"] == "old" and result["status"] == "pass"
+    assert result["reviewed_links"] == result["rollback_reviewed_links"] == 84
     assert not list(tmp_path.glob("probe-*"))
 
 

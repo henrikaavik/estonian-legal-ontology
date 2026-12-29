@@ -297,7 +297,8 @@ def qualify(release, parent):
             ref=tested["ref"],
             rollback_ref=before["ref"],
             shared_import=same,
-            reviewed_links=tested.get("reviewed_links"),
+            reviewed_links=tested["reviewed_links"],
+            rollback_reviewed_links=before["reviewed_links"],
         )
     except Exception:
         state["status"] = "failed"

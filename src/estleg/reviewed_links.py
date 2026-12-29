@@ -102,6 +102,15 @@ EXPECTED = {(d, a) for d, a, *_ in LINKS}
 EXCLUDED = {(d, o) for d, _, _, o, _ in LINKS if o}
 DOCS = {d: e for d, _, e, *_ in LINKS}
 ACTS = {a for _, a in EXPECTED}
+INTERPRETATIONS = {(d, a) for d, a, _, _, methods in LINKS if "I" in methods}
+# This fixture also runs standalone in the MCP container. The channel of
+# the original misprint can differ from evidence for the corrected act.
+TITLE_ERRORS = {"62007CJ0187", "62012CC0475", "62012CJ0475"}
+CORRECTIONS = {
+    (d, old, a): "title-regex" if d in TITLE_ERRORS else "full-text"
+    for d, a, _, old, _ in LINKS
+    if old
+}
 
 
 def require(ok, label):
@@ -111,14 +120,17 @@ def require(ok, label):
 
 def check_document(row, doc):
     refs = set(row.get("references_eu_law", []))
+    interpretations = set(row.get("interprets_eu_law", []))
     require(row.get("graph_id") == "estleg:EUCJ_" + doc and row.get("ecli") == DOCS[doc], doc)
     for d, a in EXPECTED:
         if doc == d:
             require("estleg:EU_" + a in refs, f"missing {doc} -> {a}")
+            if "estleg:EU_" + a in interpretations:
+                require((d, a) in INTERPRETATIONS, f"unexpected interpretation {doc} -> {a}")
     for d, a in EXCLUDED:
         if doc == d:
             require(
-                "estleg:EU_" + a not in refs | set(row.get("interprets_eu_law", [])),
+                "estleg:EU_" + a not in refs | interpretations,
                 f"retired {doc} -> {a}",
             )
 
@@ -132,11 +144,14 @@ def details(db, source, code, *, live=False):
     return json.loads(row[0])
 
 
-def check_index(db):
+def check_index(db, *, trial=False):
     for d in DOCS:
         check_document(details(db, "curia", d), d)
     for a in ACTS:
-        require(details(db, "eurlex", a).get("graph_id") == "estleg:EU_" + a, a)
+        row = details(db, "eurlex", a)
+        # Fresh title lists are sparse. A supplied graph ID must match.
+        if not trial or "graph_id" in row:
+            require(row.get("graph_id") == "estleg:EU_" + a, a)
 
 
 def preserve_trial(db):
@@ -145,42 +160,61 @@ def preserve_trial(db):
         base = details(db, "curia", doc, live=True)
         check_document(base, doc)
         row = details(db, "curia", doc)
-        for key in ("ecli", "graph_id", "references_eu_law"):
-            row[key] = base[key]
-        check_document(row, doc)
+        for key in ("ecli", "graph_id"):
+            require(row.setdefault(key, base[key]) == base[key], f"conflicting {key} {doc}")
+        row["references_eu_law"] = sorted(
+            set(base["references_eu_law"]) | set(row.get("references_eu_law", []))
+        )
         db.execute(
             "UPDATE main.records SET details=? WHERE source='curia' AND identifier=?",
             (json.dumps(row, ensure_ascii=False, sort_keys=True), doc),
         )
     for a in ACTS:
         require(details(db, "eurlex", a, live=True).get("graph_id") == "estleg:EU_" + a, a)
-        details(db, "eurlex", a)
+    check_index(db, trial=True)
     return len(EXPECTED)
 
 
-async def check_mcp(call):
+async def check_mcp(call, db=None):
     async def lookup(source, code):
         result = await call("search_source_records", {"source": source, "query": code, "limit": 1})
         (row,) = result.get("result", result)["results"]
         require(row["identifier"] == code, code)
         return row
 
+    async def cases(a, **filters):
+        hits = {}
+        while True:
+            args = dict(celex=a, limit=500, offset=len(hits), **filters)
+            page = (await call("eu_case_law_for_directive", args))["result"]
+            if len(page) == 1 and set(page[0]) == {"note"}:
+                break
+            for item in page:
+                key = item["ecli_or_celex"]
+                require(key not in hits, "duplicate MCP case " + key)
+                hits[key] = item
+            if len(page) < args["limit"]:
+                break
+        return hits
+
     for d in DOCS:
-        check_document(await lookup("curia", d), d)
-    for a in ACTS:
+        document = await lookup("curia", d)
+        check_document(document, d)
+        if db is not None:
+            indexed = details(db, "curia", d)
+            for key in ("references_eu_law", "interprets_eu_law"):
+                require(set(document.get(key, [])) == set(indexed.get(key, [])), f"MCP {key} {d}")
+    for a in sorted(ACTS):
         require((await lookup("eurlex", a))["graph_id"] == "estleg:EU_" + a, a)
-        response = await call(
-            "eu_case_law_for_directive",
-            {"celex": a, "evidence": "reviewed-reference", "limit": 500},
-        )
-        hits = {item["ecli_or_celex"]: item for item in response["result"]}
+        hits = await cases(a, evidence="reviewed-reference")
         for d, target, ecli, old, methods in LINKS:
             if target != a:
                 continue
             row = hits.get(ecli, {})
             found = set(row.get("evidence", []))
             require(
-                "reviewed-reference" in found and all(METHODS[m] in found for m in methods),
+                "reviewed-reference" in found
+                and found.intersection(METHODS.values()) == {METHODS[m] for m in methods},
                 f"MCP {d} -> {a}",
             )
             if old:
@@ -191,22 +225,15 @@ async def check_mcp(call):
                         correction.get("original"),
                         correction.get("corrected"),
                     )
-                    == (d, old, a),
+                    == (d, old, a)
+                    and correction.get("method") == CORRECTIONS[d, old, a],
                     "lost correction " + d,
                 )
-    for a in {code for _, code in EXCLUDED}:
-        page = await call("eu_case_law_for_directive", {"celex": a, "limit": 500})
-        hits = page["result"]
-        # The public tool encodes an empty search as a single note.
-        if len(hits) == 1 and set(hits[0]) == {"note"}:
-            continue
+    for a in sorted({code for _, code in EXCLUDED}):
+        hits = await cases(a)
         require(
-            len(hits) < 500
-            and not (
-                {r["ecli_or_celex"] for r in hits}
-                & {DOCS[d] for d, target in EXCLUDED if target == a}
-            ),
-            "ambiguous or retired " + a,
+            not hits.keys() & {DOCS[d] for d, target in EXCLUDED if target == a},
+            "retired " + a,
         )
     return len(EXPECTED)
 
@@ -225,7 +252,11 @@ def check_graph(query):
     found = set()
     for row in rows:
         d, a = row["id"]["value"], row["celex"]["value"]
-        if (d, a) in EXPECTED:
+        pair = (
+            row["doc"]["value"].removeprefix(ns + "EUCJ_"),
+            row["act"]["value"].removeprefix(ns + "EU_"),
+        )
+        if (d, a) in EXPECTED or pair in EXPECTED:
             require(
                 row["doc"]["value"] == ns + "EUCJ_" + d
                 and row["act"]["value"] == ns + "EU_" + a
@@ -245,7 +276,8 @@ def check_graph(query):
     require(EXPECTED <= pairs("?a ^d:references ?d"), "inverse references")
     for code, prop in PREDICATES.items():
         required = {(d, a) for d, a, _, _, tags in LINKS if code in tags}
-        require(required <= pairs("?d d:references ?a ; e:" + prop + " ?a"), "missing " + prop)
+        actual = pairs("?d d:references ?a ; e:" + prop + " ?a")
+        require(actual & EXPECTED == required, "incorrect " + prop)
     values = " ".join(f"(e:EUCJ_{d} e:EU_{a})" for d, a in EXCLUDED)
     require(not pairs("VALUES (?d ?a) { " + values + " } ?d ?p ?a"), "retired graph target")
     return len(found)

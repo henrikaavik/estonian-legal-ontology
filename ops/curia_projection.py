@@ -6,7 +6,17 @@ import json
 import re
 import sqlite3
 
-from estleg.reviewed_links import ACTS, EXCLUDED, EXPECTED, METHODS, PREDICATES, require
+from estleg.reviewed_links import (
+    ACTS,
+    CORRECTIONS,
+    EXCLUDED,
+    EXPECTED,
+    INTERPRETATIONS,
+    METHODS,
+    PREDICATES,
+    details,
+    require,
+)
 
 NS = "https://w3id.org/estleg/"
 CURIA = f"<{NS}graph/curia>"
@@ -28,8 +38,18 @@ def load_evidence(root):
             )
     report = json.loads((folder / "curia_eu_link_report.json").read_bytes())
     approved = {(d, a) for d, targets in report["reviewed_references"].items() for a in targets}
-    retired = {(r["document"], r["original"], r["method"]) for r in report["reference_corrections"]}
-    require(EXPECTED <= approved and EXCLUDED <= {(d, a) for d, a, _ in retired}, "review report")
+    corrections = {
+        (r["document"], r["original"], r["corrected"], r["method"])
+        for r in report["reference_corrections"]
+    }
+    known = {(d, old, target, method) for (d, old, target), method in CORRECTIONS.items()}
+    require(
+        EXPECTED <= approved
+        and not EXCLUDED & approved
+        and {(d, a, t, m) for d, a, t, m in corrections if (d, a) in EXCLUDED} == known,
+        "review report",
+    )
+    retired = {(d, a, m) for d, a, _, m in corrections}
     uri = (root / ".cache/sources.sqlite3").as_uri() + "?mode=ro&immutable=1"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -42,6 +62,26 @@ def load_evidence(root):
         }
     require(ACTS <= targets, "missing directives")
     return ev, targets, retired
+
+
+def index_interpretations(db, evidence):
+    """Keep the candidate search index consistent with the typed graph projection."""
+    changed = 0
+    for doc, act in sorted(INTERPRETATIONS):
+        methods = evidence["by_act"].get(act, {}).get(doc, [])
+        require("cellar-interprets" in methods, f"unproven interpretation {doc} -> {act}")
+        row = details(db, "curia", doc)
+        key = "estleg:EU_" + act
+        require(key in row["references_eu_law"], "unreviewed interpretation")
+        targets = set(row.get("interprets_eu_law", []))
+        if key not in targets:
+            row["interprets_eu_law"] = sorted(targets | {key})
+            db.execute(
+                "UPDATE main.records SET details=? WHERE source='curia' AND identifier=?",
+                (json.dumps(row, ensure_ascii=False, sort_keys=True), doc),
+            )
+            changed += 1
+    return changed
 
 
 def project(rows, evidence, targets, retired):

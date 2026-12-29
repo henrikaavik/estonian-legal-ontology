@@ -365,8 +365,10 @@ def start(today):
     q.save(work / "trial.json", report)
     q.save(work / "context.json", dict(parent=base.name, trial=trial.name, blockers=blocks))
     ticket = release_switch.parent_ticket(base, name)
-    require(not ticket["split"] and ticket["mcp"]["snapshot"] == baseline["snapshot"],
-            "mcp_baseline_changed")
+    require(
+        not ticket["split"] and ticket["mcp"]["snapshot"] == baseline["snapshot"],
+        "mcp_baseline_changed",
+    )
     q.save(work / "observed.json", ticket)
     print(q.now(), "materialize", name, flush=True)
     evidence = prepare(base, inputs, release, trial, report)
@@ -415,6 +417,8 @@ def assess(report, results, flags, evidence):
     if evidence.get("eurlex", {}).get("title_review"):
         blockers.add("eurlex_titles")
     parity = results.get("parity", {})
+    if parity.get("reviewed_links") != 84 or parity.get("rollback_reviewed_links") != 84:
+        blockers.add("checks_incomplete")
     if (
         parity.get("status") != "pass"
         or not parity.get("rollback_ref")

@@ -101,7 +101,7 @@ async def check_mcp(db):
                 "MCP provision mismatch",
             )
         reviewed_links.check_index(db)
-        n = await reviewed_links.check_mcp(call)
+        n = await reviewed_links.check_mcp(call, db)
         print(f"MCP reviewed links {n}", file=sys.stderr, flush=True)
         return len(actual)
 
