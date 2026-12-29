@@ -22,7 +22,14 @@ MCP checks each request. An accepted request can finish after revocation. The pe
 
 The worker runs `python -Bu -m estleg.trial_updater serve`. Use a separate service with read-only `/baseline` and `/graphs` and writable `/state`. The worker schedules itself. Keep inbound ports closed. It requires 15 GiB free to start and 12 GiB between sources. The two most recent completed trials are retained.
 
-Place the authorized full EIS export at `/state/inbox/eis/YYYY-MM-DD.json` using the actual observation date. Check `source`, `as_of`, `totals` and all three stages in `rows`. Copy to a temporary file first and rename on the same filesystem. See [incomplete sources](updates.md).
+After the first completed trial, validate an authorized same-day EIS export inside the updater container. Supply the file on standard input. Verify the three stage totals, additions, changes and digest against the delivery record.
+
+```bash
+python -B -m estleg.stage_eis < export.json
+python -B -m estleg.stage_eis --stage < export.json
+```
+
+The second command repeats validation and installs the file at `/state/inbox/eis/YYYY-MM-DD.json`. It refuses to overwrite a different file for that day. Missing identifiers or initiation dates after the observation date stop intake. Staging does not start a trial. If delivery follows the morning run, run a new trial on the same day and recheck the candidate inputs. Without a verified export the worker retains the previous entries and observation date, and publication stays on hold. See [incomplete sources](updates.md).
 
 ## Backup and recovery
 

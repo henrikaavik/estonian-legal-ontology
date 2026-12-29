@@ -13,6 +13,7 @@ import requests
 from estleg.estleg_common import assert_allowed_http_url
 
 EIS_HOME = "https://eelnoud.valitsus.ee/main"
+MAX_BYTES = 64_000_000
 PHASES = ("publicConsult", "review", "submission")
 _LIST = "m.f0.menu.f1.list"
 _FORM = _LIST + ".form."
@@ -150,7 +151,7 @@ def import_snapshot(path, day: str) -> dict:
         path.parent.is_symlink()
         or path.is_symlink()
         or not path.is_file()
-        or path.stat().st_size > 64_000_000
+        or path.stat().st_size > MAX_BYTES
     ):
         raise ValueError("Missing or invalid EIS snapshot")
     payload = json.loads(path.read_bytes())

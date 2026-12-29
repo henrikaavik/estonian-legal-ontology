@@ -22,7 +22,14 @@ MCP kontrollib võtit igal päringul. Juba lubatud päring võib pärast tühist
 
 Tööprotsessi käsk on `python -Bu -m estleg.trial_updater serve`. Kasuta eraldi teenust, lugemisõigusega `/baseline` ja `/graphs` köiteid ning kirjutatavat `/state` köidet. Ajastaja on juba protsessis. Jäta sisendpordid suletuks. Käivitamiseks vajab töö 15 GiB vaba ruumi, allikate vahel vähemalt 12 GiB. Alles jääb kaks viimast lõpetatud proovikäiku.
 
-EIS-i lubatud täisfail paiguta kujul `/state/inbox/eis/YYYY-MM-DD.json`. Kasuta tegelikku vaatluspäeva. Kontrolli `source`, `as_of`, `totals` ning kõiki kolme etappi väljal `rows`. Kopeeri esmalt ajutise nime alla ja nimeta samal failisüsteemil ümber. Vaata [puudulike allikate käsitlust](updates.md).
+Pärast esimest lõpetatud proovikäiku kontrolli sama päeva lubatud EIS-i täisväljavõtet uuendaja konteineris. Anna fail käsule standardsisendina. Võrdle kolme etapi kirjete arvu, lisandusi, muudatusi ja kontrollsummat saatedokumendiga.
+
+```bash
+python -B -m estleg.stage_eis < export.json
+python -B -m estleg.stage_eis --stage < export.json
+```
+
+Teine käsk kordab kontrolli ning paigutab faili asukohta `/state/inbox/eis/YYYY-MM-DD.json`. Sama päeva teistsugust faili üle ei kirjutata. Kui mõni varasem tunnus puudub või algatamise kuupäev on vaatluspäevast hilisem, jääb fail vastu võtmata. Käsk ei käivita uuendust. Pärast hommikust proovi saadud faili jaoks käivita samal päeval uus proov ja kontrolli kandidaadi sisendeid uuesti. Ilma kinnitatud väljavõtteta säilivad varasemad kirjed ja nende vaatluskuupäev ning avaldamine jääb ootele. Vaata [puudulike allikate käsitlust](updates.md).
 
 ## Varundamine ja taastamine
 

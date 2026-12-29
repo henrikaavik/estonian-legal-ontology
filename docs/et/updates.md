@@ -16,7 +16,7 @@
 | --- | --- |
 | Riigi Teataja | Muutmata sätteid kasutatakse uuesti ainult samade tunnuste ja kontrollitud XML-räsi korral. Uus redaktsioon vajab kehtivat XML-i. |
 | EIS | Vajalik on sama päeva lubatud täisväljavõte kolmest menetlusetapist. Puudumisel on olek `awaiting_authorized_export`. Uuendaja säilitab eelmise seisu. RSS-i lühiloendist ei piisa. |
-| Õiguskantsler | Kontrollitakse loendi esimest lehte, kuni 20 kirjet. Lehelt kadumine ei tõenda kustutamist. |
+| Õiguskantsler | Esimese lehe 20 kirjest välja langenud seisukohta kontrollitakse teisel lehel. Kui tunnus, pealkiri, kuupäev ja link kattuvad ning esimene leht on korduspäringul sama, märgitakse liikumine väljaga `rotated`. Kinnitamata muutus peatab avaldamise. |
 | Riigikohus | Kui sama dokumenditunnus esineb mitmel otsingulehel, loetakse aasta uuesti. Lahendi päringus kasutatakse koos kohtuasja numbrit ja dokumenditunnust. |
 | CURIA | Uuendaja ühendab CELLARi klassi- ja liigipäringu tulemused. Puuduvaid CELEXi tunnuseid kontrollib ta esmalt eestikeelse pealkirja ja seejärel ametliku dokumendikirje järgi. |
 | EUR-Lex | Uuendaja kontrollib eraldi varasemaid tunnuseid, mis puuduvad põhiaktide loendist. Nende hulgas võib olla parandusi. Kui tunnuseid jääb puudu, säilib eelmine kontrollitud loend. |
