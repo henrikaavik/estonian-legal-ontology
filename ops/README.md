@@ -125,6 +125,21 @@ journalctl -u estleg-candidate.service
 | `checks/` | Väljaande kontrollifailid koos `checks.json`-iga / Sealed release references and `checks.json` |
 | `ready.json` | `baseline` and `run_id` from the trial, `trial` = index SHA-256, `snapshot` = SHA-256 of `snapshot/SHA256SUMS`, `checks` = SHA-256 of `checks/checks.json` |
 
+### RIK-i failivahetus ja uued ELi aktid / RIK replacements and new EU acts
+
+**ET.** Käivita allolevad käsud serveris eraldi konteinerites. Alusväljaanne asub kirjutuskaitstult kaustas `/parent`, valminud proov kaustas `/trial/$RUN`. Esimene käsk kontrollib RIK-i faile ning küsib kuni 50 uue ELi akti andmed ja EuroVoci märksõnad. Ühenda esimese käigu väljund teisele kirjutuskaitstult kausta `/evidence`. Teine käsk töötab võrguta. Anna kummalegi uus kirjutatav kaust `/job`. Kui lahendi tekst või akti pealkiri muutub, on vaja põhjalikumat ülevaatust.
+
+**EN.** Run each command in its own server container with the sealed release at `/parent` and the completed trial at `/trial/$RUN`, both read-only. The first rechecks RIK and fetches metadata and EuroVoc subjects for up to 50 new primary EU acts. Mount its output read-only at `/evidence` for the second command. Run the second container offline. Give each container a fresh writable `/job`. Changed decision text or act titles need a separate review.
+
+```bash
+python3 -B -m ops.source_delta capture "/trial/$RUN"
+python3 -B -m ops.source_delta build "/trial/$RUN"
+```
+
+**ET.** Võrdle väljundit `/job/snapshot` alusväljaandega. Kontrolli seoseid, uute direktiivide ülevõtmist ja indeksi vastavust graafidele. Koosta sõltumatud kontrollifailid ning seo pakett ülal kirjeldatud prooviga. Käsud ei loo faili `ready.json` ega avalda andmeid.
+
+**EN.** Compare `/job/snapshot` with the parent. Check links, transposition of new directives and index-to-graph agreement. Prepare independent reference inputs and bind the package to the trial as described above. Neither command creates `ready.json` or publishes data.
+
 ### Taastamine / Recovery
 
 **ET.** Esimene käsk avab terviklikkuse kontrolli läbinud arhiivi ainult uues kaustas `restored/<id>/`. Teine kontrollib eelmise väljaande faile ja ühenduste kirjet. Kumbki käsk ei peata teenuseid. Muutunud või lahknev alusväljaanne keelab päris tagasipöördumise.

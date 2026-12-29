@@ -62,6 +62,12 @@ Kui RIK-i loendite kaustas on fail `date`, peab selles olev kuupäev vastama par
 
 Graafist uuendamine peatub, kui mõne allika kuupäev on olemasolevas indeksis uuem. Nii graafist uuendamine kui ka indeksi täisehitus jätavad senise indeksi alles, kui mõni varasem RIK-i või CELEX-i tunnus puudub. Kontrolli puuduvaid tunnuseid ka siis, kui kirjete koguarv on sama.
 
+### Kontrollitud muudatused proovikäigus
+
+Iganädalane proov tunneb ära RIK-i failivahetuse, kui kohtuasja numbrile vastab üksainus lahend. Uuendaja pärib uuesti kogu aasta loendi ning võrdleb kohtuasja numbrit, kuupäeva ja lahendi liiki. Nii vana kui ka uus link peavad osutama uuele failile ja tagastama täpselt sama teksti nagu kontrollitud väljaandes. Proov salvestab mõlemad failitunnused lahendi püsivast graafitunnusest eraldi. Ühise kohtuasja numbri, tekstimuutuse või puuduva tõendi korral tuleb muudatus üle vaadata.
+
+EUR-Lexi uuendaja kontrollib üksnes ingliskeelse pealkirjaga direktiiviviiteid eraldi. Kui täpsete CELEX-päringute järel on eestikeelses loendis veel üksikuid lünki, võib need täita vastava CELLAR-i XML-kirje põhjal. Puuduv pealkiri, teine dokument või keel ja kärbitud koondloend peatavad uuenduse. Uute õigusaktide ja asendatud failide korral vajab kandidaat [üle vaadatud graafisisendeid](../../ops/README.md).
+
 ## Kuidas tekib järgmine kandidaat?
 
 Server alustab kell **07.30 Eesti aja järgi** pärast aktiivse väljaande kontrolle.

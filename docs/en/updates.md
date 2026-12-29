@@ -62,6 +62,12 @@ If the RIK inventory directory contains a `date` file, its date must match `--as
 
 The graph refresh stops if the existing index has a newer observation for any of the three sources. Both the graph refresh and a full index rebuild keep the previous index intact if a RIK or CELEX identifier disappears. Investigate missing identifiers even when the record count stays the same.
 
+### Verified changes in the trial
+
+The weekly trial can recognise a replacement RIK file for a unique decision. It repeats the whole year and checks the case, date and decision type. Both file links must identify the new file and return the exact text of the sealed decision. The trial records the two file IDs separately from the permanent graph identifier. Shared case numbers, changed text or missing proof require review.
+
+EUR-Lex rechecks English-only directive references separately. After exact CELEX queries, a small gap in the Estonian list can be resolved by a matching CELLAR XML notice. A missing title, another work or language, or a truncated bulk listing still blocks acceptance. New acts and file replacements require [reviewed graph inputs](../../ops/README.md) before the candidate can be built.
+
 ## How is the next candidate built?
 
 At **07:30 Tallinn time**, after the live release checks, a separate host job runs.

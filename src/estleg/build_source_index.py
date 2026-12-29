@@ -26,6 +26,7 @@ from requests import RequestException
 
 from estleg import (
     cellar_inventory,
+    curia_notices,
     eis_listings,
     law_structure,
     riigiteataja_common as rt,
@@ -355,6 +356,7 @@ def supplement_cellar(
         # These targets have a separate, freshly verified inventory. They
         # are absent from the Estonian bulk query by design.
         references = _reference_titles(folder)
+        (folder / "eurlex-notices.json").unlink(missing_ok=True)
         # Exclude these from both sides of the bulk-loss calculation. A
         # growing English inventory must not increase the Estonian budget.
         previous = previous - references.keys()
@@ -364,6 +366,12 @@ def supplement_cellar(
     confirmed = {}
     if not _bulk_gap_too_large(source, previous, missing):
         confirmed = cellar_inventory.confirm_gaps(missing)
+        unresolved = missing - confirmed.keys()
+        if source == "eurlex" and unresolved and all(
+            curia_notices.ACT.fullmatch(key) for key in unresolved
+        ):
+            notices = curia_notices.reconcile(folder, unresolved, legislation=True)
+            confirmed.update({key: row["title"] for key, row in notices.items()})
     if report:
         path = folder / f"{source}-missing.json"
         unresolved = missing - confirmed.keys()

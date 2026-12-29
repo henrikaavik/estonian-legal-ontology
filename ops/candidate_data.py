@@ -14,6 +14,7 @@ import sqlite3
 
 from estleg import build_source_index as builder
 from estleg.check_rt_release import expected_revisions
+from estleg.eurlex_common import graph_act_title
 from ops.quality import SOURCES, digest, read
 
 RICH = ("riigikohus", "eurlex", "curia")
@@ -45,9 +46,23 @@ def compare(source, old, new):
                 old[1] == new[1] and all(before.get(k) == after.get(k) for k in ("date", "kind")),
                 "riigikohus: changed decision needs graph generation",
             )
+            if "replacement" in after:
+                # The trial holds the new file ID. Only the reviewed graph
+                # can supply its permanent IRI and enriched metadata.
+                proof = after["replacement"]
+                require(
+                    before["graph_id"] == proof["graph_id"]
+                    and before["canonical_object_id"] == new[0]
+                    and before["has_full_text"] is True
+                    and before["url"] == after["url"]
+                    and proof["previous"] != new[0],
+                    "riigikohus: replacement differs from verified identity",
+                )
         if source == "eurlex" and old[1] != new[1]:
-            # The graph generator stores only the first 500 characters.
-            if len(old[1]) == 500 and old[1] == new[1].strip()[:500]:
+            # The graph clips first. The rich index then trims whitespace,
+            # including a non-breaking space at the display boundary.
+            rendered = graph_act_title(new[1])
+            if len(rendered) == 500 and old[1] in (rendered, rendered.rstrip()):
                 return "clipped_titles"
             return "title_review"
         return None
