@@ -165,6 +165,10 @@ ESTLEG_BUILD_EVALUATION_DATE="$OVERLAY_DATE" python3 -B -m ops.repair_rt
 
 **EN.** Review the replacement files in `/job/patch` and the ID mapping in `/job/repair.json`. Compare sections, event IDs, provision links and the combined graph. Apply the files to a separate candidate, re-export changed graphs, bind the check inputs to the new manifest and rerun all 18 checks and the rollback rehearsal. Retain the original archive. The command cannot approve or publish data.
 
+**ET.** Kanna kausta `/job/patch` sisu kandidaadi `krr_outputs` alla koos määruse pöördviitega `estleg:amendedBy`. XML-vahemäluga töökoopias kopeeri ka `/job/cache` sisu töökoopia juurkausta. Kontrolli faili `law.cache_file` asukohas enne XML-arhiivi koostamist. Uuenda ka faili `graphs/counts.json` kontrollsummat teenuse kontrollskriptis. Enne avaldamist lisa `amendment.replaced` vanad ja uued tunnused [väljalaskemärkmetesse](../docs/RELEASE_NOTES.md) jaotise **Action** alla. Ülevaatuse siseandmed jäävad privaatseks.
+
+**EN.** Apply `/job/patch` under the candidate's `krr_outputs`, including the regulation's inverse `estleg:amendedBy` link. For workspaces with an XML cache, also copy the contents of `/job/cache` to the workspace root. Verify the file at `law.cache_file` against the new digest before building the XML archive. Refresh the service checker's digest of `graphs/counts.json` too. Before publishing, list the old and new IDs from `amendment.replaced` as an **Action** in the [release notes](../docs/RELEASE_NOTES.md). Keep the rest of the audit private.
+
 ### Taastamine / Recovery
 
 **ET.** Esimene käsk avab terviklikkuse kontrolli läbinud arhiivi ainult uues kaustas `restored/<id>/`. Teine kontrollib eelmise väljaande faile ja ühenduste kirjet. Kumbki käsk ei peata teenuseid. Muutunud või lahknev alusväljaanne keelab päris tagasipöördumise.

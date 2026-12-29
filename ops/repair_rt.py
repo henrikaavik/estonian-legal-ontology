@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import closing
-from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -37,6 +36,56 @@ def fingerprint(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def rt_date(value):
+    day = history.parse_date(value)
+    require(day, "Invalid RT date")
+    return day
+
+
+def advance_version(before, after):
+    """Match the RT history exactly except for one advancing final version."""
+
+    def entries(root):
+        result = []
+        for block in root.findall("./{*}metaandmed"):
+            numbers = block.findall("{*}metaandmedVersioon")
+            dates = block.findall("{*}metaandmedVersioonKuupaev")
+            require(numbers and len(numbers) == len(dates), "Incomplete metadata history")
+            for number, day in zip(numbers, dates, strict=True):
+                require((number.text or "").isdecimal(), "Invalid metadata version")
+                result.append((block, number, day))
+        require(result, "Missing metadata history")
+        return result
+
+    old, new = entries(before), entries(after)
+    prev, a, start = old[-1]
+    block, b, end = new[-1]
+    require(
+        len(new) in (len(old), len(old) + 1)
+        and int(b.text) > int(a.text)
+        and rt_date(end.text) > rt_date(start.text),
+        "Unexpected metadata version",
+    )
+    if len(new) == len(old):
+        a.text, start.text = b.text, end.text
+    elif block is new[-2][0]:
+        # A new pair in the same block must contain plain scalar fields only.
+        for field in (b, end):
+            require(
+                not field.attrib and not len(field) and not (field.tail or "").strip(),
+                "Unexpected metadata field",
+            )
+            block.remove(field)
+    else:
+        # RT usually appends an entire metaandmed block. Validate all its
+        # other fields against the previous version before excluding it.
+        b.text, end.text = a.text, start.text
+        require(not (block.tail or "").strip(), "Unexpected metadata text")
+        block.tail = prev.tail
+        require(ET.tostring(block) == ET.tostring(prev), "Unreviewed metadata change")
+        after.remove(block)
+
+
 def verify_revision(old, new):
     """Allow only an advancing metadata version and one repaired duplicate ID."""
     before, after = parse_xml(old), parse_xml(new)
@@ -45,15 +94,7 @@ def verify_revision(old, new):
         meta == parse_act_metadata(after) and meta["documentType"] == "seadus",
         "Law revision changed",
     )
-    for field, parse in (
-        ("metaandmedVersioon", int),
-        ("metaandmedVersioonKuupaev", date.fromisoformat),
-    ):
-        path = "./{*}metaandmed/{*}" + field
-        (a,) = before.findall(path)
-        (b,) = after.findall(path)
-        require(parse(b.text) > parse(a.text), "Unexpected metadata version")
-        a.text = b.text
+    advance_version(before, after)
     fixes = []
     for left, right in zip(before.iter(), after.iter(), strict=True):
         if left.attrib == right.attrib:
@@ -138,6 +179,14 @@ def refresh_law(src, dest, old, new):
         and previous == act["estleg:contentHash"] == entry["sha256"] == record["contentHash"],
         "Archived XML does not match all release inputs",
     )
+    cache = Path(entry.get("cacheFile") or "")
+    require(
+        cache.parent == Path("data/riigiteataja")
+        and cache.suffix == ".xml"
+        and cache.as_posix() == entry["cacheFile"]
+        and "\\" not in cache.name,
+        "Unsafe XML cache path",
+    )
     db_path = dest / ".cache/sources.sqlite3"
     db_path.parent.mkdir()
     shutil.copyfile(src / ".cache/sources.sqlite3", db_path)
@@ -146,6 +195,12 @@ def refresh_law(src, dest, old, new):
         with db:
             inventory = refresh_inventory(db, meta, sections, previous, current)
         require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "Integrity failure")
+    # The patch is rooted at krr_outputs. Keep repo-relative XML separately
+    # so it cannot accidentally enter a publicly served release snapshot.
+    cached = dest.parent / "cache" / cache
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    with cached.open("xb") as stream:
+        stream.write(new)
     entry.update(sha256=current, bytes=len(new))
     act["estleg:contentHash"] = record["contentHash"] = current
     save_json(dest / path, peep)
@@ -156,10 +211,28 @@ def refresh_law(src, dest, old, new):
         previous=previous,
         current=current,
         correction=fix,
+        cache_file=cache.as_posix(),
         sections=len(sections),
         inventory=inventory,
         file=path,
     )
+
+
+def update_inverse(target, replaced, new_id):
+    """Preserve unrelated links while merging the corrected event references."""
+    links = target.get("estleg:amendedBy", [])
+    if isinstance(links, dict):
+        links = [links]
+    require(
+        isinstance(links, list)
+        and all(
+            isinstance(link, dict) and set(link) == {"@id"} and isinstance(link["@id"], str)
+            for link in links
+        ),
+        "Unexpected amendedBy value",
+    )
+    ids = [replaced.get(link["@id"], link["@id"]) for link in links]
+    target["estleg:amendedBy"] = [{"@id": key} for key in dict.fromkeys([*ids, new_id])]
 
 
 def repair_chain(doc, act, xml_path, amendment):
@@ -207,23 +280,31 @@ def repair_chain(doc, act, xml_path, amendment):
         "Ambiguous amendment history",
     )
     row = rows[0]
+    published = rt_date(published)
     ref = history._modern_rt_reference(part, published, article)
     require(
         row["rt_reference"] == ref
         and row["akt_viide"] == gid
         and row["entry_into_force"]
-        and row["entry_into_force"] == change["entryIntoForce"]
+        and row["entry_into_force"] == rt_date(change["entryIntoForce"])
         and row["publication_date"] == published,
         "Conflicting publication evidence",
     )
-    for marker in root.findall(".//{*}muutmismarge"):
+    expected_refs = set()
+    suffixes = {}
+    for marker, _, par, loige in history._iter_markers_with_context(root):
+        if par is not None:
+            provision = history._provision_ref(par, loige, suffixes)
+            require(provision is not None, "Unidentifiable amendment section")
+            expected_refs.add(provision)
         (entry,) = marker.findall("{*}avaldamismarge")
         require(
             all(
                 entry.findtext("{*}" + k) == publication.findtext("{*}" + k)
-                for k in ("RTosa", "RTartikkel", "avaldamineKuupaev", "aktViide")
+                for k in ("RTosa", "RTartikkel", "aktViide")
             )
-            and marker.findtext("{*}joustumine") == row["entry_into_force"],
+            and rt_date(entry.findtext("{*}avaldamineKuupaev")) == published
+            and rt_date(marker.findtext("{*}joustumine")) == row["entry_into_force"],
             "Distinct amendment markers",
         )
     require(
@@ -257,18 +338,21 @@ def repair_chain(doc, act, xml_path, amendment):
     )
     require(
         not stats.unresolved
-        and stats.provision_edges == len(events) - 1
+        and set(row["provision_refs"]) == expected_refs
+        and stats.refs_total == len(expected_refs)
         and len({n["@id"] for n in events}) == len(events),
         "Lost or ambiguous amendment target",
     )
     output = history.chain_document(prefix, header["dc:source"], [event])
+    replaced = {n["@id"]: event["@id"] for n in events}
+    update_inverse(target, replaced, event["@id"])
     return output, dict(
         xml=fingerprint(raw),
         proof=fingerprint(amendment),
         markers=len(events),
         targets=event["estleg:amends"],
         citation=ref,
-        replaced={n["@id"]: event["@id"] for n in events},
+        replaced=replaced,
     )
 
 
@@ -291,19 +375,32 @@ def build(src, evidence, work):
     require(tid and tid.isdecimal(), "Missing regulation identity")
     (peep,) = src.glob(f"regulations/kov/*/*_t{tid}_peep.json")
     chain = Path("amendments") / ("amendments_" + peep.name.removesuffix("_peep.json") + ".json")
+    regulation = read(peep)
     result, audit = repair_chain(
-        read(src / chain), read(peep), xml, (evidence / "amending.xml").read_bytes()
+        read(src / chain), regulation, xml, (evidence / "amending.xml").read_bytes()
     )
+    relative = peep.relative_to(src)
+    (dest / relative).parent.mkdir(parents=True)
+    save_json(dest / relative, regulation)
+    audit["regulation_file"] = relative.as_posix()
     (dest / "amendments").mkdir()
     save_json(dest / chain, result)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         tree = Path(tmp) / "krr_outputs"
         tree.mkdir()
         (tree.parent / "data").symlink_to(src.parent / "data")
+
+        # Path.rglob does not follow nested directory symlinks. Mirror the
+        # regulation folders so the builder can still resolve every other act.
+        def link_regulation(source, target):
+            original = Path(source)
+            Path(target).symlink_to(dest / relative if original == peep else original)
+
+        shutil.copytree(src / "regulations", tree / "regulations", copy_function=link_regulation)
         for folder in (Path("."), Path("amendments")):
             (tree / folder).mkdir(exist_ok=True)
             for path in (src / folder).iterdir():
-                if path.name in ("amendments", "combined_ontology.jsonld"):
+                if path.name in ("amendments", "regulations", "combined_ontology.jsonld"):
                     continue
                 replacement = dest / folder / path.name
                 (tree / folder / path.name).symlink_to(
