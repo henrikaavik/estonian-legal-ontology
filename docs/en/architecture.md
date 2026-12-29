@@ -15,11 +15,15 @@ flowchart TB
     P -->|"Claim key"| G[("Key registry")]
     A -->|"Limits and revocation"| G
     C["MCP client"] -->|"Bearer"| M["mcp.estleg.ee/mcp"]
+    W["estleg.ee/otsing"] -->|"POST /api/search"| P
+    P -->|"User key and provision query"| M
     M -->|"Check on each request"| G
     M --> B[("Usage counters")]
 ```
 
 The [portal](https://estleg.ee/) and [admin console](https://admin.estleg.ee/) run in one web process with separate Google clients, sessions and cookies. Only the configured verified identity can review applications. A portal account has no administrator access.
+
+[Web search](https://estleg.ee/otsing) uses the same portal. The web service forwards the key over HTTPS only to EstLeg MCP. It uses `search_laws` for titles, `explain_provision` for links and `get_provision` for section text. The portal rejects results from mixed releases. The browser combines the question and the sources.
 
 ## A shared release
 

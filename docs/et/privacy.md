@@ -10,6 +10,8 @@ Portaal talletab ka konto loomise aja. Haldaja näeb e-posti aadressi, taotlust,
 
 Konto kustutamisel tühistatakse sellega seotud võtmed ja aktiivsed seansid ning eemaldatakse profiil ja taotlused. Võtmete sündmused ja kasutusloendurid säilivad. Kui soovid üksnes võtit vahetada, tühista see ja [taotle uus](access.md).
 
+[Veebiotsing](https://estleg.ee/otsing) saadab EstLegile seaduse, paragrahvi, võimalikud kuupäevad ja võtme. Vormi kaudu sisestatud võtit ei salvestata ja portaal ei loo otsinguajalugu. MCP tehnilises logis võib säilida parameetrite räsi. Vaba küsimus jääb brauserisse. Kopeerimine paneb väljavõtte ja küsimuse sinu lõikelauale. Enne mujale kleepimist eemalda tundlik teave.
+
 ## Õigused sõltuvad andmekihist
 
 | Kiht | Mida enne kasutamist kontrollida |

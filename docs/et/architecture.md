@@ -15,11 +15,15 @@ flowchart TB
     P -->|"Võtme avamine"| G[("Võtmeregister")]
     A -->|"Piirid ja tühistamine"| G
     C["MCP-klient"] -->|"Bearer"| M["mcp.estleg.ee/mcp"]
+    W["estleg.ee/otsing"] -->|"POST /api/search"| P
+    P -->|"Kasutaja võti ja sätte päring"| M
     M -->|"Kontroll igal päringul"| G
     M --> B[("Kasutusloendurid")]
 ```
 
 [Portaal](https://estleg.ee/) ja [haldusliides](https://admin.estleg.ee/) töötavad samas veebiprotsessis. Neil on eraldi Google’i kliendid, seansid ja küpsised. Ainult seadistuses lubatud kinnitatud konto saab taotlusi üle vaadata. Tavakasutaja konto ei anna haldusõigusi.
+
+[Veebiotsing](https://estleg.ee/otsing) kasutab sama portaali. Veebiteenus edastab võtme HTTPS-i kaudu ainult EstLegi MCP-le. Nimeotsing kasutab tööriista `search_laws`, seosed tulevad tööriistast `explain_provision` ja tekst tööriistast `get_provision`. Portaal kontrollib, et kõik ühe otsingu tulemused pärineksid samast väljaandest. Küsimuse ja allikad ühendab brauser.
 
 ## Ühise väljaande ülesehitus
 

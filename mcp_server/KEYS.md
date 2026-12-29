@@ -9,7 +9,7 @@ The [hosted service](https://estleg.ee/) uses [managed keys](estleg_keys/). The 
 1. Visit [estleg.ee](https://estleg.ee/) and sign in with Google. The first sign-in creates a profile. Describe the intended use in 3–500 characters. Keep personal or confidential details out of the request.
 2. Check the same page for a decision. There is no email notification. A user can have one pending or approved request or one active or paused portal key at a time. The limit is five applications per account in a rolling 24-hour window.
 3. After approval, choose **Ava võti**. Save the result immediately. A second request cannot retrieve it. If the response is lost, revoke the key from the account and reapply.
-4. Configure a Streamable HTTP client for `https://mcp.estleg.ee/mcp` and supply `Authorization: Bearer <key>` through its secret settings. See [the connection guide](https://estleg.ee/kasutamine).
+4. Use [web search](https://estleg.ee/otsing) with your key or configure a Streamable HTTP client for `https://mcp.estleg.ee/mcp` and supply `Authorization: Bearer <key>` through its secret settings. See [the connection guide](https://estleg.ee/kasutamine).
 
 The user can withdraw a pending or approved request, revoke an issued key, or delete their account. Deletion revokes all associated keys, invalidates the account's live sessions and removes the profile and requests. Key activity records and counters remain.
 
@@ -26,6 +26,8 @@ Install `mcp_server[admin]` into the web runtime and deploy the `estleg_keys` pa
 ```sh
 python -Bu -m uvicorn estleg_keys.app:create_app --factory --host 0.0.0.0 --port 8080 --no-access-log --no-proxy-headers
 ```
+
+The public search route needs outbound HTTPS to `https://mcp.estleg.ee/mcp`. Keep Authorization headers and request bodies out of logs. Search uses the caller’s key. Set the proxy timeout above the 105-second upstream deadline.
 
 The two interfaces run in the same web process. Create two Google web clients, each allowing just its own JavaScript origin. Mount a private `/config/google.json` with these fields.
 
@@ -54,4 +56,4 @@ Back up accounts, grants, usage and configuration together to protected storage.
 
 ## Tests
 
-Run `python -m pytest -q mcp_server/tests/test_key_admin.py` with the development dependencies installed. These tests use separate temporary databases and locally signed test identities. They never require a production credential.
+Run `python -m pytest -q mcp_server/tests/test_key_admin.py mcp_server/tests/test_web_search.py` with the development dependencies installed. These tests use separate temporary databases and locally signed test identities. They never require a production credential.

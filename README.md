@@ -6,6 +6,7 @@ EstLeg seob Eesti ja Euroopa Liidu õigusaktid, eelnõud ja kohtulahendid ühte 
 
 | Soovin | Alusta siit |
 | --- | --- |
+| Leida säte ja kopeerida see veebivestlusse | [Ava õigusteabe otsing](https://estleg.ee/otsing) · [Viis valikut ja võtme kasutamine](docs/et/access.md) |
 | Kasutada EstLegi oma tehisarurakenduses | [Taotle API-võtit](https://estleg.ee/) · [Ühendamine](docs/et/access.md) · [27 tööriista ja näited](docs/et/tools.md) |
 | Kontrollida õigusallikat | [Andmed ja katvus](docs/ANDMED.et.md) · [Värskus](docs/et/updates.md) · [Seoste tähendus](docs/et/model.md) |
 | Uurida või käitada süsteemi | [Arhitektuur](docs/et/architecture.md) · [Python ja SPARQL](docs/et/local.md) · [Haldus](docs/et/operations.md) |
@@ -25,6 +26,7 @@ flowchart LR
     S["Aktiivne andmeväljaanne"] --> J["JSON-LD ja SQLite"]
     J --> M["EstLeg MCP"]
     C["MCP-klient"] -->|"HTTPS ja API-võti"| M
+    W["Veebiotsing"] -->|"EstLegi portaal ja API-võti"| M
     M --> K["Võtmeregister"]
     S --> N["N-Quads"] --> F["Jena Fuseki · privaatne SPARQL"]
     V["Serveri andmekontrollid"] --> H["Administraatori andmevaade"]

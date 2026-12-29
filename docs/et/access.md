@@ -11,6 +11,15 @@
 
 Korraga võib kontol olla üks ootel või kinnitatud taotlus või üks aktiivne või peatatud portaalivõti. Viimase 24 tunni jooksul saab esitada kuni viis taotlust. Kuni võtme avamiseni saad taotluse tagasi võtta.
 
+## Otsing veebibrauseris
+
+1. Ava [õigusteabe otsing](https://estleg.ee/otsing). Vali **Selgita** ja proovi näidet **PKS § 101**. Kui tead vaid osa seaduse nimest, jäta paragrahv esialgu tühjaks.
+2. **Analüüsi** lisab sätteviited. **Võrdle** näitab sõnastust kahel kuupäeval. **Kohtupraktika** lisab kuni kümme seotud Riigikohtu lahendi viidet. **Vaba küsimus** lisab sinu küsimuse valitud sätte juurde.
+3. Sisesta võti ainult API-võtme väljale ja vajuta **Otsi**. Väli tühjeneb. Üks otsing kasutab mitut MCP-päringut, mis lähevad arvesse sinu päringupiiris.
+4. Kontrolli kuupäeva, allikaviiteid ja eelvaadet. Vali **Kopeeri tehisaru jaoks** ja kleebi tekst ise näiteks tasuta ChatGPT, Claude’i, Gemini või Copiloti veebivestlusse. Kui kopeerimine on piiratud, kasuta brauseris valitud teksti kopeerimise käsku.
+
+Selgituse või analüüsi koostab sinu valitud tehisaru. Kontrolli väiteid algallikatest. Sätte seosed võivad puudutada muud redaktsiooni ja kohtuotsuste täistekste väljavõte ei sisalda.
+
 ## Ühenduse seaded
 
 | Seade | Väärtus |

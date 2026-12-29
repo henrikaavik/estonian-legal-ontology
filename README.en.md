@@ -6,6 +6,7 @@ EstLeg connects Estonian and EU legislation, drafts and court decisions in a kno
 
 | I want to | Start here |
 | --- | --- |
+| Look up a section and copy it to a web chat | [Open legal search](https://estleg.ee/otsing) · [Five modes and how to use your key](docs/en/access.md) |
 | Use EstLeg in an AI application | [Request an API key](https://estleg.ee/) · [Connect](docs/en/access.md) · [27 tools and examples](docs/en/tools.md) |
 | Check a legal source | [Data and coverage](docs/ANDMED.en.md) · [Freshness](docs/en/updates.md) · [Interpreting links](docs/en/model.md) |
 | Explore or operate the system | [Architecture](docs/en/architecture.md) · [Python and SPARQL](docs/en/local.md) · [Operations](docs/en/operations.md) |
@@ -25,6 +26,7 @@ flowchart LR
     S["Active data release"] --> J["JSON-LD and SQLite"]
     J --> M["EstLeg MCP"]
     C["MCP client"] -->|"HTTPS and API key"| M
+    W["Web search"] -->|"EstLeg portal and API key"| M
     M --> K["Key registry"]
     S --> N["N-Quads"] --> F["Jena Fuseki · private SPARQL"]
     V["Server data checks"] --> H["Admin data overview"]
