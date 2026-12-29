@@ -182,7 +182,11 @@ def test_host_jena_guard_requires_complete_report(tmp_path, monkeypatch):
     cmd = quality.jena_command("combined", tmp_path)
     assert "--network" in cmd and cmd[cmd.index("--network") + 1] == "none"
     assert "--memory=5g" in cmd and "--read-only" in cmd
-    assert "--rdfs=schema.nt" in cmd[-1]
+    infer = quality.jena_command("shacl-laws", tmp_path, inference=True)
+    assert "--rdfs=schema.nt" in infer[-1] and "test -s inferred.nt" in infer[-1]
+    assert infer[infer.index("--network") + 1] == "none"
+    assert "--memory=5g" in infer and "--read-only" in infer
+    assert "test -s inferred.nt" in cmd[-1] and "f=inferred.nt" in cmd[-1]
     assert "/shapes/estonian_legal_shapes.ttl" in cmd[-1]
     report = tmp_path / "results.ttl"
     prefix = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
