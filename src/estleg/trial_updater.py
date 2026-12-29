@@ -348,6 +348,17 @@ def build_index(root, prior, work, day, staged, previous, cache):
                     staged=source in staged,
                     weekly_due=due,
                 )
+                if source == "curia":
+                    # Apply the same guard to fresh, cached, and fallback observations.
+                    # Retain the actual observation date and recompute its digest.
+                    from estleg.reviewed_links import preserve_trial
+
+                    item["reviewed_links"] = preserve_trial(db)
+                    observed, coverage = db.execute(
+                        "SELECT as_of,coverage FROM inventory WHERE source='curia'"
+                    ).fetchone()
+                    db.execute("DELETE FROM inventory WHERE source='curia'")
+                    builder._mark(db, source, observed, coverage)
                 stamp, count, digest = db.execute(
                     "SELECT as_of,records,digest FROM inventory WHERE source=?", (source,)
                 ).fetchone()
@@ -490,12 +501,34 @@ def first_inputs(state, day):
 
 def previous_run(state):
     latest = state / "latest.json"
+    if latest.is_symlink():
+        raise ValueError("Invalid trial pointer")
     if not latest.is_file():
         return {}
     result = builder._read(latest)
     if not re.fullmatch(r"trial-[0-9]{8}T[0-9]{12}", result["run_id"]):
         raise ValueError("Invalid trial ID")
     return result
+
+
+def previous_index(state, previous, release):
+    """A checksum alone cannot tell whether the observation belongs to this release."""
+    folder = state / previous["run_id"]
+    report, index = folder / "report.json", folder / "sources.sqlite3"
+    if (
+        previous.get("baseline") != release
+        or previous.get("mode") != "trial"
+        or previous.get("published") is not False
+        or previous.get("status") not in ("complete", "partial")
+        or folder.is_symlink()
+        or report.is_symlink()
+        or index.is_symlink()
+        or builder._read(report) != previous
+    ):
+        raise ValueError("Previous trial does not match the active baseline")
+    if sha(index) != previous["index_sha256"]:
+        raise ValueError("Previous trial checksum mismatch")
+    return index
 
 
 def perform(state, root, graphs, start):
@@ -508,9 +541,7 @@ def perform(state, root, graphs, start):
     prior = root / ".cache/sources.sqlite3"
     staged = {}
     if previous:
-        prior = state / previous["run_id"] / "sources.sqlite3"
-        if sha(prior) != previous["index_sha256"]:
-            raise ValueError("Previous trial checksum mismatch")
+        prior = previous_index(state, previous, release)
     else:
         staged = first_inputs(state, day)
 
@@ -538,20 +569,21 @@ def perform(state, root, graphs, start):
             "baseline_rt_parity": True,
             "candidate_graph_gaps": gaps,
         }
+        if previous:
+            # previous_index verified the same baseline, report and index.
+            # Keep one small comparison even after retention drops its files.
+            report["previous_summary"] = {
+                "completed": previous["completed"],
+                "fallback": len(previous["fallback"]),
+                "records": previous["records"],
+            }
         save_json(work / "report.json", report)
         # All files, including the SQLite journal, are closed before promotion
         # of this report inside /state. No serving path is modified.
         work.rename(state / run_id)
         save_json(state / "latest.json", report)
-    keep = {run_id, previous.get("run_id")}
-    for path in state.glob("trial-*"):
-        if (
-            path.name not in keep
-            and re.fullmatch(r"trial-[0-9]{8}T[0-9]{12}", path.name)
-            and (path / "report.json").is_file()
-            and not path.is_symlink()
-        ):
-            shutil.rmtree(path)
+    # Only ops.retention has the candidate lock, deployment bindings and
+    # mount inventory required to remove completed observations safely.
     return report
 
 

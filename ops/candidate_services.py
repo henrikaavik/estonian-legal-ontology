@@ -233,6 +233,7 @@ def probe(release, namespace, log, *, mcp_only=False):
         *mount(release / "snapshot", "/corpus"),
         *mount(release / "graphs", "/graphs"),
         *mount(code / "ops/candidate_probe.py", "/tmp/probe.py"),
+        *mount(code / "src/estleg/reviewed_links.py", "/tmp/reviewed_links.py"),
         *mount(code / "src/estleg/check_rt_release.py", "/tmp/check_rt_release.py"),
         "-e",
         "ESTLEG_CORPUS=/corpus",
@@ -261,6 +262,8 @@ print(asyncio.run(f['check_mcp'](db)))""",
     result = json.loads(log.read_bytes().splitlines()[-1])
     if not mcp_only and (result["ref"] != ref or result["sources"] != 10 or not result["rt"]["ok"]):
         raise ValueError("Mismatching services")
+    if not mcp_only and result.get("reviewed_links") != 84:
+        raise ValueError("Missing reviewed links")
     return result
 
 
@@ -294,6 +297,8 @@ def qualify(release, parent):
             ref=tested["ref"],
             rollback_ref=before["ref"],
             shared_import=same,
+            reviewed_links=tested["reviewed_links"],
+            rollback_reviewed_links=before["reviewed_links"],
         )
     except Exception:
         state["status"] = "failed"

@@ -1,0 +1,19 @@
+[Unit]
+Description=Retain the active EstLeg dataset and one verified rollback
+Requires=docker.service
+After=docker.service estleg-candidate.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/estleg/candidates/code
+ExecStart=/usr/bin/python3 -B -u -m ops.retention --apply
+TimeoutStartSec=45min
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/estleg/archive /srv/estleg/candidates /srv/estleg/releases /srv/estleg/tdb2 /srv/estleg/updater /srv/estleg/quality
+Environment=HOME=/tmp

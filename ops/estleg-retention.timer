@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry EstLeg retention daily after the update window
+
+[Timer]
+OnCalendar=*-*-* 17:30:00 Europe/Tallinn
+Persistent=true
+Unit=estleg-retention.service
+
+[Install]
+WantedBy=timers.target

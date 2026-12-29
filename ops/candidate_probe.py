@@ -51,6 +51,7 @@ def graph_checks(db, counts):
 
 
 async def check_mcp(db):
+    import reviewed_links
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -99,11 +100,15 @@ async def check_mcp(db):
                 reply["found"] and reply["act"]["global_id"] == gid and reply["legal_text"] == body,
                 "MCP provision mismatch",
             )
+        reviewed_links.check_index(db)
+        n = await reviewed_links.check_mcp(call, db)
+        print(f"MCP reviewed links {n}", file=sys.stderr, flush=True)
         return len(actual)
 
 
 def main():
     import check_rt_release as rt
+    import reviewed_links
 
     root = Path("/corpus/krr_outputs")
     loc = (root / ".cache/sources.sqlite3").as_uri() + "?mode=ro&immutable=1"
@@ -112,6 +117,8 @@ def main():
         sources = asyncio.run(check_mcp(db))
         print("MCP snapshot and provisions OK", file=sys.stderr, flush=True)
         counts = graph_checks(db, json.loads(Path("/graphs/counts.json").read_bytes()))
+        n = reviewed_links.check_graph(query)
+        print(f"Fuseki reviewed links {n}", file=sys.stderr, flush=True)
         print("Named graphs and identities OK", file=sys.stderr, flush=True)
         day = db.execute("SELECT as_of FROM inventory WHERE source='laws'").fetchone()[0]
         matched = rt.check(root, date.fromisoformat(day), "127.0.0.1")
@@ -121,6 +128,7 @@ def main():
                 {
                     "graphs": counts,
                     "sources": sources,
+                    "reviewed_links": n,
                     "rt": matched,
                     "ref": os.environ["ESTLEG_CORPUS_REF"],
                 }

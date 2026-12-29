@@ -165,6 +165,19 @@ def trial_info(state, baseline):
                         "records": int(history["records"]),
                     }
                 )
+        previous = latest.get("previous_summary")
+        if (
+            previous
+            and len(result["history"]) == 1
+            and result["history"][0]["completed"] == result["completed"]
+        ):
+            result["history"].append(
+                {
+                    "completed": date_field(previous["completed"]),
+                    "fallback": int(previous["fallback"]),
+                    "records": int(previous["records"]),
+                }
+            )
     except (OSError, KeyError, TypeError, ValueError):
         result["status"] = "unavailable"
     return result

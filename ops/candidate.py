@@ -286,6 +286,10 @@ def prepare(base, inputs, release, trial, report):
     for k in ("snapshot", "graphs"):
         require(checker.count(config[k]) == 1, "unexpected_integrity_checker")
         checker = checker.replace(config[k], new[k])
+    previous_counts = q.digest(base / "graphs/counts.json")
+    if previous_counts in checker:
+        require(checker.count(previous_counts) == 1, "unexpected_counts_checker")
+        checker = checker.replace(previous_counts, q.digest(release / "graphs/counts.json"))
     write_file(release / "check-data.py", checker.encode())
     # Frozen reference derivatives are carried only across identical graph sources.
     # Do not regenerate regression expectations from the values under test.
@@ -356,7 +360,10 @@ def start(today):
     baseline = q.read(base / "baseline.json")
     inputs = q.check_inputs(base)
     require(inputs and baseline["release"] == base.name, "missing_baseline")
-    state = q.mount(q.instance("updater"), "/state", "updater")
+    updater = q.instance("updater")
+    state = q.mount(updater, "/state", "updater")
+    app = q.mount(updater, "/app", "updater/builds")
+    require(q.read(app / "baseline.json") == baseline, "updater_baseline_changed")
     trial, report, blocks = check_trial(state, baseline, today)
     name = today.strftime("%Y%m%d") + "-" + report["index_sha256"][:12]
     work = HOME / "runtime" / name
@@ -366,6 +373,10 @@ def start(today):
     q.save(work / "trial.json", report)
     q.save(work / "context.json", dict(parent=base.name, trial=trial.name, blockers=blocks))
     ticket = release_switch.parent_ticket(base, name)
+    require(
+        not ticket["split"] and ticket["mcp"]["snapshot"] == baseline["snapshot"],
+        "mcp_baseline_changed",
+    )
     q.save(work / "observed.json", ticket)
     print(q.now(), "materialize", name, flush=True)
     evidence = prepare(base, inputs, release, trial, report)
@@ -414,6 +425,8 @@ def assess(report, results, flags, evidence):
     if evidence.get("eurlex", {}).get("title_review"):
         blockers.add("eurlex_titles")
     parity = results.get("parity", {})
+    if parity.get("reviewed_links") != 84 or parity.get("rollback_reviewed_links") != 84:
+        blockers.add("checks_incomplete")
     if (
         parity.get("status") != "pass"
         or not parity.get("rollback_ref")
