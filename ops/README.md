@@ -86,6 +86,10 @@ fi
 python3 ops/build_check_inputs.py "$CHECKS" --seal "$SNAPSHOT"
 ```
 
+Andmestiku testides peavad hindamisvalimi manifesti `evaluation_date` ja KOV-i sarnasusindeksi `generated` kattuma. Kontroll loeb kuupäeva pärast failiräside võrdlemist. See kehtib ainult võrdlusfailide taasesitamise ajal. Allikate värskust hinnatakse endiselt tegeliku vaatluspäeva järgi.
+
+The offline dataset suite reads the build date from the sealed benchmark manifest and the municipal similarity index. Their `evaluation_date` and `generated` fields must agree. Reference files stay unchanged. The separate freshness check uses the real observation date.
+
 Paiguta tulemus õige väljaande kontrollikausta. Failid kuuluvad administraatorile ja konteineri kasutajal 10001 on lugemisõigus. Igapäevane kontroll kasutab ainult lugemisõigust. Muudatus lähtefailides või võrdlusfailides peatab vastava kontrolli. Uue väljaande kataloog arvuta enne avaldamist. Seaduste, lisakihtide ja KOV-i SHACL-i kontroll kasutab terve rühma RDFS-seoseid. Koondgraafi kontroll ei lisa järeldusi. Korraga töötab üks kuni 5 GiB mäluga graafikontroll, mis vajab alustamiseks vähemalt 8 GiB vaba kettaruumi.
 
 Install the sealed output under `quality/inputs/<id>`, owned by root and readable by container UID 10001. The daily job validates the snapshot binding and file digests and mounts the actual release corpus read-only. Rebuild the catalogue before publishing a new release. For laws, sidecars and municipalities, Jena applies the full bucket's subclass, subproperty, domain and range declarations before SHACL validation. The combined graph uses no inference and retains the class floor and narrow missing-classifier exception. Each graph runs separately with a 5 GiB memory cap and requires 8 GiB free scratch space to start.

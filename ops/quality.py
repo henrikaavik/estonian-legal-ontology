@@ -410,6 +410,20 @@ def container_name(name):
     return prefix + name
 
 
+def reference_date(inputs):
+    """Reproduce frozen samples with the date used when they were built."""
+    benchmark = read(inputs / "eval/benchmark/sample/manifest.json")["evaluation_date"]
+    similarity = read(inputs / "krr_outputs/similarity/kov_state_similarity_index.json")["generated"]
+    if (
+        not isinstance(benchmark, str)
+        or benchmark != similarity
+        or datetime.fromisoformat(benchmark).date().isoformat() != benchmark
+        or benchmark > datetime.now(TALLINN).date().isoformat()
+    ):
+        raise ValueError("Invalid or conflicting reference build dates")
+    return benchmark
+
+
 def command(release, name, args, *, scratch=None):
     src = release / "snapshot"
     image = (WORK / "python-image").read_text().strip()
@@ -452,7 +466,10 @@ def command(release, name, args, *, scratch=None):
         (reference / "data", "/work/data"),
     ]
     if inputs and name == "invariants":
+        # check_inputs has verified the reference digests. The release observation
+        # and network freshness gates keep their own dates.
         cmd.extend(["-e", "ESTLEG_CHECK_INPUTS=/inputs"])
+        cmd.extend(["-e", "ESTLEG_BUILD_EVALUATION_DATE=" + reference_date(inputs)])
         mounts.append((inputs, "/inputs"))
     if scratch is not None:
         cmd.extend(["--mount", f"type=bind,src={scratch},dst=/job"])

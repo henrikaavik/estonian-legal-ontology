@@ -112,3 +112,32 @@ def test_isolated_checks_and_mount_validation(monkeypatch, tmp_path):
     monkeypatch.setattr(q, "ROOT", Path(tmp_path))
     with pytest.raises(ValueError):
         q.mount("web", "/app", "admin/builds")
+
+
+def test_sealed_sample_date_only_controls_the_offline_corpus_job(monkeypatch, tmp_path):
+    monkeypatch.setattr(q, "WORK", tmp_path)
+    (tmp_path / "python-image").write_text("python:3.13-slim@sha256:" + "a" * 64)
+    inputs = tmp_path / "inputs"
+    benchmark = inputs / "eval/benchmark/sample/manifest.json"
+    similarity = inputs / "krr_outputs/similarity/kov_state_similarity_index.json"
+    for path in (benchmark, similarity):
+        path.parent.mkdir(parents=True)
+    benchmark.write_text('{"evaluation_date":"2020-03-04"}')
+    similarity.write_text('{"generated":"2020-03-04"}')
+    monkeypatch.setattr(q, "check_inputs", lambda release: inputs)
+    test_cmd = q.command(tmp_path, "invariants", ["-m", "pytest"])
+    assert "ESTLEG_BUILD_EVALUATION_DATE=2020-03-04" in test_cmd
+    assert "ESTLEG_CHECK_INPUTS=/inputs" in test_cmd
+    assert test_cmd[test_cmd.index("--network") + 1] == "none"
+    for task in ("freshness", "fidelity", "json", "build", "export"):
+        assert "ESTLEG_BUILD_EVALUATION_DATE" not in " ".join(q.command(tmp_path, task, []))
+    similarity.write_text('{"generated":"2020-03-05"}')
+    with pytest.raises(ValueError, match="conflicting"):
+        q.command(tmp_path, "invariants", [])
+
+
+@pytest.mark.parametrize("value", ["not-a-day", "2020-02-31", "2020-02-02T00:00", "2999-12-31", None])
+def test_bad_frozen_dates_fail_closed(monkeypatch, value):
+    monkeypatch.setattr(q, "read", lambda path: {"evaluation_date": value, "generated": value})
+    with pytest.raises(ValueError):
+        q.reference_date(Path("/test"))
