@@ -8,6 +8,7 @@ import sqlite3
 import pytest
 
 from ops import source_delta as delta
+from ops import candidate_data
 
 KEY = "32000R0011"
 WORK = "http://publications.europa.eu/resource/cellar/00000000-0000-0000-0000-000000000011"
@@ -74,6 +75,28 @@ def test_move_preserves_iri_text_and_interpretation():
     assert node["estleg:rikosUrl"]["@value"] == details["url"]
     assert node["estleg:rikObjectId"] == "22"
     assert {k for k in node if node[k] != before[k]} == {"estleg:rikosUrl", "estleg:rikObjectId"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(graph_id="estleg:Wrong"),
+        dict(canonical_object_id="11"),
+        dict(has_full_text=False),
+        dict(url="previous"),
+    ],
+)
+def test_trial_move_needs_a_matching_rich_graph(change):
+    def row(details):
+        return "22", "case", "case", "case", json.dumps(details)
+
+    before = dict(
+        graph_id="estleg:RK_case", canonical_object_id="22", has_full_text=True, url="new"
+    )
+    after = dict(url="new", replacement=dict(previous="11", graph_id="estleg:RK_case"))
+    assert candidate_data.compare("riigikohus", row(before), row(after)) is None
+    with pytest.raises(ValueError, match="replacement"):
+        candidate_data.compare("riigikohus", row(before | change), row(after))
 
 
 def test_reuse_or_mismatched_evidence_is_blocked(tmp_path):
