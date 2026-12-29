@@ -684,7 +684,9 @@ function drawStatus(report) {
   const cards = node("div", null, "summary");
   for (const [label, value, extra] of [
     [
-      "Aktiivne väljaanne",
+      a.mcp_aligned === false || a.fuseki_aligned === false
+        ? "Andmekihi väljaanne"
+        : "Aktiivne väljaanne",
       a.release,
       num(a.records) + " lähtekirjet · " + num(a.sections) + " paragrahvi",
     ],
@@ -715,6 +717,14 @@ function drawStatus(report) {
     health.append(block);
   }
   root.append(cards, health);
+  if (a.mcp_aligned === false || a.fuseki_aligned === false)
+    note(
+      [a.mcp_aligned === false && "MCP", a.fuseki_aligned === false && "Fuseki"]
+        .filter(Boolean)
+        .join(" ja ") +
+        " kasutab andmekihist erinevat väljaannet. Enne avaldamist tuleb versioonid ühtlustada.",
+      true,
+    );
   if (
     t.attempt &&
     (["failed", "running"].includes(t.attempt.status) ||
@@ -796,6 +806,71 @@ function drawStatus(report) {
         ".",
       true,
     );
+  const candidate = t.candidate;
+  if (candidate) {
+    const phases = {
+      building: "Koostamisel",
+      checking: "Kontrollid käivad",
+      probing: "MCP ja Fuseki proov",
+      archiving: "Arhiivi kontroll",
+      held: "Avaldamine peatatud",
+      review: "Ootab ülevaatust",
+      failed: "Koostamine ebaõnnestus",
+      stale: "Kuulub varasema proovi juurde",
+    };
+    const reasons = {
+      eis_fallback: "EIS-i uus väljavõte puudub",
+      mcp_split: "MCP ja andmekihi väljaanded erinesid kontrolli ajal",
+      partial_trial: "uuendus on osaline",
+      json_review: "JSON-LD vajab ülevaatust",
+      xml_review: "Riigi Teataja XML on muutunud",
+      eurlex_titles: "EUR-Lexi pealkirjad vajavad võrdlust",
+      tests_incomplete: "andmestiku testid on puudulikud",
+      checks_incomplete: "kontrollid ei läbinud kõiki etappe",
+      rollback_unverified: "eelmise väljaande taastamine on kontrollimata",
+      catalogue: "kataloogi loendurid erinevad",
+      low_space: "kettaruumi napib",
+      new_graphs_required:
+        "uued redaktsioonid vajavad graafide uuesti koostamist",
+      old_observation: "allikaseis on vananenud",
+      stale_trial: "tänane proov puudub",
+      expired_cache: "allika vahemälu on aegunud",
+      superseded_trial: "viimane katse on lõpetamata",
+      missing_rt_inventory: "tänane RT loend puudub",
+      baseline_changed: "aktiivne väljaanne muutus",
+      build_failed: "täpsem põhjus on serveri logis",
+    };
+    root.append(node("h2", "Järgmise väljaande kandidaat"));
+    note(
+      [
+        phases[candidate.stage] || "Teadmata",
+        candidate.candidate,
+        localTime(candidate.updated),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      ["failed", "held", "stale"].includes(candidate.stage),
+    );
+    if (candidate.total)
+      note(
+        "Läbitud " +
+          num(candidate.passed) +
+          " kontrolli " +
+          num(candidate.total) +
+          "-st" +
+          (candidate.tests
+            ? " · " + num(candidate.tests) + " andmestiku testi"
+            : "") +
+          (candidate.rollback ? " · Eraldatud taastamisproov läbitud" : ""),
+      );
+    const details = (candidate.reasons || [])
+      .map((k) => reasons[k])
+      .filter(Boolean);
+    if (details.length) note(details.join(" · "));
+    note(
+      "Koostamine algab kell 07.30 Eesti aja järgi. Automaatavaldamine on väljas.",
+    );
+  }
   root.append(node("h2", "Andmeallikad"));
   note(
     "Uuendaja käivitub iga päev kell 04.15 Eesti aja järgi. Proov ei muuda avaldatud andmeid. Muutused näitavad lisandunud, muutunud ja puuduvate kirjete arvu.",

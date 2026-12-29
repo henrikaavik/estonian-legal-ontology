@@ -44,6 +44,17 @@ The local build and hosted trial updater run independently. Preview the 36 steps
 | 33 | Combined graph `combined_ontology.jsonld` and register `INDEX.json`. |
 | 34–36 | Analytical overlay, change list, distribution files and checksums. |
 
+## How is the next candidate built?
+
+At **07:30 Tallinn time**, after the live release checks, a separate host job runs.
+
+1. The builder verifies the current trial ID, timestamps, ten source inventories and checksums. A superseded, incomplete or stale attempt or a different baseline stops the build.
+2. It creates a separate JSON-LD tree and SQLite index. Verified court and EU graph identifiers survive sparse source listings. Unchanged graph inputs permit reuse of seven verified N-Quads files. Changed revisions or links need reviewed JSON-LD and reference inputs bound to this trial. The builder then regenerates all seven graphs. Missing inputs stop the build.
+3. The server repeats 18 checks, including the dataset tests. It imports the graphs into an empty TDB2, exercises Fuseki and MCP, checks sample provisions and compares Riigi Teataja identities. The disposable services have no public ports or user credentials.
+4. The rehearsal reopens the previous release under its own reference. Only identical graphs can share the test import. The server compresses the candidate, compares the archive against the originals and retains the latest verified archive and rollback references.
+
+The `held` state records publication blockers. Even when all technical tests pass, an older EIS snapshot, changed XML, a JSON-LD warning or different live releases may require attention. The `review` state means ready for human review. **Automatic publication is disabled.** The [recovery guide](../../ops/README.md) separates unpacking an archive from an explicit live rollback.
+
 ## Before publication
 
 Check input provenance and dates. Build JSON-LD, SQLite and N-Quads from the same input and load a separate TDB2. Check artifact parity, SHACL constraints and matching sample queries against both staged services. Replacing SQLite alone would create version skew.

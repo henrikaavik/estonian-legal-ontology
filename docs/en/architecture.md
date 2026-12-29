@@ -21,7 +21,7 @@ flowchart TB
 
 The [portal](https://estleg.ee/) and [admin console](https://admin.estleg.ee/) run in one web process with separate Google clients, sessions and cookies. Only the configured verified identity can review applications. A portal account has no administrator access.
 
-## Two views of one release
+## A shared release
 
 ```mermaid
 flowchart TB
@@ -35,6 +35,10 @@ flowchart TB
     R -.->|"Read-only baseline"| W["Trial updater"]
     X["New observations"] --> W
     W --> V["Separate index and comparison report"]
+    R --> B["Candidate at 07:30"]
+    V --> B --> T["Isolated MCP, new TDB2 and Fuseki"]
+    T --> P["Previous release rehearsal and archive"]
+    P --> D
     R --> Q["Server data checks"]
     V --> D["Summary every 2 minutes"]
     Q --> D
@@ -57,9 +61,11 @@ MCP reads files directly. Calls to MCP do not pass through Fuseki. The graph and
 
 GitHub stores code, documentation and tests. The host uses `systemd` to identify mounts used by the EstLeg services in Coolify. Reports stay on the server. The [admin view](https://admin.estleg.ee/#data) receives only a summary updated every two minutes. The web container has no Docker or corpus access.
 
-## Planned publication process
+## Candidates and rollback
 
-Automation currently ends with a report. The planned publication process tests staged MCP and Fuseki copies from one frozen input before switching both to that version. Keeping the previous pair enables rollback. Account, grant and usage databases stay independent of dataset changes.
+The diagram shows the intended shared release. Check the [dashboard](https://admin.estleg.ee/#data) for actual mounts. A separate MCP snapshot holds publication. On 29 December 2026 MCP included more recent EU and court links. Those links need a graph rebuild for a shared release.
+
+The host keeps working files and the verified archive in `/srv/estleg/candidates/`. The [rehearsal](updates.md) leaves traffic unchanged. After a separately approved release, an operator can restore its immediate predecessor if the previous services used a common release. Account, grant and usage databases stay independent.
 
 [Service code](../../mcp_server/README.md) · [Illustrated HTML supplement in Estonian](../eesti-oigusontoloogia-arhitektuur.html) · [Default branch technical reference](../ARCHITECTURE.md)
 

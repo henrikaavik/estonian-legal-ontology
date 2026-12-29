@@ -8,10 +8,11 @@ GitHub Actions kontrollib koodi ning käitab andmeteta teste. Coolify haldab Est
 
 | Eesti aeg | Toiming |
 | --- | --- |
-| 04.15 | Coolify prooviuuendaja koostab kandidaadi. |
+| 04.15 | Coolify prooviuuendaja koostab võrdlusindeksi ja aruande. |
 | 05.00 | Server võrdleb Riigi Teataja tunnuseid ja tekstiräsisid. Järgnevad vanuse, XML-skeemi ning 25 teksti kontrollid. |
 | 06.00 | Server valideerib JSON-LD, versiooniseosed, seitse SHACL-i rühma, koondgraafi, katvuse, kontrollkogumi, tüübid ja andmestiku testid järjest. |
-| Iga 2 min järel | Haldusvaade saab kontrollide ja proovide kokkuvõtte. |
+| 07.30 | Server koostab eraldi kandidaadi, kontrollib seda ja proovib eelmist väljaannet. |
+| Iga 2 min järel | Haldusvaade saab kontrollide, proovide ja kandidaadi kokkuvõtte. |
 
 Ava [Andmed](https://admin.estleg.ee/#data) administraatorina. Tühi kuupäev tähendab, et kogul puudub vastav indeksi aeg. Proovirea muutused käivad aktiivse väljaande kohta. Aegunud või puuduv aruanne vajab kontrolli. Viga ei vaheta väljaannet. Allikate ja graafide aega tuleb hinnata eraldi.
 
@@ -88,3 +89,56 @@ python3 ops/build_check_inputs.py "$CHECKS" --seal "$SNAPSHOT"
 Paiguta tulemus õige väljaande kontrollikausta. Failid kuuluvad administraatorile ja konteineri kasutajal 10001 on lugemisõigus. Igapäevane kontroll kasutab ainult lugemisõigust. Muudatus lähtefailides või võrdlusfailides peatab vastava kontrolli. Uue väljaande kataloog arvuta enne avaldamist. Seaduste, lisakihtide ja KOV-i SHACL-i kontroll kasutab terve rühma RDFS-seoseid. Koondgraafi kontroll ei lisa järeldusi. Korraga töötab üks kuni 5 GiB mäluga graafikontroll, mis vajab alustamiseks vähemalt 8 GiB vaba kettaruumi.
 
 Install the sealed output under `quality/inputs/<id>`, owned by root and readable by container UID 10001. The daily job validates the snapshot binding and file digests and mounts the actual release corpus read-only. Rebuild the catalogue before publishing a new release. For laws, sidecars and municipalities, Jena applies the full bucket's subclass, subproperty, domain and range declarations before SHACL validation. The combined graph uses no inference and retains the class floor and narrow missing-classifier exception. Each graph runs separately with a 5 GiB memory cap and requires 8 GiB free scratch space to start.
+
+## Kandidaadi teenus / Candidate service
+
+**ET.** Kell 07.30 käivituv töö ootab varasema kontrolliringi lõppu. Paigalda üle vaadatud lähtekood koos serveris hoitavate võrdlusfailidega eraldi kausta `/srv/estleg/candidates/code`. Kasuta sama paigutust kui `quality/code`. Faili `revision` läheb paigaldatud Git-versiooni tunnus. Juurkasutajale kuuluva kausta õigused on `0700`. Tee neli alltoodud linki ainult esmapaigaldusel. Ära anna koostajale Coolify võtit. Vajalikud on GNU tar, zstd, Docker ja kontrollitud Jena, Fuseki ning MCP paigaldus.
+
+**EN.** The 07:30 Tallinn job waits for live validation to finish. Install a reviewed export and the private reference files in `/srv/estleg/candidates/code` with the layout of `quality/code`. Record the deployed Git commit in `revision`. The parent is root-owned, mode `0700`. Create the four links on first installation only. The builder needs GNU tar, zstd, Docker and verified Jena, Fuseki and MCP installations. Keep Coolify credentials out of the service.
+
+```bash
+root=/srv/estleg/candidates
+install -d -m 0700 "$root"
+for name in deps checks-deps java-image python-image; do
+    ln -s "/srv/estleg/quality/$name" "$root/$name"
+done
+install -m 0644 "$root"/code/ops/estleg-candidate.{timer,service} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now estleg-candidate.timer
+systemctl list-timers estleg-candidate.timer
+journalctl -u estleg-candidate.service
+```
+
+**ET.** Töö vajab alustamisel vähemalt 15 GiB vaba ruumi. Uus TDB2 vajab 11 GiB vaba kettaruumi või ajutiste indeksite puhul vähemalt 5 GiB kettal, 6 GiB vaba ruumi failisüsteemis `/dev/shm` ja 9 GiB saadaolevat mälu. Mahupiiri ületamisel kontroll peatub. Käivita pärast põhjuse kõrvaldamist `systemctl start --no-block estleg-candidate.service`. Sama päeva lõpetatud proovi korduskäivitus kontrollib arhiivi. Töö jätab alles viimase kontrollitud kandidaadi arhiivi, eelmised avaldatud väljaanded ja tagasipöördumise kirjed.
+
+**EN.** The job requires 15 GiB free to start. A new TDB2 needs 11 GiB free disk space or, with temporary indexes in memory, at least 5 GiB disk, 6 GiB free in `/dev/shm` and 9 GiB available memory. Resolve insufficient capacity before running `systemctl start --no-block estleg-candidate.service`. Repeating a completed trial verifies its archive. Retention covers the latest verified candidate archive, previous deployed releases and rollback records.
+
+### Muutunud graafisisendid / Changed graph inputs
+
+**ET.** Muutunud redaktsiooni või graafitunnuse korral koosta esmalt sama päeva allikatest [JSON-LD väljaanne](../docs/et/updates.md) koos täieliku allikaindeksi ja sõltumatute kontrollifailidega. Paiguta see ajutise nime all kataloogi `inbox/` ning nimeta ümber alles pärast sisendite kontrolli. Sihtkausta nimi on prooviindeksi täielik SHA-256. Koostaja kontrollib paketti ja loob JSON-LD põhjal kõik seitse N-Quadsi faili. Vana ja uus TDB2 ehitatakse järjest. Kui vajalikku paketti pole, peatub töö. Uuendaja loenditest üksi ei saa tuletada uusi õiguslikke seoseid.
+
+**EN.** Changed revisions or graph identities require a [JSON-LD release](../docs/en/updates.md) prepared from the matching source observations, with a complete rich index and independent reference files. Stage it under a temporary name in `inbox/` and rename it after review to the full trial index SHA-256. The builder verifies the package and regenerates all seven N-Quads files from JSON-LD. It builds the two test databases sequentially. Missing input blocks the job. Listings alone cannot establish new legal links.
+
+| Fail / File | Sisu / Contents |
+| --- | --- |
+| `snapshot/` | JSON-LD, SQLite, `metadata.jsonld`, `SHA256SUMS` |
+| `checks/` | Väljaande kontrollifailid koos `checks.json`-iga / Sealed release references and `checks.json` |
+| `ready.json` | `baseline` and `run_id` from the trial, `trial` = index SHA-256, `snapshot` = SHA-256 of `snapshot/SHA256SUMS`, `checks` = SHA-256 of `checks/checks.json` |
+
+### Taastamine / Recovery
+
+**ET.** Esimene käsk avab terviklikkuse kontrolli läbinud arhiivi ainult uues kaustas `restored/<id>/`. Teine kontrollib eelmise väljaande faile ja ühenduste kirjet. Kumbki käsk ei peata teenuseid. Muutunud või lahknev alusväljaanne keelab päris tagasipöördumise.
+
+**EN.** The first command extracts a verified archive only into a new `restored/<id>/` directory. The second verifies previous files and recorded bindings. Both leave live services running. A detached or split baseline disables live rollback.
+
+```bash
+cd /srv/estleg/candidates/code
+python3 -B -m ops.candidate restore --id "$CHILD"
+python3 -B -m ops.release_switch --from-id "$CHILD"
+```
+
+**ET.** Päris tagasipöördumine on eraldi hooldustoiming ja põhjustab lühikese katkestuse. Kasuta seda ainult kinnitatud vahetuseks, kui `CHILD` on kasutusel ja `PARENT` selle salvestatud vahetu eelkäija. Lisa teisele käsule `--confirm "$CHILD:$PARENT"` ja sisesta Coolify API-võti peidetud küsimisel. Töö kontrollib mõlema teenuse seadistust, peatab uuendaja ning põhiteenuse, taastab viited ja kontrollib teenuseid enne uuendaja käivitamist. Vea korral püüab ta lähteoleku taastada. Konflikti korral kontrolli käsitsi mõlema teenuse seadistusi ja hoia uuendaja peatatud, kuni andmekiht, Fuseki ja MCP ühtivad.
+
+**EN.** Live rollback is a separate approved maintenance action with brief downtime. Only use it when `CHILD` is live and `PARENT` is its recorded immediate predecessor. Append `--confirm "$CHILD:$PARENT"` to the second command and enter the Coolify API token at the hidden prompt. The command checks both configurations, stops the updater and platform, restores bindings and verifies readers before restarting the updater. On error it attempts to restore the initial configuration. If configurations conflict, check both manually and keep the updater stopped until the data layer, Fuseki and MCP agree.
+
+[Coolify GET](https://coolify.io/docs/api/endpoints/services/get-service-by-uuid) · [PATCH](https://coolify.io/docs/api/endpoints/services/update-service-by-uuid) · [Stop](https://coolify.io/docs/api/endpoints/services/stop-service-by-uuid) · [Start](https://coolify.io/docs/api/endpoints/services/start-service-by-uuid)
